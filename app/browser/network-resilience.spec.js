@@ -35,7 +35,12 @@ test('search discards old results immediately and shows contextual empty icon', 
     'href',
     /\/icons-[a-f0-9]{16}\.svg#search$/,
   );
-  expect(await input.evaluate((el) => getComputedStyle(el).textAlign)).toBe('left');
+  expect(
+    await input.evaluate((el) => {
+      const { direction, textAlign } = getComputedStyle(el);
+      return textAlign === 'start' && direction === 'ltr' ? 'left' : textAlign;
+    }),
+  ).toBe('left');
 });
 test('Inbox queues failed captures and retries refresh', async ({ page }) => {
   await signin(page);

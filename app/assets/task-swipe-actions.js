@@ -32,7 +32,7 @@ export function createTaskSwipeActions({
     swipingTasks.add(id);
     row.setAttribute('aria-busy', 'true');
     if (action === 'complete') row.dataset.completionPending = '';
-    let release;
+    let release, undo;
     try {
       release = beginWrite?.();
       const title = task.title || 'Task';
@@ -52,9 +52,11 @@ export function createTaskSwipeActions({
       element.setAttribute('role', 'status');
       const text = document.createElement('span');
       text.textContent = `${action === 'archive' ? 'Archived' : 'Completed'} · ${result.title || title}`;
-      const undo = document.createElement('button');
+      undo = document.createElement('button');
       undo.type = 'button';
       undo.textContent = 'Undo';
+      // A reversal cannot start until the original action releases its write lock.
+      undo.disabled = true;
       const item = { element };
       undo.onclick = async () => {
         undo.disabled = true;
@@ -110,6 +112,7 @@ export function createTaskSwipeActions({
       if (active && [409, 404, 403].includes(error.status)) changed();
     } finally {
       release?.();
+      if (undo) undo.disabled = false;
       row.removeAttribute('aria-busy');
       delete row.dataset.completionPending;
       swipingTasks.delete(id);

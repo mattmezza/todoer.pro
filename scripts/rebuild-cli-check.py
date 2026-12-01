@@ -78,11 +78,11 @@ def main():
         "undo", str(event["seq"]), "--revision", str(updated["revision"])
     )
     assert undone["title"] == task["title"]
-    trashed = cli("trash", task["id"], "--revision", str(undone["revision"]))
-    assert any(t["id"] == task["id"] for t in cli("trash-list"))
-    restored = cli(
-        "restore", task["id"], "--revision", str(trashed["revision"])
-    )
+    cli("trash", task["id"], "--revision", str(undone["revision"]))
+    trashed = next((t for t in cli("trash-list") if t["id"] == task["id"]), None)
+    assert trashed is not None, "Trashed task missing from trash-list"
+    restored = cli("restore", f"%{trashed['public_reference']}")
+    assert restored["id"] == task["id"]
     subtree = cli("subtree", task["id"])
     assert subtree["root_id"] == restored["id"]
     assert subtree["items"][0]["id"] == restored["id"]
