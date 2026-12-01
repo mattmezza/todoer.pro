@@ -54,19 +54,28 @@ for (const width of [390, 1280]) {
     await expect(row(quiet).locator('.task-comment-count')).toHaveCount(0);
     expect(discussionReads).toEqual([]);
     const assertPosition = async (target, menuSelector) => {
-      const badge = await target.locator('.task-comment-count').boundingBox();
-      const menu = await target.locator(menuSelector).boundingBox();
+      // Read all coordinates in one frame while the task panel slides into view.
+      const { badge, menu, row, group } = await target.evaluate((el, selector) => {
+        const box = (node) =>
+          node?.getClientRects().length ? node.getBoundingClientRect().toJSON() : null;
+        return {
+          badge: box(el.querySelector('.task-comment-count')),
+          menu: box(el.querySelector(selector)),
+          row: box(el),
+          group: box(el.querySelector('.task-indicators')),
+        };
+      }, menuSelector);
       if (!menu) {
-        const row = await target.boundingBox();
         expect(badge.x + badge.width).toBeLessThanOrEqual(row.x + row.width + 1);
         return;
       }
       expect(badge.x + badge.width).toBeLessThanOrEqual(menu.x + 1);
       if (width === 390) {
-        const group = target.locator('.task-indicators').first();
-        await expect(group).toHaveCSS('flex-direction', 'column');
-        const groupBox = await group.boundingBox();
-        expect(groupBox.y).toBeLessThanOrEqual(menu.y + menu.height);
+        await expect(target.locator('.task-indicators').first()).toHaveCSS(
+          'flex-direction',
+          'column',
+        );
+        expect(group.y).toBeLessThanOrEqual(menu.y + menu.height);
       } else {
         expect(
           Math.abs(badge.y + badge.height / 2 - menu.y - menu.height / 2),

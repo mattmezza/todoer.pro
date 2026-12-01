@@ -11694,6 +11694,16 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
     flex-basis: 100%;
     padding-left: 37px;
   }
+  .inbox-plan-choices {
+    inset-inline: 0 auto;
+    max-height: var(--inbox-plan-max-height, none);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .inbox-plan-choices.is-above {
+    top: auto;
+    bottom: 100%;
+  }
   .inbox-undo {
     bottom: 80px;
   }

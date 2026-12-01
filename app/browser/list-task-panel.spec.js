@@ -44,11 +44,15 @@ for (const width of [390, 1280]) {
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     ).toBe(true);
     if (width === 390) {
-      const bell = await page.locator('[data-notification-toggle]').boundingBox();
-      const close = await page
-        .getByRole('button', { name: 'Close task details', exact: true })
-        .boundingBox();
-      expect(bell.x + bell.width).toBeLessThanOrEqual(close.x);
+      await expect(panel.getByRole('button', { name: 'Notifications' })).toBeVisible();
+      // Both controls move with the panel, so measure them in the same frame.
+      const { bellRight, closeLeft } = await panel.evaluate((el) => ({
+        bellRight: el.querySelector('[data-notification-toggle]').getBoundingClientRect()
+          .right,
+        closeLeft: el.querySelector('.planning-detail-dismiss').getBoundingClientRect()
+          .left,
+      }));
+      expect(bellRight).toBeLessThanOrEqual(closeLeft);
     }
     await page.getByRole('button', { name: 'Close task details', exact: true }).click();
     await expect(panel).toHaveCount(0);
