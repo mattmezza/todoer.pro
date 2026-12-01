@@ -17,6 +17,8 @@ onPageLoad(async (scope) => {
   const content = main?.querySelector('[data-workbench-content]');
   const toolbar = main?.querySelector('[data-workbench-toolbar]');
   const status = main?.querySelector('[data-workbench-status]');
+  const mobileNav = document.querySelector('.reference-mobile-bar');
+  const mobileLayout = matchMedia('(max-width: 640px)');
   let pointerHeld = false,
     deferredRefresh = false;
   const pendingSettles = new Set();
@@ -657,6 +659,9 @@ onPageLoad(async (scope) => {
         choices.append(button(label, (b) => placement(entry, b, date)));
       choices.append(button('Choose date…', () => planDialog(entry)));
       plan.append(choices);
+      plan.ontoggle = () => {
+        if (plan.open) positionInboxPlanMenu(plan);
+      };
       actions.append(
         plan,
         button('Move…', () => organize(entry)),
@@ -964,6 +969,28 @@ onPageLoad(async (scope) => {
     );
     scheduleInboxRoll();
   }
+  function positionInboxPlanMenu(menu) {
+    if (!mobileLayout.matches) return;
+    const anchor = menu.getBoundingClientRect();
+    const top = Math.max(0, toolbar.getBoundingClientRect().bottom);
+    const bottom = mobileNav?.getBoundingClientRect().top ?? innerHeight;
+    if (anchor.bottom <= top || anchor.top >= bottom) {
+      menu.open = false;
+      return;
+    }
+    // Inbox rows scale as they scroll; convert viewport distances back to CSS pixels.
+    const scale = anchor.height / menu.offsetHeight || 1;
+    const above = (anchor.top - top - 8) / scale;
+    const below = (bottom - anchor.bottom - 8) / scale;
+    const choices = menu.querySelector('.inbox-plan-choices');
+    const height = choices.scrollHeight + choices.offsetHeight - choices.clientHeight;
+    const opensAbove = below < height && above > below;
+    choices.classList.toggle('is-above', opensAbove);
+    choices.style.setProperty(
+      '--inbox-plan-max-height',
+      `${Math.max(0, Math.floor(opensAbove ? above : below))}px`,
+    );
+  }
   function scheduleInboxRoll() {
     if (rollFrame) return;
     rollFrame = scope.frame(() => {
@@ -980,6 +1007,8 @@ onPageLoad(async (scope) => {
         );
         row.style.setProperty('--inbox-roll-scale', String(0.96 + 0.04 * proximity));
       }
+      const openMenu = content.querySelector('.inbox-plan-menu[open]');
+      if (openMenu) positionInboxPlanMenu(openMenu);
     });
   }
   async function loadMore() {
