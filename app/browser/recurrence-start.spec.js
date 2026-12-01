@@ -13,6 +13,7 @@ async function openRecurrence(page, request) {
   await page.goto('/signin');
   await page.getByRole('button', { name: 'Enter development workspace' }).click();
   await page.goto(`/tasks/${task.id}`);
+  await expect(page.locator('[data-connection]')).toHaveText('Up to date');
   await page.locator('[data-task-due]').click();
   const panel = page.getByRole('dialog', { name: 'Task details' });
   await panel.getByText('Repeat this task', { exact: true }).click();
