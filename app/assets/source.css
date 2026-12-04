@@ -11483,6 +11483,13 @@ body:has(> .list-archive-banner) .notification-bell {
 }
 
 /* Inbox: a quiet stream with one clear decision per task. */
+@media (max-width: 640px) {
+  /* The inline bell is inside the heading's stacking context, below sticky capture. */
+  main[data-workbench='inbox']
+    > .workbench-heading:has(.notification-popover:not([hidden])) {
+    z-index: 11;
+  }
+}
 main[data-workbench='inbox'] [data-workbench-toolbar] {
   position: sticky;
   top: 12px;
