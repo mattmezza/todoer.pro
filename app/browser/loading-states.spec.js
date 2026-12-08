@@ -64,7 +64,18 @@ test('inbox uses a spinner initially and retains loaded content and actions duri
   await expect(content).toHaveAttribute('data-loading-pending', 'spinner');
   delayed.release();
   await expect(content).toHaveAttribute('data-loaded', 'true');
-  const html = await content.innerHTML();
+  // The scroll effect updates row scale in animation frames without changing content.
+  const markup = () =>
+    content.evaluate((element) => {
+      const snapshot = element.cloneNode(true);
+      for (const row of snapshot.querySelectorAll('.inbox-task[style]')) {
+        if (!row.style.getPropertyValue('--inbox-roll-scale')) continue;
+        row.style.removeProperty('--inbox-roll-scale');
+        if (!row.style.length) row.removeAttribute('style');
+      }
+      return snapshot.innerHTML;
+    });
+  const html = await markup();
   delayed = gate();
   await page.evaluate(() =>
     document.dispatchEvent(new Event('todoer:workbench-refresh')),
@@ -72,7 +83,7 @@ test('inbox uses a spinner initially and retains loaded content and actions duri
   await expect(content).toHaveAttribute('aria-busy', 'true');
   await expect(content).not.toHaveAttribute('data-loading-pending');
   expect(await content.evaluate((el) => el.inert)).toBe(false);
-  expect(await content.innerHTML()).toBe(html);
+  expect(await markup()).toBe(html);
   delayed.release();
   await expect(content).not.toHaveAttribute('aria-busy');
 });
