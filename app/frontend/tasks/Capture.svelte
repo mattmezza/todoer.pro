@@ -309,9 +309,11 @@
   }}
 />
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Form-level keyboard shortcuts for the editor) -->
 <form
   id={formId}
   class="composer capture-composer"
+  aria-label={parentId ? 'Add sub-task' : 'Add task'}
   class:inline-capture={inline}
   class:section-capture={sectionId}
   onsubmit={submit}
