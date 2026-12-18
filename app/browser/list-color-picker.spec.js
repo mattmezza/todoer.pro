@@ -21,6 +21,12 @@ for (const width of [390, 1280])
       const color = form.getByLabel('Color', { exact: true });
       await expect(color).toHaveValue(suggested);
       await form.getByLabel('List name').fill('Color test');
+      const purple = button(form, 'Purple');
+      await purple.click();
+      await expect(purple).toHaveAttribute('aria-pressed', 'true');
+      await expect(color).toHaveValue('#8b67f7');
+      await button(form, 'Pin').click();
+      await expect(form.getByLabel('Emoji (optional)')).toHaveValue('📌');
       await color.fill('#14b8a6');
       await form.getByLabel('Emoji (optional)').fill('🛒');
       await button(form, 'Create list').click();
