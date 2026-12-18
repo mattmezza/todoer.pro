@@ -176,3 +176,42 @@ test('completion only sounds after a successful save and can be muted on the dev
   await expect(link(page, second.title)).toHaveCount(0);
   expect(await page.evaluate(() => window.notes)).toHaveLength(0);
 });
+
+test('space, list and section menus keep separate actions on a narrow screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 570 });
+  await login(page, '/spaces');
+  const main = page.getByRole('main');
+  await button(main, 'Add space').click();
+  const dialog = page.getByRole('dialog', { name: 'Add a new space' });
+  const name = 'Studio ' + crypto.randomUUID().slice(0, 8);
+  await dialog.getByLabel('Space name').fill(name);
+  await button(dialog, 'Create space').click();
+  await main.getByRole('heading', { name: '@' + name }).click({ button: 'right' });
+  const spaceMenu = main.getByRole('group', { name: 'Space actions' });
+  await expect(button(spaceMenu, 'Archive space…')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button(main, 'Space actions')).toBeFocused();
+  await button(main, 'Add list').click();
+  const list = page.getByRole('dialog', { name: 'Add a new list' });
+  await list.getByLabel('List name').fill('Sketches');
+  await button(list, 'Create list').click();
+  const heading = button(main, '#sketches');
+  await heading.press('Shift+F10');
+  const listMenu = main.getByRole('group', { name: 'List actions' });
+  await expect(link(listMenu, 'List settings…')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(heading).toBeFocused();
+  await button(main, 'Add section').click();
+  await main.getByLabel('Section name').fill('Drafts');
+  await button(main, 'Add section').click();
+  const title = button(main, '$drafts');
+  await title.click({ button: 'right' });
+  const section = main.getByRole('group', { name: /Actions for section/i });
+  await expect(button(section, 'Move all tasks to…')).toBeVisible();
+  await expect(button(section, 'Archive section…')).toBeVisible();
+  await button(section, 'Edit').click();
+  await expect(main.getByLabel('Section name')).toHaveValue('Drafts');
+  await expect(section).toHaveCount(0);
+});

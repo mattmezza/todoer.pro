@@ -63,6 +63,16 @@ test('previously loaded list data is readable after offline reload', async ({
 }) => {
   const task = await listWithTask(page);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  // An active worker can still be claiming the page and receiving its account.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const account = document.querySelector('meta[name="account-id"]').content;
+        const scope = await caches.match('/__todoer_offline_scope__');
+        return !!navigator.serviceWorker.controller && (await scope?.text()) === account;
+      }),
+    )
+    .toBe(true);
   await page.reload();
   await expect(link(page, task.title)).toBeVisible();
   await expect

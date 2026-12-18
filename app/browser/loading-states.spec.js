@@ -4,7 +4,7 @@ test.use({ serviceWorkers: 'block' });
 for (const [path, endpoint, loaded] of [
   ['/inbox', '/inbox?*', '[data-workbench-content]'],
   ['/today', '/timeline?*', '[data-workbench-content]'],
-  ['/plan', '/plan?*', '[data-workbench-content]'],
+  ['/plan', '/plan?*', '.calendar-time-board'],
   ['/lists/groceries', '/lists/*/board', '#capture-open'],
   ['/notifications', '/notifications?unread=*', 'main button[aria-pressed]:enabled'],
   ['/settings', '/notification-preferences', 'main input'],
@@ -20,12 +20,18 @@ for (const [path, endpoint, loaded] of [
       await slow.started;
       const main = page.getByRole('main');
       await expect(main.getByRole('status').first()).toBeVisible();
+      if (path === '/plan') {
+        await expect(main.locator('.skeleton-calendar')).toBeVisible();
+        await expect(main.locator(loaded)).toHaveCount(0);
+      }
       if (path === '/settings') await expect(main.locator('input')).toHaveCount(0);
       slow.release();
       await expect(page.locator(loaded).first()).toBeVisible();
-      await page.route(route, failure, { times: 1 });
+      // Keep the service offline through any background refresh. Restore it for Retry.
+      await page.route(route, failure);
       await page.reload();
       await expect(main.getByRole('alert').first()).toContainText('Service unavailable');
+      await page.unroute(route, failure);
       await main.getByRole('button', { name: /Retry/ }).click();
       await expect(main.getByRole('alert')).toHaveCount(0);
       await expect(page.locator(loaded).first()).toBeVisible();
