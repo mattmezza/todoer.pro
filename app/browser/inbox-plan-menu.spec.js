@@ -20,14 +20,14 @@ for (const side of ['below', 'above']) {
     });
     expect(response.ok()).toBeTruthy();
     await page.reload();
-    const row = page.locator('.inbox-task').filter({ hasText: title }).nth(4);
+    const row = page.locator('.spa-entry').filter({ hasText: title }).nth(4);
     const plan = row.getByText('Plan…', { exact: true });
     await plan.scrollIntoViewIfNeeded();
     await plan.evaluate((trigger, side) => {
       const bounds = trigger.getBoundingClientRect();
       const toolbar = document.querySelector('[data-workbench-toolbar]');
       const nav = document.querySelector('.reference-mobile-bar');
-      const top = toolbar.getBoundingClientRect().bottom;
+      const top = Math.max(0, toolbar.getBoundingClientRect().bottom);
       const bottom = nav.getBoundingClientRect().top;
       const target = side === 'below' ? top + 24 : bottom - bounds.height - 16;
       window.scrollBy({ top: bounds.top - target, behavior: 'instant' });
@@ -52,7 +52,7 @@ for (const side of ['below', 'above']) {
           const overflow = {
             left: -bounds.left,
             right: bounds.right - document.documentElement.clientWidth,
-            top: toolbar.bottom - bounds.top,
+            top: Math.max(0, toolbar.bottom) - bounds.top,
             bottom: bounds.bottom - nav.top,
           };
           return {

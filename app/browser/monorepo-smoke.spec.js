@@ -32,8 +32,7 @@ for (const width of [390, 1440]) {
 test('app assets and public icon survive the monorepo move', async ({ request }) => {
   for (const path of [
     '/assets/app.css',
-    '/assets/htmx.min.js',
-    '/assets/site.js',
+    '/assets/bundles/site.js',
     '/favicon.ico',
     '/legacy-assets/icon512_rounded.png',
   ]) {
