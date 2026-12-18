@@ -160,6 +160,10 @@ self.addEventListener('message', (event) => {
   }
   const id = event.source?.id;
   if (!id) return;
+  if (event.data?.type === 'CLAIM_CLIENTS') {
+    event.waitUntil(self.clients.claim());
+    return;
+  }
   if (
     event.data?.type === 'SET_SCOPE' &&
     typeof event.data.scope === 'string' &&

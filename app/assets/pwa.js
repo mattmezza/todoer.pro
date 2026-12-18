@@ -35,8 +35,12 @@ export async function setupPwa(scope, { onLogout, onWaiting, signal }) {
     registration.addEventListener('updatefound', watchUpdate, { signal });
     watchUpdate();
     reportUpdate();
-    await workers.ready;
-    if (!signal.aborted) notify();
+    const { active } = await workers.ready;
+    if (signal.aborted) return;
+    // Navigation can start before activation and finish after clients.claim().
+    // Keep account data on the normal controllerchange path in that case.
+    if (workers.controller) notify();
+    else active?.postMessage({ type: 'CLAIM_CLIENTS' });
   } catch {
     // The app is usable in browsers that block service workers.
   }

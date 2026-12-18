@@ -221,6 +221,10 @@ async function message(type, scope, path = '/inbox') {
 }
 offline = false;
 redirectedURL = undefined;
+// A page can finish navigating just after the worker claimed the outgoing page.
+await message('CLAIM_CLIENTS');
+assert.equal(claims, 2, 'an uncontrolled page can request a fresh claim without a reload');
+assert.equal(pageScope, 'redirect-synthetic-user', 'claiming does not switch accounts');
 const previous = 'b'.repeat(64);
 const chunk = '/assets/bundles/Planning-ABCDEF12.js';
 const entry = assetBase + 'bundles/site.js';
