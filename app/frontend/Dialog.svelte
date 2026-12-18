@@ -30,6 +30,7 @@
 <dialog
   {...attributes}
   class={variant}
+  class:app-dialog={variant !== 'search-omnibar'}
   bind:this={dialog}
   aria-label={title}
   onpointerdown={(e) => (pressedOutside = outside(e))}

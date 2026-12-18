@@ -10,7 +10,6 @@
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
   import { closeTask, navigate, refresh, appState, toast } from '../state.svelte.js';
-  import Capture from './Capture.svelte';
   import Discussion from './Discussion.svelte';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
@@ -825,7 +824,9 @@
           </button>{/if}
         {#if canWrite}
           {#if addChild}
-            <Capture
+            <DeferredForm
+              load={() => import('./Capture.svelte')}
+              loadingLabel="Loading task editor"
               listId={task.list_id}
               parentId={task.id}
               inline

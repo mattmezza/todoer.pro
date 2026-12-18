@@ -8,7 +8,6 @@
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
-  import Capture from './Capture.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
   import { applyBulk } from './task-actions.js';
@@ -465,7 +464,9 @@
   <div class="section-tasks">{@render rows(groups.get(id) || [])}</div>
   {#if canWrite}
     {#if captureSection === id}
-      <Capture
+      <DeferredForm
+        load={() => import('./Capture.svelte')}
+        loadingLabel="Loading task editor"
         {listId}
         sectionId={id}
         {sections}
