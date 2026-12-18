@@ -5,7 +5,12 @@
   import { confirmAction } from '../confirmation.svelte.js';
 
   let kind = $derived(appState.url.searchParams.get('target_kind') || '');
-  let id = $derived(appState.url.searchParams.get('target_id') || '');
+  let reference = $derived(appState.url.searchParams.get('target_id') || '');
+  let id = $derived(
+    (kind === 'workspace' ? appState.session.spaces : appState.session.lists).find(
+      (item) => item.reference === reference,
+    )?.id || reference,
+  );
   let endpoint = $derived(
     '/invitations?' + new URLSearchParams({ target_kind: kind, target_id: id }),
   );
@@ -102,8 +107,8 @@
 <div class="breadcrumbs">
   <a
     href={kind === 'workspace'
-      ? '/workspaces/' + encodeURIComponent(id) + '/settings'
-      : '/lists/' + encodeURIComponent(id) + '/sharing'}
+      ? '/workspaces/' + encodeURIComponent(reference) + '/settings'
+      : '/lists/' + encodeURIComponent(reference) + '/sharing'}
   >
     Sharing
   </a>

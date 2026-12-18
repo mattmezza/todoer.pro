@@ -217,7 +217,7 @@
             <a
               class="priority-title"
               data-priority={item.priority}
-              href={'/tasks/' + item.task.id}
+              href={'/tasks/' + item.public_reference}
             >
               {item.task.title}
             </a>

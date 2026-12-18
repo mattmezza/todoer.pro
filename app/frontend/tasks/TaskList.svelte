@@ -76,6 +76,11 @@
       focusedSection = '';
       return;
     }
+    if (section.reference && reference !== section.reference) {
+      const url = new URL(location.href);
+      url.searchParams.set('section', section.reference);
+      navigate(url, true);
+    }
     if (focusedSection === section.id) return;
     focusedSection = section.id;
     collapsed[section.id] = false;

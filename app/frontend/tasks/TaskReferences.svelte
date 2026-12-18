@@ -86,9 +86,9 @@
     <ul>
       {#each backlinks as link (`${link.source_kind}:${link.source_id}`)}
         <li>
-          <a class="nav-link" href={taskPath(link.source_task_id || link.source_id)}>
+          <a class="nav-link" href={taskPath(link.source_task_reference)}>
             {link.source_kind === 'comment' ? 'Comment' : 'Task'}
-            {link.source_id}
+            {link.source_task_reference}
           </a>
         </li>
       {:else}<li>

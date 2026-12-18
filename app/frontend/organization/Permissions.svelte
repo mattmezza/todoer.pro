@@ -184,7 +184,7 @@
   <a
     class="nav-link min-h-11 justify-self-start"
     href={'/invitations/new?' +
-      new URLSearchParams({ target_kind: kind, target_id: item.id })}
+      new URLSearchParams({ target_kind: kind, target_id: item.reference })}
   >
     Invite by email…
   </a>

@@ -77,6 +77,13 @@
     pending = true;
     error = '';
     const q = clean(data);
+    if (q.workspace_id)
+      q.workspace_id =
+        appState.session.spaces.find((s) => s.reference === q.workspace_id)?.id ||
+        q.workspace_id;
+    if (q.list_id)
+      q.list_id =
+        appState.session.lists.find((l) => l.reference === q.list_id)?.id || q.list_id;
     if (q.priority != null) q.priority = Number(q.priority);
     if (q.entities) q.entities = [q.entities];
     if (q.tag) q.tag = q.tag.replace(/^\+/, '');
@@ -100,13 +107,23 @@
     }
   }
   function link(hit) {
-    const id = encodeURIComponent(hit.id);
+    // Search references include their sigil. Comments and files carry
+    // the reference of their owning task.
+    const id = encodeURIComponent(hit.reference.slice(1));
     if (hit.kind === 'workspace') return '/space/' + id;
     if (hit.kind === 'list') return '/lists/' + id;
     if (hit.kind === 'section')
-      return '/lists/' + encodeURIComponent(hit.list_id) + '?section=' + id;
+      return (
+        '/lists/' +
+        encodeURIComponent(
+          appState.session.lists.find((l) => l.id === hit.list_id)?.reference ||
+            hit.list_id,
+        ) +
+        '?section=' +
+        id
+      );
     if (hit.kind === 'tag') return '/search?tag=' + id;
-    return '/tasks/' + encodeURIComponent(hit.task_id || hit.id);
+    return '/tasks/' + id;
   }
   function context(hit) {
     return (hit.context || []).map((item) => item.title);
@@ -289,7 +306,9 @@
           Space<select bind:value={query.workspace_id}>
             <option value="">
               All spaces
-            </option>{#each appState.session.spaces as space}<option value={space.id}>
+            </option>{#each appState.session.spaces as space}<option
+                value={space.reference}
+              >
                 {space.title}
               </option>{/each}
           </select>
@@ -298,7 +317,7 @@
           List<select bind:value={query.list_id}>
             <option value="">
               All lists
-            </option>{#each appState.session.lists as list}<option value={list.id}>
+            </option>{#each appState.session.lists as list}<option value={list.reference}>
                 {list.title}
               </option>{/each}
           </select>

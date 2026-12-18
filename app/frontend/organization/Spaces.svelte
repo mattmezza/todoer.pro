@@ -305,7 +305,7 @@
               <Icon name="star" />
               {favorite ? 'Remove from favorites' : 'Add to favorites'}
             </button>
-            <a href={'/workspaces/' + space.id + '/settings'}>
+            <a href={'/workspaces/' + space.reference + '/settings'}>
               <Icon name="settings" /> Space settings…
             </a>
           {/if}

@@ -10,7 +10,8 @@
   let filters = $derived(
     appState.session.spaces.map((space) => ({
       ...space,
-      selected: selected.has(space.id),
+      id: space.reference,
+      selected: selected.has(space.reference),
     })),
   );
   let data = $state(null),
@@ -29,7 +30,16 @@
     error = '';
     loading = true;
     api(
-      '/trash/groups?' + new URLSearchParams({ page, spaces }),
+      '/trash/groups?' +
+        new URLSearchParams({
+          page,
+          spaces: [...selected]
+            .map(
+              (ref) =>
+                appState.session.spaces.find((s) => s.reference === ref)?.id || ref,
+            )
+            .join(','),
+        }),
       'GET',
       undefined,
       {},

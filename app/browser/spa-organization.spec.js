@@ -33,7 +33,7 @@ test('creates a space with an Inbox, then creates and edits a list on a phone', 
   const createList = page.getByRole('dialog', { name: 'Add a new list' });
   await createList.getByLabel('List name').fill('Release notes');
   await createList.getByRole('button', { name: 'Create list' }).click();
-  await expect(page).toHaveURL(/\/lists\/l_[a-z0-9]+$/);
+  await expect(page).toHaveURL(/\/lists\/[a-z0-9]{7}$/);
   await expect(main.getByRole('heading', { name: '#release-notes' })).toBeVisible();
   expect(await page.evaluate(() => window.spaNavigationMarker)).toBe(true);
 

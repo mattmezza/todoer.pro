@@ -135,6 +135,16 @@
       .then((value) => {
         if (controller.signal.aborted) return;
         originalTask = value.task;
+        if (value.task.public_reference && value.task.public_reference !== reference) {
+          const url = new URL(location.href);
+          if (!panel && url.pathname === path) {
+            url.pathname = taskHref(value.task);
+            navigate(url, true);
+          } else if (panel && url.searchParams.get('task') === reference) {
+            url.searchParams.set('task', value.task.public_reference);
+            navigate(url, true);
+          }
+        }
         schedule = value.schedule;
         tags = value.tags;
         sectionId = value.section_id;
@@ -211,10 +221,10 @@
     if (panel) closeTask();
     else
       navigate(
-        task?.parent_id
-          ? taskPath(task.parent_id)
+        crumbs.length
+          ? taskPath(crumbs.at(-1).public_reference)
           : list
-            ? `/lists/${encodeURIComponent(list.reference || list.id)}`
+            ? `/lists/${encodeURIComponent(list.reference)}`
             : '/',
       );
   }
@@ -570,13 +580,13 @@
       {#if !panel}
         <nav class="breadcrumbs" aria-label="Task location">
           {#if space}
-            <a href={`/workspaces/${encodeURIComponent(space.reference || space.id)}`}>
+            <a href={`/space/${encodeURIComponent(space.reference)}`}>
               @{space.slug || space.title}
             </a>
             <span aria-hidden="true">/</span>
           {/if}
           {#if list}
-            <a href={`/lists/${encodeURIComponent(list.reference || list.id)}`}>
+            <a href={`/lists/${encodeURIComponent(list.reference)}`}>
               #{list.slug || list.title}
             </a>
           {:else}
@@ -584,8 +594,8 @@
           {/if}
           {#each crumbs as crumb (crumb.id)}
             <span aria-hidden="true">/</span>
-            <a href={taskPath(crumb.reference || crumb.id)}>
-              {crumb.title || crumb.reference}
+            <a href={taskPath(crumb.public_reference)}>
+              {crumb.title || crumb.public_reference}
             </a>
           {/each}
           <span aria-hidden="true">/</span>

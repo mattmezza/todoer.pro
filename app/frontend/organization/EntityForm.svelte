@@ -68,7 +68,7 @@
           emoji,
           restricted,
         });
-        destination = '/lists/' + list.id;
+        destination = '/lists/' + list.reference;
       }
       onclose();
       refresh();
