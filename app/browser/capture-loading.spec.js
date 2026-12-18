@@ -27,7 +27,7 @@ for (const width of [390, 1280])
       await expect(dialog).toHaveCount(0);
       await button(page, 'Capture a task…').click();
       await expect(destination).toHaveText('Inbox');
-      await expect(dialog.locator('.tag-pill')).toContainText('errands');
+      await expect(button(dialog, '+errands')).toContainText('errands');
       await expect(input).toHaveValue('Check travel +errands');
     },
   );
@@ -46,10 +46,10 @@ test('a late default cannot undo an explicit Keep adding choice', async ({ page 
   const dialog = page.getByRole('dialog');
   const repeat = dialog.getByLabel('Keep adding');
   await dialog.getByLabel('Task', { exact: true }).fill('Check travel +errands');
-  await expect(dialog.locator('.tag-pill')).toBeVisible();
+  await expect(button(dialog, '+errands')).toBeVisible();
   await repeat.check();
   options.resolve();
-  await expect(dialog.locator('.tag-pill')).toHaveCount(0);
+  await expect(button(dialog, '+errands')).toHaveCount(0);
   await expect(repeat).toBeChecked();
   await button(dialog, 'Add task').click();
   await expect(dialog.getByLabel('Task', { exact: true })).toHaveValue('');
