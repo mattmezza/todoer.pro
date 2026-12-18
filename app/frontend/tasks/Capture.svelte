@@ -77,16 +77,18 @@
   let selected = $state(
     untrack(() => {
       const available = appState.session?.lists || [];
-      if (
+      const restore =
         !inline &&
         !parentId &&
         !sectionId &&
         draft?.selected != null &&
         (!draft.selected ||
-          available.some((list) => list.writable && list.id === draft.selected))
-      )
-        return draft.selected;
-      return available.find((list) => list.reference === listId)?.id || listId;
+          available.some((list) => list.writable && list.id === draft.selected));
+      const id = restore
+        ? draft.selected
+        : available.find((list) => list.reference === listId)?.id || listId;
+      // The empty option follows the account's current Inbox.
+      return id === appState.session?.inbox_id ? '' : id;
     }),
   );
   let titleInput = $state();

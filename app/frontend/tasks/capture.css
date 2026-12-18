@@ -181,7 +181,7 @@
     grid-template-columns: auto minmax(0, 1fr) 42px;
     gap: 6px;
   }
-  .capture-tools > :first-child:is(.capture-select) {
+  .capture-tools > .capture-select:first-child {
     grid-column: 1 / -1;
   }
   .capture-select select {
@@ -195,6 +195,24 @@
   .capture-tools > button.quiet.capture-shortcuts {
     width: 42px;
     padding-inline: 0;
+  }
+}
+
+@container (max-width: 320px) {
+  .capture-tools > .capture-select:first-child {
+    grid-column: 1 / 3;
+  }
+  .capture-tools > .capture-select:first-child ~ .capture-shortcuts {
+    grid-area: 1 / 3;
+  }
+  .capture-tools > .capture-select:first-child ~ .capture-select {
+    grid-column: 2 / -1;
+  }
+  .capture-tools > .capture-select:not(:first-child) .ui-icon {
+    display: none;
+  }
+  .capture-tools > button.secondary {
+    padding-inline: 8px;
   }
 }
 

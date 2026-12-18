@@ -14,6 +14,8 @@ for (const width of [390, 1280])
       await button(page, 'Capture a task…').click();
       await options.started;
       const dialog = page.getByRole('dialog');
+      const destination = dialog.getByLabel('Destination').locator('option:checked');
+      await expect(destination).toHaveText('Inbox');
       const input = dialog.getByLabel('Task', { exact: true });
       await input.fill('Check travel +errands');
       await expect(input).toHaveValue('Check travel +errands');
@@ -24,6 +26,7 @@ for (const width of [390, 1280])
       options.release();
       await expect(dialog).toHaveCount(0);
       await button(page, 'Capture a task…').click();
+      await expect(destination).toHaveText('Inbox');
       await expect(dialog.locator('.tag-pill')).toContainText('errands');
       await expect(input).toHaveValue('Check travel +errands');
     },
