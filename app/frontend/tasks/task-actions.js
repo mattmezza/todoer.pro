@@ -131,6 +131,19 @@ export async function previewTaskMove(task, listId, sectionId, acknowledged) {
   return api('/bulk/preview', 'POST', { operations });
 }
 
+// Keep a wall-clock schedule in its own timezone, even when the reader travels.
+const dayFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeZone: 'UTC',
+});
+export function scheduleLabel(moment) {
+  const date = moment.date || moment.local.slice(0, 10);
+  const day = dayFormat.format(new Date(date + 'T00:00:00Z'));
+  return moment.kind === 'date'
+    ? day
+    : day + ' · ' + moment.local.slice(11, 16) + ' ' + moment.timezone;
+}
+
 export function momentLabel(moment) {
   if (!moment) return '';
   return moment.kind === 'date'

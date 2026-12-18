@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import Dropdown from './Dropdown.svelte';
   let { choices, busy, onpick, oncustom } = $props();
+  const id = $props.id();
   let open = $state(false);
   let panel;
   let above = $state(false),
@@ -49,18 +50,18 @@
       class:align-left={left}
       style:--inbox-plan-max-height={height}
     >
-      {#each choices as [label, date, dateText]}
+      {#each choices as [label, date, dateText], index}
         <button
           type="button"
           disabled={busy}
-          aria-description={dateText}
+          aria-describedby={id + '-' + index}
           onclick={() => {
             close();
             onpick(date);
           }}
         >
           <span>{label}</span>
-          <time datetime={date} aria-hidden="true">{dateText}</time>
+          <time id={id + '-' + index} datetime={date} aria-hidden="true">{dateText}</time>
         </button>
       {/each}
       <button

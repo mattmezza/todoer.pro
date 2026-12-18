@@ -94,7 +94,7 @@
   );
   let titleInput = $state();
   let descriptionInput = $state();
-  let tools;
+  let tools = $state();
   let formatting = $state(false);
   let showOptions = $state(false);
   let caret = $state(0);

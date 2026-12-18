@@ -487,6 +487,9 @@ body :is(.notification-popover > footer, .notification-toolbar) > .quiet {
   flex: none;
   font-size: 11px;
 }
+.notification-meta > span[aria-hidden]:not(.notification-dot) {
+  margin-inline: 0.25em;
+}
 .notification-dot {
   display: inline-block;
   width: 6px;

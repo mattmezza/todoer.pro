@@ -116,7 +116,7 @@ body .menu-items.action-popup[popover] > :is(button, a):is(:hover, :focus-visibl
   }
 }
 @media (max-width: 999px) {
-  body.planning-detail-open .notification-bell {
+  body:is(.planning-detail-open, .task-settings-docked-open) .notification-bell {
     visibility: hidden;
   }
 }

@@ -81,7 +81,10 @@ test('Escape dismisses the task menu before the panel, and detail tabs work on t
   await expect(details.getByRole('tabpanel')).toContainText('No tags');
   await page.keyboard.press('ArrowRight');
   await expect(details.getByRole('tab', { name: 'Activity' })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 720 });
+  await expect(page.locator('[data-notification-toggle]')).toBeHidden();
   await button(details, 'Close task details').click();
+  await expect(page.locator('[data-notification-toggle]')).toBeVisible();
   await expect(details).toHaveCount(0);
 });
 
@@ -166,4 +169,56 @@ test('space, list and section menus keep separate actions on a narrow screen', a
   await button(section, 'Edit').click();
   await expect(main.getByLabel('Section name')).toHaveValue('Drafts');
   await expect(section).toHaveCount(0);
+});
+
+test('the last unread alert keeps its dates, public link and keyboard return point', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  let unread = true;
+  await page.route('**/api/v1/notifications**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname.endsWith('/read')) {
+      expect(req.postDataJSON()).toEqual({ id: 42, through: 42 });
+      unread = false;
+      return route.fulfill({ status: 204 });
+    }
+    const item = {
+      id: 42,
+      title: 'Pick up the keys',
+      list_title: 'Errands',
+      kind: 'reminder',
+      created_at: Math.floor(Date.now() / 1000),
+      task_reference: 'jv28xwj',
+      planned: { kind: 'date', date: '2027-03-16' },
+      due: { kind: 'timed', local: '2027-03-18T09:45:00', timezone: 'Europe/Zurich' },
+      unread,
+    };
+    return route.fulfill({
+      json: {
+        items: !unread && url.searchParams.get('unread') === 'true' ? [] : [item],
+        latest_id: 42,
+        unread: Number(unread),
+      },
+    });
+  });
+  await login(page);
+  const toggle = page.locator('[data-notification-toggle]');
+  await toggle.click();
+  const recent = page.getByRole('region', { name: 'Recent notifications' });
+  const linkToTask = recent.getByRole('link', { name: /Pick up the keys/ });
+  await expect(linkToTask).toHaveAttribute('href', '/tasks/jv28xwj');
+  await expect(linkToTask).toContainText(/Planned .*16.*Due .*18.*09:45 Europe\/Zurich/);
+  await recent.getByRole('link', { name: /View all notifications/ }).click();
+  const filter = button(page, 'Unread');
+  await filter.click();
+  const mark = button(page, 'Mark as read: Pick up the keys');
+  await mark.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-notification-items]')).toContainText(
+    'You’re all caught up.',
+  );
+  await expect(filter).toBeFocused();
+  await expect(toggle).toHaveAccessibleName('Notifications');
 });

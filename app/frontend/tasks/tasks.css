@@ -739,7 +739,16 @@
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-.task-page-brief [data-edit-description]:not(.sr-only) {
+.task-page-brief [data-edit-description].sr-only:focus-visible {
+  position: static;
+  clip-path: none;
+  clip: auto;
+  width: auto;
+  height: auto;
+  padding: 4px 8px;
+  margin: 0;
+}
+.task-page-brief [data-edit-description]:is(:not(.sr-only), :focus-visible) {
   display: inline-flex;
   gap: 9px;
   align-items: center;

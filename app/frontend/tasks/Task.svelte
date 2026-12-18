@@ -28,7 +28,7 @@
   import {
     archiveTask,
     changeCompletion,
-    momentLabel,
+    scheduleLabel,
     priorityNames,
     taskHref,
     taskPath,
@@ -126,10 +126,15 @@
     {
       label: 'Planned',
       icon: 'calendar',
-      value: planned && dateLabel(planned),
+      value: planned && scheduleLabel(planned),
       empty: 'Set planned date',
     },
-    { label: 'Due', icon: 'flag', value: due && dateLabel(due), empty: 'Set due date' },
+    {
+      label: 'Due',
+      icon: 'flag',
+      value: due && scheduleLabel(due),
+      empty: 'Set due date',
+    },
     {
       label: 'Duration',
       icon: 'clock',
@@ -402,17 +407,6 @@
   function editTags() {
     detailsTab = 'Tags';
     openTags();
-  }
-
-  function dateLabel(moment) {
-    if (moment.kind !== 'date') return momentLabel(moment);
-    const date = new Date(`${moment.date}T00:00:00Z`);
-    return new Intl.DateTimeFormat(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(date);
   }
 
   function setPriority(value) {
@@ -784,12 +778,12 @@
           </span>
           {#if planned}
             <span class="task-date-summary">
-              <Icon name="calendar" /> Planned for {dateLabel(planned)}
+              <Icon name="calendar" /> Planned for {scheduleLabel(planned)}
             </span>
           {/if}
           {#if due}
             <span class="task-date-summary">
-              <Icon name="clock" /> Due {dateLabel(due)}
+              <Icon name="clock" /> Due {scheduleLabel(due)}
             </span>
           {/if}
           {#if schedule?.duration_minutes != null}
@@ -830,7 +824,7 @@
         />
       {:else}
         <section class="task-page-brief" aria-label="Task description">
-          <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (The adjacent Edit description button supports keyboard editing without nesting Markdown links inside a button.) -->
           <div
             class="markdown"
             data-saved-description

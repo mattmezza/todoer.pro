@@ -6,7 +6,7 @@
   import Loading from './Loading.svelte';
   import EmptyState from './EmptyState.svelte';
   import PageHeader from './PageHeader.svelte';
-  import { momentLabel } from './tasks/task-actions.js';
+  import { scheduleLabel } from './tasks/task-actions.js';
 
   let { compact = false } = $props();
   let unread = $state(false),
@@ -14,7 +14,7 @@
     pending = $state(true),
     saving = $state(false),
     error = $state('');
-  let request, retry;
+  let request, retry, focusAfterRead;
   const settings = '/settings/notifications';
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
@@ -75,7 +75,17 @@
         retry = () => load(append);
       }
     } finally {
-      if (!controller.signal.aborted) pending = false;
+      if (!controller.signal.aborted) {
+        pending = false;
+        if (focusAfterRead) {
+          // The unread filter is disabled while reloading the rows.
+          const target = focusAfterRead;
+          focusAfterRead = null;
+          await tick();
+          if (document.activeElement === document.body)
+            target.focus({ preventScroll: true });
+        }
+      }
     }
   }
 
@@ -92,12 +102,9 @@
         through: result.latest_id,
         id: item?.id,
       });
+      focusAfterRead = focusTarget;
       appState.notificationsRevision++;
       if (open && appState.url === origin) navigate(target);
-      if (focusTarget) {
-        await tick();
-        focusTarget.focus({ preventScroll: true });
-      }
     } catch (e) {
       error = e.message;
       retry = () => read(item, open, focusTarget);
@@ -178,9 +185,9 @@
         </span>
         {#if item.planned || item.due}
           <span class="notification-meta">
-            {#if item.planned}Planned {momentLabel(item.planned)}{/if}
+            {#if item.planned}Planned {scheduleLabel(item.planned)}{/if}
             {#if item.planned && item.due}<span aria-hidden="true"> · </span>{/if}
-            {#if item.due}Due {momentLabel(item.due)}{/if}
+            {#if item.due}Due {scheduleLabel(item.due)}{/if}
           </span>
         {/if}
       </span>
