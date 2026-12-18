@@ -1,3 +1,4 @@
+import { canonicalUrl } from './references.js';
 import { api } from './api.js';
 
 export const appState = $state({
@@ -23,19 +24,17 @@ export async function refreshSession() {
     return;
   }
   appState.session = session;
+  const canonical = canonicalUrl(new URL(location.href), session);
+  if (canonical.href !== location.href) {
+    history.replaceState(history.state, '', canonical);
+    appState.url = canonical;
+  }
 }
 export function refresh() {
   appState.revision++;
 }
 export function toast(message, undo) {
   appState.notice = { message, undo };
-  const notice = appState.notice;
-  setTimeout(
-    () => {
-      if (notice === appState.notice) appState.notice = null;
-    },
-    undo ? 9000 : 4500,
-  );
 }
 export function capture(options = {}) {
   appState.drawer = false;
@@ -50,9 +49,14 @@ export function syncUrl() {
 export function navigate(href, replace = false) {
   const url = new URL(href, location.href);
   if (url.origin !== location.origin) return;
+  canonicalUrl(url, appState.session);
   const changed = appState.url.pathname !== url.pathname;
   if (url.href !== location.href)
-    history[replace ? 'replaceState' : 'pushState']({}, '', url);
+    history[replace ? 'replaceState' : 'pushState'](
+      replace ? history.state : {},
+      '',
+      url,
+    );
   syncUrl();
   if (changed) {
     scrollTo(0, 0);

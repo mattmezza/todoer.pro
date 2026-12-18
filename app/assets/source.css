@@ -7,6 +7,7 @@
 @import '../frontend/spa.css';
 @import '../frontend/planning.css';
 @import '../frontend/calendar.css';
+@import '../frontend/native.css';
 @import './ai-account-picker.css';
 @import './sharing-settings.css';
 @source '../frontend';

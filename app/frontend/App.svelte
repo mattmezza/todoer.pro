@@ -13,6 +13,7 @@
   import { installedApp, offerInstall } from './install.svelte.js';
   import Pwa from './Pwa.svelte';
   import Playful from './settings/Playful.svelte';
+  import Toast from './Toast.svelte';
   import Sidebar from './Sidebar.svelte';
   import Confirmations from './Confirmations.svelte';
   import PendingCaptures from './tasks/PendingCaptures.svelte';
@@ -23,6 +24,7 @@
   let path = $derived(appState.url.pathname);
   let page = $derived(route(path)?.());
   let panel = $derived(appState.url.searchParams.get('task'));
+  let width = $state(window.innerWidth);
   let welcome = $derived(path === '/welcome');
   let error = $state('');
   let events;
@@ -124,6 +126,7 @@
 </script>
 
 <svelte:window
+  bind:innerWidth={width}
   onclick={click}
   onpopstate={syncUrl}
   onbeforeinstallprompt={offerInstall}
@@ -151,7 +154,7 @@
     )
       ? ''
       : undefined}
-    inert={appState.drawer}
+    inert={appState.drawer || (width <= 640 && !!panel && !path.startsWith('/tasks/'))}
   >
     {#if !appState.online}<p role="status">
         Offline · Saved tasks may be out of date.
@@ -226,24 +229,7 @@
   <Playful />
   <Confirmations />
   {#if appState.notice}
-    {@const notice = appState.notice}
-    <div class="spa-toast" role="status">
-      {notice.message}
-      {#if notice.undo}<button
-          onclick={async () => {
-            const undo = notice.undo;
-            appState.notice = null;
-            try {
-              await undo();
-            } catch (e) {
-              toast(e.message);
-            }
-          }}
-        >
-          Undo
-        </button>{/if}
-      <button aria-label="Dismiss" onclick={() => (appState.notice = null)}>×</button>
-    </div>
+    {#key appState.notice}<Toast notice={appState.notice} />{/key}
   {/if}
 {:else}
   <main class="mx-auto p-8">

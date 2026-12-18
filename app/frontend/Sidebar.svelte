@@ -12,10 +12,8 @@
   let session = $derived(appState.session);
   let prefs = $derived(session.prefs);
   let list = $derived(
-    session.lists.find(
-      (l) =>
-        path === '/lists/' + l.id || (l.reference && path === '/lists/' + l.reference),
-    ),
+    path.startsWith('/lists/') &&
+      session.lists.find((l) => l.reference === path.split('/')[2]),
   );
   let space = $derived(
     session.spaces.find(
@@ -129,6 +127,10 @@
     accountOpen = false;
     bell = false;
   });
+  function quickAdd() {
+    if (path === '/spaces') return;
+    capture({ listId: list?.id });
+  }
   function outside(e) {
     if (!bellBox?.contains(e.target)) bell = false;
   }
@@ -144,7 +146,12 @@
   async function toggle() {
     appState.drawer = !appState.drawer;
     await tick();
-    if (appState.drawer) nav.querySelector('a')?.focus();
+    if (appState.drawer)
+      (
+        nav.querySelector('[aria-current="page"]') ||
+        nav.querySelector('.primary-navigation a')
+      )?.focus({ preventScroll: true });
+    else document.getElementById('nav-toggle')?.focus({ preventScroll: true });
   }
   async function logout() {
     try {
@@ -235,11 +242,18 @@
   {#if path === '/spaces'}<a href="/spaces?add=space" aria-label="Add space">
       <Icon name="plus-circle" /><span>Add space</span>
     </a>
-  {:else}<button aria-label="Add a task" onclick={() => capture({ listId: list?.id })}>
-      <Icon name="plus-circle" /><span>Add</span>
+  {:else}<button aria-label="Add a task" class="mobile-add" onclick={quickAdd}>
+      <Icon name="plus" /><span>Add</span>
     </button>{/if}
-  <a href="/inbox" aria-label="Inbox"><Icon name="inbox" /><span>Inbox</span></a><a
+  <a
+    href="/inbox"
+    aria-label="Inbox"
+    aria-current={path === '/inbox' ? 'page' : undefined}
+  >
+    <Icon name="inbox" /><span>Inbox</span>
+  </a><a
     href="/today"
+    aria-current={path === '/today' ? 'page' : undefined}
     aria-label="Today"
   >
     <Icon name="home" /><span>Today</span>
@@ -266,6 +280,18 @@
       </span>
     </span><span class="todoer-logo-pro">pro</span>
   </a>
+  {#if !path.startsWith('/admin') && path !== '/spaces'}
+    <button
+      type="button"
+      class="desktop-add"
+      aria-label="Quick add task"
+      title="Add a task (Q)"
+      aria-keyshortcuts="q"
+      onclick={quickAdd}
+    >
+      <Icon name="plus" size={19} />
+    </button>
+  {/if}
   <div class="sidebar-scroll">
     {#if path.startsWith('/admin') && session.is_platform_admin}
       <div class="nav-heading">Admin</div>
@@ -276,13 +302,18 @@
           class="nav-link"
           data-open-search
           aria-label="Search"
-          title="Search"
+          title="Search (/)"
+          aria-keyshortcuts="/ Control+K Meta+K"
           onclick={() => {
             appState.search = true;
             appState.drawer = false;
           }}
         >
-          <Icon name="search" /><span class="nav-caption">Search</span>
+          <Icon name="search" /><span class="nav-caption">Search</span><kbd
+            aria-hidden="true"
+          >
+            /
+          </kbd>
         </button>
         {@render links(primary)}
       </nav>
@@ -299,7 +330,8 @@
               <a
                 class="nav-link list-navigation"
                 class:active={list?.id === item.id}
-                href={'/lists/' + item.id}
+                aria-current={list?.id === item.id ? 'page' : undefined}
+                href={'/lists/' + item.reference}
                 title={item.title}
               >
                 {@render dot(item)}
@@ -313,7 +345,7 @@
           href={path === '/spaces'
             ? '/spaces?add=space'
             : space
-              ? '/space/' + space.id + '?add=list'
+              ? '/space/' + space.reference + '?add=list'
               : '/spaces?add=list'}
         >
           <Icon name="plus" /><span>{path === '/spaces' ? 'Add space' : 'Add list'}</span>
@@ -322,35 +354,38 @@
           <div class="nav-heading">Favorites</div>
           <nav aria-label="Favorites" data-favorite-order>
             {#each session.favorites as favorite, index (favorite.kind + favorite.id)}
-              {@const item = session.lists.find((l) => l.id === favorite.id)}
-              <a
-                class="nav-link list-navigation favorite-entry"
-                draggable="true"
-                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                data-favorite-id={favorite.id}
-                data-favorite-kind={favorite.kind}
-                href={(favorite.kind === 'list' ? '/lists/' : '/space/') + favorite.id}
-                title={favorite.title}
-                ondragstart={() => (drag = index)}
-                ondragend={() => (drag = null)}
-                ondragover={(e) => e.preventDefault()}
-                ondrop={(e) => {
-                  e.preventDefault();
-                  reorder(drag, index);
-                }}
-                onkeydown={(e) => {
-                  if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+              {@const item = (
+                favorite.kind === 'list' ? session.lists : session.spaces
+              ).find((l) => l.id === favorite.id)}
+              {#if item}<a
+                  class="nav-link list-navigation favorite-entry"
+                  draggable="true"
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  data-favorite-id={favorite.id}
+                  data-favorite-kind={favorite.kind}
+                  href={(favorite.kind === 'list' ? '/lists/' : '/space/') +
+                    item.reference}
+                  title={favorite.title}
+                  ondragstart={() => (drag = index)}
+                  ondragend={() => (drag = null)}
+                  ondragover={(e) => e.preventDefault()}
+                  ondrop={(e) => {
                     e.preventDefault();
-                    reorder(index, index + (e.key === 'ArrowUp' ? -1 : 1));
-                  }
-                }}
-              >
-                {#if item}{@render dot(item)}{:else}<span
-                    class="list-dot favorite-space-avatar"
-                  >
-                    {favorite.title.slice(0, 1).toUpperCase()}
-                  </span><span>@{favorite.title}</span>{/if}
-              </a>
+                    reorder(drag, index);
+                  }}
+                  onkeydown={(e) => {
+                    if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+                      e.preventDefault();
+                      reorder(index, index + (e.key === 'ArrowUp' ? -1 : 1));
+                    }
+                  }}
+                >
+                  {#if favorite.kind === 'list'}{@render dot(item)}{:else}<span
+                      class="list-dot favorite-space-avatar"
+                    >
+                      {favorite.title.slice(0, 1).toUpperCase()}
+                    </span><span>@{favorite.title}</span>{/if}
+                </a>{/if}
             {/each}
           </nav>
         {/if}
@@ -384,7 +419,7 @@
       {#each session.spaces.slice(0, 10) as item (item.id)}<a
           class="space-switch-item"
           class:active={space?.id === item.id}
-          href={'/space/' + item.id}
+          href={'/space/' + item.reference}
         >
           @{item.slug}
         </a>{/each}
