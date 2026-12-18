@@ -2,10 +2,11 @@ import { addDays } from '../tasks/placement.js';
 
 export const views = [
   ['day', 'Day'],
-  ['workweek', 'Workweek'],
-  ['weekend', 'Weekend'],
   ['week', 'Week'],
   ['month', 'Month'],
+  ['agenda', 'Agenda'],
+  ['workweek', 'Workweek'],
+  ['weekend', 'Weekend'],
   ['custom', 'Custom range'],
 ];
 

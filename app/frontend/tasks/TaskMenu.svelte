@@ -1,7 +1,7 @@
 <script>
   import Icon from '../Icon.svelte';
   import Menu from '../Menu.svelte';
-  import Export from '../organization/Export.svelte';
+  import DeferredForm from '../DeferredForm.svelte';
   import { toast } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { archiveTask, taskHref, trashTask } from './task-actions.js';
@@ -71,5 +71,11 @@
   {/if}
 </Menu>
 {#if exporting}
-  <Export kind="task" id={task.id} onclose={() => (exporting = false)} />
+  <DeferredForm
+    load={() => import('../organization/Export.svelte')}
+    loadingLabel="Loading export formats"
+    kind="task"
+    id={task.id}
+    onclose={() => (exporting = false)}
+  />
 {/if}

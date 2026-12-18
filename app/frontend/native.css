@@ -217,7 +217,8 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
 }
 .page-header {
   justify-content: space-between;
-  flex-wrap: wrap;
+  padding-right: 48px;
+  min-height: 62px;
   margin-block-end: clamp(18px, 2.3vw, 30px);
 }
 .page-caption > div {
@@ -247,8 +248,8 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
   line-height: 1.4;
 }
 .page-actions {
+  flex: none;
   gap: 8px;
-  flex-wrap: wrap;
 }
 .page-actions .page-action {
   gap: 7px;
@@ -290,5 +291,60 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
   .page-actions .page-action {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+/* Keep the bell in the action row while preserving room for its popover. */
+body:has(.page-header) .notification-bell {
+  position: absolute;
+  top: calc(41px + env(safe-area-inset-top));
+  right: calc(
+    var(--notification-panel-offset, 0px) + max(28px, (100vw - 1464px) / 2) +
+      env(safe-area-inset-right)
+  );
+}
+body:has(.page-header) .notification-bell-toggle {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--form-surface) 65%, transparent);
+}
+body:has(.page-header) .notification-bell-toggle:is(:hover, [aria-expanded='true']) {
+  background: var(--hover);
+  color: var(--accent);
+}
+@media (min-width: 1000px) {
+  body.planning-detail-open:has(main[data-planning-today] .page-header)
+    .notification-bell {
+    right: calc(var(--notification-panel-offset) + 40px);
+  }
+}
+@media (max-width: 640px) {
+  .page-header {
+    min-height: 54px;
+    padding-right: 50px;
+  }
+  body:has(.page-header) .notification-bell {
+    top: calc(29px + env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+  }
+  body:has(.page-header) .notification-bell-toggle {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 420px) {
+  .page-header .page-actions .stream-add span {
+    display: none;
+  }
+  .page-header.calendar-welcome .page-mark,
+  .page-header:has([aria-label='Notification settings']) .page-mark {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .page-header .page-mark {
+    display: none;
   }
 }

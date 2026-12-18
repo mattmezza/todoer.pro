@@ -7,7 +7,16 @@
   import { changeCompletion, taskHref, writableList } from '../tasks/task-actions.js';
   import { pixelsAt } from './layout.js';
 
-  let { entry, month = false, layout, onplan, onmove, ondragstart, ondragend } = $props();
+  let {
+    entry,
+    month = false,
+    agenda = false,
+    layout,
+    onplan,
+    onmove,
+    ondragstart,
+    ondragend,
+  } = $props();
   let task = $derived(entry.task);
   let priority = $derived(entry.schedule.priority ?? 3);
   let canWrite = $derived(entry.writable ?? writableList(appState.session, task.list_id));
@@ -51,7 +60,7 @@
       data-priority={priority}
       aria-label={`P${priority} priority`}
     >
-      {priority < 3 ? '!'.repeat(3 - priority) : 'P4 '}
+      <span class="sr-only">P{priority}</span>
     </span>{/if}{month && entry.local_time ? `${entry.local_time} ` : ''}{task.title}
 {/snippet}
 
@@ -62,6 +71,8 @@
 {#if month}
   <a
     class="calendar-month-task"
+    class:is-complete={task.complete}
+    data-rank={priority}
     data-task-id={task.id}
     href={taskHref(task)}
     title={task.title}
@@ -82,6 +93,8 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the task actions are available through the focusable link) -->
   <article
     class="workbench-task calendar-event"
+    data-rank={priority}
+    class:is-complete={task.complete}
     class:calendar-timed-event={layout}
     data-task-id={task.id}
     data-planning-task={task.id}
@@ -97,6 +110,7 @@
     style:left={layout ? `calc(${(layout.column * 100) / layout.columns}% + 4px)` : null}
     style:width={layout ? `calc(${100 / layout.columns}% - 10px)` : null}
   >
+    {#if agenda}<span class="agenda-time">{entry.local_time || 'All day'}</span>{/if}
     <button
       type="button"
       class="workbench-check"
@@ -120,6 +134,9 @@
       >
         {@render title()}
       </a>
+      {#if layout && layout.end - layout.start >= 60}<span class="calendar-time">
+          {entry.local_time}
+        </span>{/if}
     </div>
     {@render indicators()}
     {#if canWrite}

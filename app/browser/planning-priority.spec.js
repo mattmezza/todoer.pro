@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { login, write, createTask, button, failure } from './spa-support.js';
+
+test.use({ serviceWorkers: 'block' });
+
 test('calendar preserves priority order, filters, dates and the selected view across Back', async ({
   page,
 }) => {
@@ -98,4 +101,50 @@ test('Today filter failures preserve prior data, retry and support Back', async 
     'aria-current',
     'page',
   );
+});
+
+test('a narrow calendar keeps its week when changing layout and opens a compact month day', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await login(page);
+  const date = '2027-06-16';
+  const task = await createTask(page, { metadata: { planned_date: date } });
+  let loads = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/plan') loads++;
+  });
+  await page.goto('/plan?view=week&date=' + date);
+  const entry = page.locator('.calendar-event[data-task-id="' + task.id + '"]');
+  await expect(entry).toBeInViewport();
+  const allDay = button(page, 'All day');
+  await allDay.click();
+  await expect(entry).toBeHidden();
+  await allDay.click();
+  await expect(entry).toBeVisible();
+  const requests = loads;
+  await button(page, 'Agenda').click();
+  await expect(page.locator('.calendar-agenda')).toContainText(task.title);
+  await expect(page).toHaveURL(/view=agenda/);
+  expect(loads).toBe(requests);
+  const day = page.locator('[data-calendar-date="' + date + '"]');
+  const count = await day.locator('.calendar-event').count();
+  expect(count).toBeGreaterThan(0);
+  await day.getByRole('button', { name: /Add task on/ }).click();
+  const dialog = page.getByRole('dialog', { name: /Add to/ });
+  await expect(dialog.getByLabel('Task title')).toBeFocused();
+  await button(dialog, 'Cancel').click();
+  await button(page, 'Month').click();
+  const target = day.locator('.calendar-month-date');
+  await expect(target).toHaveAccessibleDescription(
+    count === 1 ? '1 task' : count + ' tasks',
+  );
+  await expect(target.locator('.calendar-month-count')).toBeVisible();
+  await target.click();
+  await expect(page).toHaveURL(/view=day&date=2027-06-16/);
+  await expect(entry).toBeInViewport();
+  await expect(page.locator('.calendar-day-track')).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
 });
