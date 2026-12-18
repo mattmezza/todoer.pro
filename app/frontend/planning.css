@@ -675,5 +675,23 @@ main[data-workbench='inbox'] .inbox-gap::after {
 
   .recurring-content .recurring-series-list form {
     grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+  .recurring-content .recurring-series-list button {
+    padding-inline: 6px;
+  }
+  .recurring-content .recurring-series-list button .ui-icon {
+    display: none;
+  }
+  .recurring-filters {
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .recurring-filters button {
+    padding-inline: 5px;
+    min-height: 42px;
+  }
+  .recurring-filters button:not([aria-pressed='true']) span {
+    display: none;
   }
 }

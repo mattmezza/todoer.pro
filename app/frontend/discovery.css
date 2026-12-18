@@ -555,6 +555,18 @@ body :is(.notification-popover > footer, .notification-toolbar) > .quiet {
   }
 }
 @media (max-width: 380px) {
+  .notification-mark-all .ui-icon {
+    display: none;
+  }
+  body :is(.notification-popover > footer, .notification-toolbar) > .quiet {
+    padding-inline: 4px;
+  }
+  .notification-toolbar {
+    gap: 4px;
+  }
+  .notification-filters button {
+    padding-inline: 6px;
+  }
   .search-date-ranges fieldset > div {
     grid-template-columns: 1fr;
   }
