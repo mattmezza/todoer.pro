@@ -13,6 +13,7 @@ test('settings navigation keeps the document and saves calendar preferences', as
   const main = page.getByRole('main');
   const timezone = main.getByLabel('Timezone', { exact: true });
   await expect(timezone).toBeVisible();
+  await expect(main.locator('#account-timezones option[value=UTC]')).toHaveCount(1);
   const original = await timezone.inputValue();
   const changed = original === 'UTC' ? 'Europe/Zurich' : 'UTC';
   await page.evaluate(() => {

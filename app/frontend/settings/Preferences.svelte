@@ -15,7 +15,8 @@
   let query = $state('');
   let searching = $state(false);
   let announcement = $state('');
-  const timezones = ['UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])];
+  // Firefox can include UTC in the platform list. Keep one option per zone.
+  const timezones = new Set(['UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])]);
   const notificationFields = [
     ['inbox_due', 'Overdue tasks'],
     ['inbox_reminders', 'Scheduled reminders'],
