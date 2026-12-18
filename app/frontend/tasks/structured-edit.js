@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { taskPath } from './task-actions.js';
+import { taskPath, priorityNames } from './task-actions.js';
 import { captureToday } from '../../assets/capture-dates.mjs';
 import { parseCapture } from '../../assets/smart-capture-parser.mjs';
 
@@ -24,4 +24,25 @@ export function structuredEdit(task, change, timezone) {
     title: parsed.title,
     metadata: captureMetadata(parsed),
   });
+}
+
+export function spanLabel(span) {
+  switch (span.kind) {
+    case 'tag':
+      return `+${span.value}`;
+    case 'priority':
+      return `P${span.value} · ${priorityNames[span.value]}`;
+    case 'planned':
+      return `Planned ${span.value}`;
+    case 'due':
+      return `Due ${span.value}`;
+    case 'duration':
+      return `${span.value} min`;
+    case 'space':
+      return `@${span.value}`;
+    case 'section':
+      return `$${span.value}`;
+    default:
+      return `#${span.value}`;
+  }
 }

@@ -8,13 +8,13 @@
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
+  import TaskEditor from './TaskEditor.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
   import { applyBulk } from './task-actions.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
 
   let { listId, canWrite = true, showCompleted = false } = $props();
-  const uid = $props.id();
   let board = $state.raw(null);
   let loading = $state(true);
   let error = $state('');
@@ -141,6 +141,8 @@
   }
 
   function editSection(section) {
+    if (section && (collapsed[section.id] ?? closedSections.includes(section.id)))
+      collapsed[section.id] = false;
     editing = section || {};
     sectionTitle = section?.title || '';
     sectionDescription = section?.description || '';
@@ -374,43 +376,18 @@
 />
 
 {#snippet sectionEditor()}
-  <form
-    class="entry-form inline-entity-form"
-    data-section-create={!editing.id || undefined}
+  <TaskEditor
+    section
+    creating={!editing.id}
+    bind:title={sectionTitle}
+    bind:description={sectionDescription}
+    {busy}
+    error={sectionError}
     onsubmit={saveSection}
-  >
-    <label for={`${uid}-section-title`} class="sr-only">Section name</label>
-    <input
-      id={`${uid}-section-title`}
-      name="title"
-      placeholder="Section name"
-      bind:value={sectionTitle}
-      required
-      maxlength="500"
-    />
-    <label for={`${uid}-section-description`} class="sr-only">Section description</label>
-    <textarea
-      id={`${uid}-section-description`}
-      name="description"
-      placeholder="Description"
-      bind:value={sectionDescription}
-      rows="2"
-      maxlength="100000"></textarea>
-    <div class="inline-actions">
-      <button
-        type="button"
-        onclick={() => {
-          editing = null;
-        }}
-      >
-        Cancel
-      </button>
-      <button type="submit" class="primary" disabled={busy}>
-        {editing.id ? 'Save' : 'Add section'}
-      </button>
-    </div>
-    {#if sectionError}<p role="alert">{sectionError}</p>{/if}
-  </form>
+    oncancel={() => {
+      editing = null;
+    }}
+  />
 {/snippet}
 
 {#snippet rows(children)}

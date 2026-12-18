@@ -1,5 +1,6 @@
 <script>
   import { structuredEdit } from './structured-edit.js';
+  import TaskEditor from './TaskEditor.svelte';
   import { tick, onDestroy } from 'svelte';
   import Icon from '../Icon.svelte';
   import TaskMenu from './TaskMenu.svelte';
@@ -36,7 +37,6 @@
     showMetadata = true,
   } = $props();
 
-  const uid = $props.id();
   let task = $derived(suppliedTask || entry?.task);
   let schedule = $derived(entry?.schedule || task?.schedule);
   let tags = $derived(entry?.tags || task?.tags || []);
@@ -44,7 +44,7 @@
   let subtasks = $derived(entry?.subtask_count || task?.subtask_count || 0);
   let busy = $state(false);
   let editing = $state(false);
-  let editInput = $state();
+  let titleLink = $state();
   let editRevision = $state(null);
   let title = $state('');
   let description = $state('');
@@ -96,15 +96,19 @@
     });
   }
 
-  async function edit() {
+  function edit() {
     title = task.title;
-    description = task.description;
+    description = task.description || '';
     editRevision = task.revision;
     editing = true;
     error = '';
+  }
+
+  async function cancelEdit() {
+    editing = false;
+    error = '';
     await tick();
-    editInput?.focus();
-    editInput?.select();
+    titleLink?.focus({ preventScroll: true });
   }
 
   function save(event) {
@@ -221,59 +225,19 @@
     ondragend={(event) => ondragend?.(event, task)}
   >
     {#if editing}
-      <form
-        class="entry-form inline-task-editor"
+      <TaskEditor
+        bind:title
+        bind:description
+        {busy}
+        {error}
         onsubmit={save}
-        onkeydown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation();
-            editing = false;
-            error = '';
-          }
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter')
-            event.currentTarget.requestSubmit();
+        oncancel={cancelEdit}
+        conflict={task.revision !== editRevision}
+        onresolve={() => {
+          editRevision = task.revision;
+          error = '';
         }}
-      >
-        <label for={`${uid}-title`} class="sr-only">Task title</label>
-        <input
-          id={`${uid}-title`}
-          name="title"
-          bind:this={editInput}
-          bind:value={title}
-          required
-          maxlength="500"
-        />
-        <label for={`${uid}-description`} class="sr-only">Task description</label>
-        <textarea
-          id={`${uid}-description`}
-          name="description"
-          bind:value={description}
-          rows="2"
-          maxlength="100000"></textarea>
-        <div class="inline-actions">
-          <button
-            type="button"
-            onclick={() => {
-              editing = false;
-              error = '';
-            }}
-          >
-            Cancel
-          </button>
-          <button type="submit" class="primary" disabled={busy}>Save</button>
-          {#if task.revision !== editRevision}
-            <button
-              type="button"
-              onclick={() => {
-                editRevision = task.revision;
-                error = '';
-              }}
-            >
-              Use latest revision with my draft
-            </button>
-          {/if}
-        </div>
-      </form>
+      />
     {:else}
       <button
         type="button"
@@ -287,6 +251,7 @@
       </button>
       <div class="task-content">
         <a
+          bind:this={titleLink}
           class="task-title priority-title"
           data-priority={schedule?.priority ?? task.priority ?? ''}
           href={taskHref(task)}
@@ -378,6 +343,6 @@
           </button>{/if}
       </TaskMenu>
     {/if}
-    {#if error}<p class="task-row-error" role="alert">{error}</p>{/if}
+    {#if error && !editing}<p class="task-row-error" role="alert">{error}</p>{/if}
   </article>
 {/if}

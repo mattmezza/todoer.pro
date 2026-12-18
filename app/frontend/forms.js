@@ -30,3 +30,15 @@ export function autosize(node) {
   observer.observe(node);
   return { update: resize, destroy: () => observer.disconnect() };
 }
+
+// Reveal the action row with the focused input, leaving room for the bottom bar.
+export function revealComposer(form) {
+  const frame = requestAnimationFrame(() => {
+    if (form.closest('dialog') || !form.contains(document.activeElement)) return;
+    const { height, bottom } = form.getBoundingClientRect();
+    const room =
+      (window.visualViewport?.height || innerHeight) - (innerWidth <= 640 ? 88 : 12);
+    if (height < room && bottom > room) form.scrollIntoView({ block: 'nearest' });
+  });
+  return { destroy: () => cancelAnimationFrame(frame) };
+}

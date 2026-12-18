@@ -2,7 +2,7 @@
   import FormActions from '../FormActions.svelte';
   import MarkdownTools from './MarkdownTools.svelte';
   import Icon from '../Icon.svelte';
-  import { autosize, formKeys } from '../forms.js';
+  import { autosize, formKeys, revealComposer } from '../forms.js';
 
   let {
     value = $bindable(''),
@@ -27,6 +27,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (shortcuts apply to the entire form) -->
 <form
+  use:revealComposer
   class="composer discussion-editor"
   data-comment-form={editing || undefined}
   data-new-comment={!editing || undefined}

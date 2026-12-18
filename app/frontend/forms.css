@@ -11,6 +11,7 @@ body dialog.app-dialog {
   margin: auto;
   width: min(570px, calc(100% - 32px));
   max-width: 100%;
+  height: fit-content;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
   padding: 22px 24px 24px;
@@ -55,7 +56,6 @@ body form.entry-form :where(label:not(.sr-only), legend),
 body .field,
 body
   .settings-screen-content
-  form
   label:has(> :is(select, textarea, input:not([type='checkbox'], [type='radio']))) {
   font: 550 14px/1.45 var(--font-sans);
   color: var(--text);
@@ -78,7 +78,7 @@ body form.entry-form > label[for]:not(.sr-only) + :is(input, textarea, select) {
 body
   :is(
     .entry-form,
-    .settings-screen-content form,
+    .settings-screen-content,
     .field,
     .auth-card,
     .workspace-section,
@@ -110,7 +110,7 @@ body
 body
   :is(
     .entry-form,
-    .settings-screen-content form,
+    .settings-screen-content,
     .field,
     .auth-card,
     .workspace-section,
@@ -343,7 +343,7 @@ body .composer .composer-description:focus::placeholder {
   body
     :is(
       .entry-form,
-      .settings-screen-content form,
+      .settings-screen-content,
       .field,
       .auth-card,
       .workspace-section,
@@ -395,5 +395,28 @@ body .composer .composer-description:focus::placeholder {
   body dialog.app-dialog[open],
   form.composer:not(dialog *) {
     animation: surface-in 0.17s ease-out;
+  }
+}
+body:has(.composer) :is(.pwa-update, .pwa-install-notice, .task-play) {
+  display: none;
+}
+body .entry-form textarea {
+  resize: vertical;
+  overflow-y: auto;
+  min-height: 84px;
+}
+@media (max-width: 640px) {
+  html,
+  main,
+  .planning-detail-content {
+    scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom));
+  }
+  .app-dialog form.entry-form > .form-actions {
+    position: sticky;
+    bottom: -14px;
+    background: var(--form-surface);
+    padding-block: 10px;
+    margin-bottom: -10px;
+    z-index: 2;
   }
 }

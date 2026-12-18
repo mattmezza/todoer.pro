@@ -104,7 +104,7 @@
 }
 
 .full-task {
-  max-width: 1020px;
+  max-width: 840px;
   margin-inline: auto;
   min-width: 0;
   padding-inline-start: 36px;
@@ -352,5 +352,161 @@
   }
   .task-page.full-task .task-page-heading > .task-page-complete {
     left: -42px;
+  }
+}
+
+.task-page .task-due-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+  color: var(--muted);
+  font: 500 13px/1.45 var(--font-sans);
+  text-align: start;
+}
+.task-page .task-due-summary :is(.task-date-summary, .task-priority-summary) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 9px;
+  padding: 6px 10px;
+  min-height: 34px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-size: inherit;
+}
+.task-page .task-due-summary:enabled:hover {
+  color: var(--accent);
+}
+.task-page-brief {
+  margin-block: 14px;
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.task-page-brief [data-edit-description]:not(.sr-only) {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 15px;
+  color: var(--muted);
+  min-height: 40px;
+}
+.task-page-checklist {
+  margin-block-start: 30px;
+}
+.checklist-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.checklist-heading h2 {
+  font: 620 16px/1.4 var(--font-sans);
+  color: var(--text);
+  margin-inline-end: auto;
+}
+:is(.space-detail, .checklist-heading) progress {
+  appearance: none;
+  width: min(22%, 100px);
+  border: 0;
+  height: 5px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: var(--accent);
+}
+:is(.space-detail, .checklist-heading) progress::-webkit-progress-bar {
+  background: var(--line);
+}
+:is(.space-detail, .checklist-heading) progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 10px;
+  transition: width 180ms ease-out;
+}
+:is(.space-detail, .checklist-heading) progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 10px;
+}
+.task-page-checklist .task-page-child > .task {
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  min-height: 54px;
+}
+.task-page-child > .task .completion,
+.task-page-child > .task .menu-trigger {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+.task-page-child > .task .task-title {
+  font-size: 15px;
+  font-weight: 520;
+}
+.task-page-child .task-ref {
+  display: none;
+}
+.task-page .task-page-child > ol[data-children] {
+  margin-inline-start: clamp(10px, 3vw, 22px);
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--line);
+}
+.task-page-checklist .add-action {
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  padding-inline: 12px;
+  margin-block-start: 8px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.task-page-checklist .add-action:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.text-editor .composer-body {
+  display: grid;
+  gap: 10px;
+}
+.text-editor .markdown-tools {
+  border: 0;
+}
+.editor-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.text-editor .draft-notice {
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.text-editor .draft-notice button {
+  color: var(--accent);
+}
+.text-editor .discard-draft:hover {
+  color: light-dark(#b91c1c, #fda4af);
+}
+@media (max-width: 640px) {
+  .text-editor .discard-draft span {
+    display: none;
+  }
+  .full-task.task-page {
+    padding-inline-start: 0;
+  }
+  .full-task.task-page .task-page-heading {
+    margin-left: 38px;
+  }
+  .task-page .task-due-summary :is(.task-date-summary, .task-priority-summary) {
+    min-height: 40px;
   }
 }

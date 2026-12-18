@@ -11,6 +11,9 @@
   } = $props();
   let dialog;
   let pressedOutside = false;
+  function dismiss() {
+    if (!dialog.querySelector('.form-actions [aria-busy="true"]')) onclose();
+  }
   function outside(event) {
     if (event.target !== dialog) return false;
     const bounds = dialog.getBoundingClientRect();
@@ -35,18 +38,18 @@
   aria-label={title}
   onpointerdown={(e) => (pressedOutside = outside(e))}
   onclick={(e) => {
-    if (pressedOutside && outside(e)) onclose();
+    if (pressedOutside && outside(e)) dismiss();
     pressedOutside = false;
   }}
   oncancel={(e) => {
     e.preventDefault();
-    onclose();
+    dismiss();
   }}
 >
   {#if !customHeader}
     <header class="dialog-heading">
       <h2>{title}</h2>
-      <button type="button" aria-label="Close" onclick={onclose}>
+      <button type="button" aria-label="Close" onclick={dismiss}>
         <Icon name="close" />
       </button>
     </header>

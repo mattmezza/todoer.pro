@@ -23,7 +23,12 @@ export async function setupPwa(scope, { onLogout, onWaiting, signal }) {
       { signal },
     );
     const reportUpdate = () => {
-      if (registration.waiting) onWaiting(registration.waiting);
+      if (
+        registration.active &&
+        registration.waiting &&
+        registration.waiting !== registration.active
+      )
+        onWaiting(registration.waiting);
     };
     const watchUpdate = () =>
       registration.installing?.addEventListener('statechange', reportUpdate, { signal });

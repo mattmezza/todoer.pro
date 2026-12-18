@@ -12,6 +12,7 @@
   import { closeTask, navigate, refresh, appState, toast } from '../state.svelte.js';
   import Discussion from './Discussion.svelte';
   import TaskPanel from './TaskPanel.svelte';
+  import TaskEditor from './TaskEditor.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
@@ -51,15 +52,14 @@
   let treeLoading = $state(true);
   let error = $state('');
   let treeError = $state('');
-  let notice = $state('');
   let problem = $state('');
   let busy = $state(false);
   let editing = $state(false);
   let editTitle = $state('');
   let editDescription = $state('');
   let editRevision = $state(null);
-  let editFocus = $state();
-  let descriptionFocus = $state();
+  let editFocus = $state('title');
+  let titleButton = $state();
   let addChild = $state(false);
   let showSchedule = $state('');
   let detailsTab = $state('');
@@ -121,7 +121,7 @@
       tags = [];
       sectionId = null;
       editing = addChild = showTags = showExport = false;
-      showMove = showSchedule = detailsTab = notice = problem = '';
+      showMove = showSchedule = detailsTab = problem = '';
       activity = [];
       activityCursor = null;
       activityLoading = false;
@@ -167,7 +167,13 @@
       revision: editRevision,
     };
     try {
-      localStorage.setItem(prefix, JSON.stringify(draft));
+      if (
+        task &&
+        draft.title === task.title &&
+        draft.description === (task.description || '')
+      )
+        localStorage.removeItem(prefix);
+      else localStorage.setItem(prefix, JSON.stringify(draft));
     } catch {
       /* Storage may be disabled. */
     }
@@ -242,7 +248,7 @@
     }
   }
 
-  async function openEditor(field = 'title') {
+  function openEditor(field = 'title') {
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(prefix));
@@ -250,17 +256,22 @@
       /* Storage may be disabled. */
     }
     editTitle = saved?.title ?? task.title;
-    editDescription = saved?.description ?? task.description;
+    editDescription = saved?.description ?? task.description ?? '';
     editRevision = saved?.revision ?? task.revision;
     editing = true;
     problem = '';
+    editFocus = field;
+  }
+
+  async function closeEditor() {
+    editing = false;
+    problem = '';
     await tick();
-    (field === 'description' ? descriptionFocus : editFocus)?.focus();
+    titleButton?.focus({ preventScroll: true });
   }
 
   function discardEdit() {
-    editing = false;
-    problem = '';
+    closeEditor();
     try {
       localStorage.removeItem(prefix);
     } catch {
@@ -278,8 +289,8 @@
       );
       discardEdit();
       originalTask = { ...originalTask, ...updated };
-      tree = null;
-      notice = 'Task updated.';
+      if (rootRow) Object.assign(rootRow, updated);
+      toast('Task updated.');
       refresh();
     });
   }
@@ -418,7 +429,7 @@
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (event.target.closest('input, textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') {
-      if (editing) editing = false;
+      if (editing) closeEditor();
       else if (detailsTab) closeDetails();
       else if (panel) closeTask();
       return;
@@ -584,7 +595,7 @@
             </a>
             <span aria-hidden="true">/</span>
           {/if}
-          {#if list}
+          {#if list && task.list_id !== appState.session.inbox_id}
             <a href={`/lists/${encodeURIComponent(list.reference)}`}>
               #{list.slug || list.title}
             </a>
@@ -598,7 +609,9 @@
             </a>
           {/each}
           <span aria-hidden="true">/</span>
-          <span aria-current="page" title={task.title}>{taskReference(task)}</span>
+          <span aria-current="page" title={task.title}>
+            {task.parent_id ? 'Sub-task' : 'Task'}
+          </span>
         </nav>
       {/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -622,6 +635,7 @@
           <button
             type="button"
             class="task-title-display"
+            bind:this={titleButton}
             data-edit-title
             disabled={!canWrite}
             onclick={() => openEditor()}
@@ -671,10 +685,10 @@
           {#if !panel}
             <span class="task-priority-line">
               <span class="task-priority-summary" data-priority={priority ?? ''}>
-                <Icon name="flag" />
+                <Icon name={priority == null ? 'calendar' : 'flag'} size={16} />
                 {priority == null
-                  ? 'Planning'
-                  : `P${priority} · ${priorityNames[priority]} priority`}
+                  ? 'Plan task'
+                  : `P${priority} · ${priorityNames[priority]}`}
               </span>
             </span>
           {/if}
@@ -701,66 +715,27 @@
           {#each tags as tag (tag.id)}<li class="inbox-tag">+{tag.name}</li>{/each}
         </ul>
       {/if}
-      {#if notice}<p role="status">{notice}</p>{/if}
-      {#if problem}<p role="alert">{problem}</p>{/if}
+      {#if problem && !editing}<p role="alert">{problem}</p>{/if}
       {#if editing}
-        <form
-          class="entry-form"
-          data-brief-form
+        <TaskEditor
+          full
+          bind:title={editTitle}
+          bind:description={editDescription}
+          {busy}
+          focus={editFocus}
           onsubmit={saveEdit}
-          onkeydown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation();
-              editing = false;
-            }
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-              event.preventDefault();
-              event.currentTarget.requestSubmit();
-            }
+          oncancel={closeEditor}
+          ondiscard={editTitle !== task.title ||
+          editDescription !== (task.description || '')
+            ? discardEdit
+            : undefined}
+          error={problem}
+          conflict={editRevision !== task.revision}
+          onresolve={() => {
+            editRevision = task.revision;
+            problem = '';
           }}
-        >
-          <label class="sr-only" for={`${uid}-title`}>Task title</label>
-          <textarea
-            id={`${uid}-title`}
-            name="title"
-            required
-            maxlength="500"
-            rows="1"
-            bind:value={editTitle}
-            bind:this={editFocus}></textarea>
-          <label class="sr-only" for={`${uid}-description`}>
-            Description, Markdown supported
-          </label>
-          <textarea
-            id={`${uid}-description`}
-            name="description"
-            placeholder="Description"
-            rows="2"
-            maxlength="100000"
-            bind:value={editDescription}
-            bind:this={descriptionFocus}></textarea>
-          <div class="task-page-actions">
-            <button type="submit" class="primary" disabled={busy}>Save changes</button>
-            <button
-              type="button"
-              onclick={() => {
-                editing = false;
-              }}
-            >
-              Close editor
-            </button>
-            {#if editRevision !== task.revision}<button
-                type="button"
-                onclick={() => {
-                  editRevision = task.revision;
-                  problem = '';
-                }}
-              >
-                Use latest revision with my draft
-              </button>{/if}
-            <button type="button" onclick={discardEdit}>Discard draft</button>
-          </div>
-        </form>
+        />
       {:else}
         <section class="task-page-brief" aria-label="Task description">
           <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -786,25 +761,29 @@
               data-edit-description
               onclick={() => openEditor('description')}
             >
-              {task.description ? 'Edit description' : 'Add description'}
+              <Icon name="edit" size={16} />{task.description
+                ? 'Edit description'
+                : 'Add description'}
             </button>
           {/if}
         </section>
       {/if}
       <section class="task-page-checklist" aria-label="Sub-tasks" aria-busy={treeLoading}>
         {#if leafTasks.length}
-          <div class="section-heading">
+          <div class="checklist-heading">
             <h2>Sub-tasks</h2>
-            <span data-child-progress>{completedChildren} / {leafTasks.length}</span>
+            {#if !tree?.next_cursor}
+              <progress
+                aria-label="Sub-task completion"
+                max={leafTasks.length}
+                value={completedChildren}
+              ></progress>
+            {/if}
+            <span data-child-progress>
+              {completedChildren} of {leafTasks.length}
+              {tree?.next_cursor ? 'loaded items' : 'complete'}
+            </span>
           </div>
-          {#if !tree?.next_cursor}
-            <progress
-              class="space-completion-line task-subtask-completion-line"
-              aria-label="Sub-task completion"
-              max={leafTasks.length}
-              value={completedChildren}
-            ></progress>
-          {/if}
         {/if}
         {#if treeError}<p role="alert">
             {treeError}

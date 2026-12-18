@@ -1,9 +1,9 @@
 <script>
-  import { captureMetadata } from './structured-edit.js';
+  import { captureMetadata, spanLabel } from './structured-edit.js';
   import { tick, untrack } from 'svelte';
   import { api } from '../api.js';
   import FormActions from '../FormActions.svelte';
-  import { autosize, formKeys } from '../forms.js';
+  import { autosize, formKeys, revealComposer } from '../forms.js';
   import Icon from '../Icon.svelte';
   import { appState, toast } from '../state.svelte.js';
   import { queueCapture, syncCapture } from './capture-queue.js';
@@ -57,7 +57,7 @@
       if (title || description || priority || planned || due)
         sessionStorage.setItem(
           draftKey,
-          JSON.stringify({ title, description, priority, planned, due }),
+          JSON.stringify({ title, description, priority, planned, due, selected }),
         );
       else sessionStorage.removeItem(draftKey);
     } catch {
@@ -66,10 +66,19 @@
   });
   let literal = $state(untrack(() => literalTitle));
   let selected = $state(
-    untrack(
-      () =>
-        appState.session?.lists?.find((list) => list.reference === listId)?.id || listId,
-    ),
+    untrack(() => {
+      const available = appState.session?.lists || [];
+      if (
+        !inline &&
+        !parentId &&
+        !sectionId &&
+        draft?.selected != null &&
+        (!draft.selected ||
+          available.some((list) => list.writable && list.id === draft.selected))
+      )
+        return draft.selected;
+      return available.find((list) => list.reference === listId)?.id || listId;
+    }),
   );
   let titleInput = $state();
   let showOptions = $state(false);
@@ -209,27 +218,6 @@
     showOptions = true;
   }
 
-  function spanLabel(span) {
-    switch (span.kind) {
-      case 'tag':
-        return `+${span.value}`;
-      case 'priority':
-        return `P${span.value} · ${priorityNames[span.value]}`;
-      case 'planned':
-        return `Planned ${span.value}`;
-      case 'due':
-        return `Due ${span.value}`;
-      case 'duration':
-        return `${span.value} min`;
-      case 'space':
-        return `@${span.value}`;
-      case 'section':
-        return `$${span.value}`;
-      default:
-        return `#${span.value}`;
-    }
-  }
-
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
@@ -311,6 +299,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Form-level keyboard shortcuts for the editor) -->
 <form
+  use:revealComposer
   id={formId}
   class="composer capture-composer"
   aria-label={parentId ? 'Add sub-task' : 'Add task'}
@@ -421,13 +410,17 @@
       {#if canChooseDestination}
         <label class="capture-select">
           <Icon name="inbox" size={16} />
-          <span class="sr-only">Destination</span>
-          <select name="list_id" bind:value={selected}>
+          <select aria-label="Destination" name="list_id" bind:value={selected}>
             {#if inbox}<option value="">Inbox</option>{:else}<option value="" disabled>
                 Choose a list
               </option>{/if}
             {#each lists as list (list.id)}
-              <option value={list.id}>{list.title}</option>
+              {@const space = appState.session?.spaces?.find(
+                ({ id }) => id === list.workspace_id,
+              )}
+              <option value={list.id}>
+                {space ? '@' + (space.slug || space.title) + ' / ' : ''}{list.title}
+              </option>
             {/each}
           </select>
         </label>
@@ -445,8 +438,7 @@
       </button>
       <label class="capture-select">
         <Icon name="flag" size={16} />
-        <span class="sr-only">Priority</span>
-        <select name="priority" bind:value={priority}>
+        <select aria-label="Priority" name="priority" bind:value={priority}>
           <option value="">Priority</option>
           {#each priorityNames as name, value}
             <option value={String(value)}>P{value} · {name}</option>
@@ -456,11 +448,13 @@
       <button
         type="button"
         class="quiet capture-shortcuts"
+        aria-label="Shortcuts"
+        title="Shortcuts"
         aria-expanded={extra === 'shortcuts'}
         aria-controls={`${uid}-shortcuts`}
         onclick={() => (extra = extra === 'shortcuts' ? '' : 'shortcuts')}
       >
-        <Icon name="info" size={16} /> Shortcuts
+        <Icon name="info" size={17} /> <span>Shortcuts</span>
       </button>
     </div>
     <div
