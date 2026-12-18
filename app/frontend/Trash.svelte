@@ -2,9 +2,14 @@
   import { api } from './api.js';
   import { appState, refresh, toast, navigate } from './state.svelte.js';
   import SpaceFilters from './SpaceFilters.svelte';
+  import Icon from './Icon.svelte';
+  import PageHeader from './PageHeader.svelte';
   import EmptyState from './EmptyState.svelte';
   import Loading from './Loading.svelte';
-  let page = $derived(Math.max(1, Number(appState.url.searchParams.get('page')) || 1));
+  let requestedPage = $derived(Number(appState.url.searchParams.get('page')));
+  let page = $derived(
+    Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
+  );
   let spaces = $derived(appState.url.searchParams.get('spaces') || '');
   let selected = $derived(new Set(spaces.split(',').filter(Boolean)));
   let filters = $derived(
@@ -56,11 +61,12 @@
       });
     return () => controller.abort();
   });
-  async function restore(root) {
+  async function restore(root, count, location) {
+    if (busy) return;
     busy = root.id;
     try {
       await api('/tasks/' + root.id + '/restore', 'POST', { revision: root.revision });
-      toast('Task restored.');
+      toast(`Restored ${count === 1 ? 'task' : count + ' tasks'} to ${location}.`);
       if (page > 1 && data.groups.length === 1) navigate(href(page - 1, spaces), true);
       else refresh();
     } catch (e) {
@@ -71,61 +77,87 @@
   }
 </script>
 
-<header class="planning-welcome">
-  <h1>Trash</h1>
-  <p class="planning-intro">Restore deleted tasks when you need them again.</p>
-</header>
-<SpaceFilters spaces={filters} all="/trash" link={toggleSpace} />
-{#if error}<p role="alert">{error} <button onclick={refresh}>Retry</button></p>{/if}
+<PageHeader
+  title="Trash"
+  icon="trash"
+  subtitle="Restore tasks to their original lists."
+/>
+<div class="stream-controls trash-controls">
+  <SpaceFilters spaces={filters} all="/trash" link={toggleSpace} />
+</div>
+{#if error}<p role="alert" class="planning-filter-error">
+    {error} <button type="button" onclick={refresh}>Retry</button>
+  </p>{/if}
 <section aria-label="Deleted tasks" aria-busy={loading} class="trash-results">
   {#if loading && !data}
     <Loading kind="rows" label="Loading deleted tasks" />
   {:else if data}
     {#each data.groups as group (group.root.id)}
       {@const { root, tree } = group}
+      {@const children = tree.filter(([task]) => task.id !== root.id)}
+      {@const location = [
+        group.space && '@' + group.space,
+        '#' + group.list,
+        ...group.ancestors,
+      ]
+        .filter(Boolean)
+        .join(' / ')}
       <article class="trash-group">
         <div class="trash-group-head">
-          <p class="trash-context">
-            {[group.space && '@' + group.space, '#' + group.list, ...group.ancestors]
-              .filter(Boolean)
-              .join(' / ')}
-          </p>
+          <span class="stream-row-icon"><Icon name="trash" size={18} /></span>
+          <div class="trash-title">
+            <h2
+              class="priority-title wrap-anywhere"
+              data-priority={group.priorities[root.id] ?? 3}
+            >
+              {root.title}
+            </h2>
+            <p class="trash-context">{location}</p>
+          </div>
           {#if group.writable}
             <button
-              class="restore"
+              type="button"
+              class="restore stream-button"
               disabled={!!busy || group.blocked || loading}
-              onclick={() => restore(root)}
+              onclick={() => restore(root, tree.length, group.list)}
             >
+              <Icon name="arrow-uturn-left" size={16} />
               {group.blocked
                 ? 'Restore parent first'
                 : busy === root.id
                   ? 'Restoring…'
                   : 'Restore'}
             </button>
+          {:else}
+            <span class="trash-permission">View only</span>
           {/if}
         </div>
-        <ul class="trash-tree">
-          {#each tree as [task, depth] (task.id)}
-            <li style:--depth={Math.min(depth, 8)}>
-              <span aria-hidden="true">{depth ? '↳' : ''}</span>
-              <span
-                class="priority-title wrap-anywhere"
-                data-priority={group.priorities[task.id] ?? 3}
-              >
-                {task.title}
-              </span>
-            </li>
-          {/each}
-        </ul>
-        <p class="trash-summary">
-          {tree.length}
-          {tree.length === 1 ? 'task' : 'tasks'} · Restores to the original location
-        </p>
+        {#if children.length}
+          <details class="trash-descendants" open>
+            <summary>
+              <Icon name="subtasks" size={15} /> Includes {children.length}
+              {children.length === 1 ? 'subtask' : 'subtasks'}
+            </summary>
+            <ul class="trash-tree">
+              {#each children as [task, depth] (task.id)}
+                <li style:--depth={Math.min(depth, 8)}>
+                  <span aria-hidden="true">↳</span>
+                  <span
+                    class="priority-title wrap-anywhere"
+                    data-priority={group.priorities[task.id] ?? 3}
+                  >
+                    {task.title}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
       </article>
     {:else}
       <EmptyState
         icon="trash"
-        title="All clear."
+        title="No deleted tasks"
         description={page > 1 || spaces
           ? 'No deleted tasks in this view.'
           : 'Deleted tasks will appear here.'}
@@ -133,9 +165,13 @@
     {/each}
     {#if page > 1 || data.more}
       <nav class="trash-pagination" aria-label="Trash pages">
-        {#if page > 1}<a href={href(page - 1, spaces)}>← Previous</a>{/if}
+        {#if page > 1}<a class="stream-button" href={href(page - 1, spaces)}>
+            <Icon name="back" size={16} />Previous
+          </a>{/if}
         <span>Page {page}</span>
-        {#if data.more}<a href={href(page + 1, spaces)}>Next →</a>{/if}
+        {#if data.more}<a class="stream-button" href={href(page + 1, spaces)}>
+            Next<Icon name="back" class="stream-next" size={16} />
+          </a>{/if}
       </nav>
     {/if}
   {/if}

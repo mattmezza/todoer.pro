@@ -17,6 +17,9 @@
   let task = $derived(entry.task);
   let priority = $derived(entry.schedule.priority ?? 3);
   let date = $derived(momentDate(entry.schedule.planned));
+  let due = $derived(momentDate(entry.schedule.due));
+  let time = $derived(entry.local_time || entry.schedule.planned?.local?.slice(11, 16));
+  let duration = $derived(entry.duration_minutes);
   let canWrite = $derived(entry.writable ?? writableList(appState.session, task.list_id));
   let selected = $derived(
     [task.id, task.public_reference]
@@ -89,7 +92,7 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions (the title link opens the same panel) -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the title link opens the same panel) -->
 <article
   bind:this={row}
   class={inbox
@@ -138,34 +141,53 @@
     {#if inbox}
       <div class="inbox-meta">
         {#if task.list_id === appState.session.inbox_id}
-          <span class="inbox-location">Inbox</span>
+          <span class="inbox-location"><Icon name="inbox" size={13} />Inbox</span>
         {:else}
-          <span>{entry.space ? '@' + entry.space + ' / ' : ''}#{entry.list}</span>
+          <span class="inbox-location">
+            <Icon name="spaces" size={13} />{entry.space
+              ? '@' + entry.space + ' / '
+              : ''}#{entry.list}
+          </span>
         {/if}
-        {#if date}<span>Planned · {date}</span>{/if}
-        {#if entry.schedule.due}<span>Due · {momentDate(entry.schedule.due)}</span>{/if}
+        {#if date}<span>
+            <Icon name="calendar" size={13} />Planned
+            <time datetime={date}>{date}</time>{time ? ' · ' + time : ''}
+          </span>{/if}
+        {#if due}<span>
+            <Icon name="flag" size={13} />Due <time datetime={due}>{due}</time>
+          </span>{/if}
+        {#if duration}<span><Icon name="clock" size={13} />{duration} min</span>{/if}
         {#each entry.tags || [] as tag}<span class="inbox-tag">+{tag}</span>{/each}
         <span class="inbox-priority" data-priority={priority}>P{priority}</span>
       </div>
     {/if}
   </div>
   {#if inbox}
-    <TaskIndicators comments={entry.comment_count} subtasks={entry.subtask_count} />
+    <TaskIndicators
+      comments={entry.comment_count}
+      subtasks={entry.subtask_count}
+      attachments={entry.attachment_count}
+    />
     {#if canWrite}{@render actions?.()}{/if}
   {:else}
     <span class="planning-row-meta">
       <span class="task-priority-summary" data-priority={priority}>
         <Icon name="flag" /> P{priority} · {priorityNames[priority]}
       </span>
-      {#if date}<time class="planning-date" datetime={date}>
-          <Icon name="calendar" />{date}
-        </time>{/if}
+      {#if date}<span class="planning-date">
+          <Icon name="calendar" size={15} />
+          <time datetime={date}>{date}</time>
+          {#if time}<span>{time}</span>{/if}
+        </span>{/if}
+      {#if due}<span class="planning-date planning-due">
+          <Icon name="flag" size={15} />
+          Due <time datetime={due}>{due}</time>
+        </span>{/if}
       <TaskIndicators comments={entry.comment_count} subtasks={entry.subtask_count} />
     </span>
   {/if}
   <TaskMenu
     class="stream-task-menu"
-    hideTrigger={inbox}
     bind:this={menu}
     {task}
     {canWrite}

@@ -1,4 +1,5 @@
 <script>
+  import Icon from './Icon.svelte';
   import Dropdown from './Dropdown.svelte';
   let { choices, busy, onpick, oncustom } = $props();
   let open = $state(false);
@@ -19,7 +20,7 @@
     const spaceAbove = (trigger.top - top) / scale;
     const fullHeight = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
     above = below < fullHeight && spaceAbove > below;
-    left = trigger.right < panel.offsetWidth + 8;
+    left = trigger.right - panel.offsetWidth < 8;
     height = Math.max(0, Math.floor(above ? spaceAbove : below)) + 'px';
   }
   $effect(() => {
@@ -39,7 +40,7 @@
     if (e.currentTarget.open) position();
   }}
 >
-  {#snippet trigger()}Plan…{/snippet}
+  {#snippet trigger()}<Icon name="calendar" size={15} />Plan…{/snippet}
   {#snippet children(close)}
     <div
       class="inbox-plan-choices"
@@ -57,7 +58,8 @@
             onpick(date);
           }}
         >
-          {label}
+          <span>{label}</span>
+          <time datetime={date} aria-hidden="true">{date.slice(5)}</time>
         </button>
       {/each}
       <button
