@@ -30,6 +30,7 @@
   let uploadLabel = $state('');
   let upload = null;
   let commentTarget = null;
+  const commentMenus = {};
   let loadController;
 
   try {
@@ -346,7 +347,19 @@
     <div data-comment-items>
       {#each board.comments as view (view.record.id)}
         {@const comment = view.record}
-        <article data-comment-id={comment.id} class="border-b border-[var(--line)] py-4">
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the actions button exposes the same menu) -->
+        <article
+          data-comment-id={comment.id}
+          class="border-b border-[var(--line)] py-4"
+          oncontextmenu={(event) => {
+            if (
+              !event.target.closest('a, form, [data-attachment-id]') &&
+              !window.getSelection()?.toString()
+            )
+              commentMenus[comment.id]?.showAt(event);
+          }}
+          onkeydown={(event) => commentMenus[comment.id]?.shortcut(event)}
+        >
           <div class="comment-header">
             <span class="comment-avatar" aria-hidden="true">
               {#if view.avatar_url}<img
@@ -369,6 +382,7 @@
             {#if comment.updated_at}<span class="comment-edited">edited</span>{/if}
             {#if view.can_edit}
               <Menu
+                bind:this={commentMenus[comment.id]}
                 class="entity-menu comment-actions"
                 label={`Actions for comment ${comment.seq}`}
               >

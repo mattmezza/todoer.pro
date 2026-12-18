@@ -5,7 +5,6 @@
   import ActionMenu from '../Menu.svelte';
   import EmptyState from '../EmptyState.svelte';
   import Loading from '../Loading.svelte';
-  let spaceMenu = $state();
   import EntityForm from './EntityForm.svelte';
   import Export from './Export.svelte';
   import Modal from '../Dialog.svelte';
@@ -14,6 +13,7 @@
   import { listColor } from './appearance.js';
 
   let { id = '', settings = false } = $props();
+  let spaceMenu = $state();
   let data = $state(null);
   let error = $state('');
   let actionError = $state('');
@@ -240,6 +240,7 @@
   <div
     class="page-heading space-overview-heading"
     oncontextmenu={(event) => spaceMenu?.showAt(event)}
+    onkeydown={(event) => spaceMenu?.shortcut(event)}
   >
     <h1>{settings ? 'Space settings' : '@' + space.title}</h1>
     {#if !settings}
@@ -458,10 +459,13 @@
         {/if}
       </article>
     {:else}
-      {#if !space.writable}<EmptyState
-          icon="inbox"
-          title="No lists are available to you in this space."
-        />{/if}
+      <EmptyState
+        compact
+        icon="inbox"
+        title={space.writable
+          ? 'No lists yet.'
+          : 'No lists are available to you in this space.'}
+      />
     {/each}
     {#if space.writable}
       <button

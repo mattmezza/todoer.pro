@@ -1,5 +1,5 @@
 <script>
-  let { kind = 'spinner', label = 'Loading…', count = 4 } = $props();
+  let { kind = 'spinner', label = 'Loading…', count = 4, compact = false } = $props();
 </script>
 
 {#snippet copy()}
@@ -13,6 +13,7 @@
   role="status"
   aria-label={label}
   class="loading-placeholder"
+  class:compact
   class:skeleton-spinner={kind === 'spinner'}
 >
   {#if kind === 'calendar'}

@@ -590,14 +590,8 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="task-page-heading"
-        oncontextmenu={(event) => {
-          if (!event.defaultPrevented && !event.target.closest('.menu-items'))
-            menu?.showAt(event);
-        }}
-        onkeydown={(event) => {
-          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
-            menu?.showAt(event);
-        }}
+        oncontextmenu={(event) => menu?.showAt(event)}
+        onkeydown={(event) => menu?.shortcut(event)}
       >
         <button
           type="button"

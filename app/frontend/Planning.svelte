@@ -544,7 +544,7 @@
 {#if actionError}<p role="alert" class="planning-filter-error">{actionError}</p>{/if}
 
 {#if loading && !model}
-  <Loading kind={inbox ? 'spinner' : 'rows'} label={`Loading ${title.toLowerCase()}…`} />
+  <Loading kind="rows" label={`Loading ${title.toLowerCase()}…`} />
 {/if}
 
 {#if model}
@@ -699,7 +699,11 @@
         {#each timelineRows as entry (entry.task.id)}
           <StreamTask {entry} inbox={false} onmove={(task) => (moving = task)} />
         {:else}
-          <p class="planning-priority-empty muted">No tasks match these priorities.</p>
+          <EmptyState icon="flag" title="No tasks match these priorities.">
+            <button type="button" class="primary" onclick={() => filterPriority('')}>
+              Show all priorities
+            </button>
+          </EmptyState>
         {/each}
       {/if}
     </section>

@@ -18,6 +18,9 @@ test('task menus fit the viewport, support keyboard navigation and restore focus
   const task = await listWithTask(page);
   const item = row(page, task.title);
   const title = link(item, task.title);
+  // Exercise focus-induced scrolling even with an otherwise empty list.
+  await item.evaluate((node) => (node.style.marginTop = '110vh'));
+  await expect(title).not.toBeInViewport();
   await title.focus();
   await page.keyboard.press('Shift+F10');
   const menu = item.getByRole('group', { name: 'Actions for ' + task.title });

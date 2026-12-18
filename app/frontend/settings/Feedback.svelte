@@ -13,7 +13,7 @@
     {/if}
   </p>
 {:else if status.busy}
-  <Loading {kind} label="Working…" />
+  <Loading {kind} compact label="Working…" />
 {:else if status.message}
   <p role="status">{status.message}</p>
 {/if}

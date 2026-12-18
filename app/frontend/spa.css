@@ -34,7 +34,7 @@
   min-width: 0;
   padding: 16px 0;
 }
-.loading-placeholder.skeleton-spinner {
+.loading-placeholder.skeleton-spinner:not(.compact) {
   min-height: min(30dvh, 180px);
 }
 .loading-placeholder .skeleton-calendar {

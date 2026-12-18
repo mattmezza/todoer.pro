@@ -32,6 +32,11 @@ test('plan an Inbox task and use the task panel, history, date filters and searc
   const title = 'Launch ' + randomUUID().slice(0, 8);
   await add(page, title);
   const row = item(page, title);
+  const menu = page.getByRole('group', { name: 'Actions for ' + title });
+  await row.getByRole('link', { name: title }).click({ button: 'right' });
+  await expect(button(menu, 'Open details')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
   await row.locator('.inbox-plan-menu summary').click();
   await button(row, 'Today').click();
   await expect(page.locator('.spa-toast')).toContainText('Planned for Today');
@@ -56,9 +61,12 @@ test('plan an Inbox task and use the task panel, history, date filters and searc
   await expect(row).toBeVisible();
   await page.locator('.primary-navigation a[href="/plan"]').click();
   await button(page, 'Day').click();
-  await expect(
-    page.locator('.calendar-event').getByText(title, { exact: true }),
-  ).toBeVisible();
+  const event = page.locator('.calendar-event').getByText(title, { exact: true });
+  await expect(event).toBeVisible();
+  await event.click({ button: 'right' });
+  await expect(button(menu, 'Plan date and time…')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(event).toBeFocused();
   await page.keyboard.press('/');
   await page.getByRole('searchbox').fill(title);
   const results = page.getByRole('region', { name: 'Search results' });

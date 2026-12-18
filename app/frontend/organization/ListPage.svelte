@@ -18,8 +18,8 @@
   let actionError = $state('');
   let modal = $state('');
   let busy = $state(false);
-  let taskList;
-  let listMenu;
+  let taskList = $state();
+  let listMenu = $state();
   let destination = $state('');
   let preview = $state(null);
   let acknowledge = $state(false);
@@ -192,13 +192,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="page-heading"
-    oncontextmenu={(event) => {
-      if (!event.target.closest('.menu-items')) listMenu?.showAt(event);
-    }}
-    onkeydown={(event) => {
-      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
-        listMenu?.showAt(event);
-    }}
+    oncontextmenu={(event) => listMenu?.showAt(event)}
+    onkeydown={(event) => listMenu?.shortcut(event)}
   >
     <span class="heading-list-color-slot">
       <span

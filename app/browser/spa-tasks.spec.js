@@ -45,7 +45,12 @@ test('list capture opens a same-document task with editable sub-tasks and discus
   await page.getByText('Add comment', { exact: true }).click();
   await page.getByLabel('Add a comment').fill('Checked the result.');
   await page.getByRole('button', { name: 'Post', exact: true }).click();
-  await expect(page.getByText('Checked the result.', { exact: true })).toBeVisible();
+  const comment = page.getByText('Checked the result.', { exact: true });
+  await expect(comment).toBeVisible();
+  await comment.click({ button: 'right' });
+  await expect(page.getByRole('button', { name: 'Edit comment' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /Actions for comment/ })).toBeFocused();
 
   await page.getByRole('button', { name: 'Complete task', exact: true }).click();
   await page

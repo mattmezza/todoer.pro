@@ -25,7 +25,9 @@
     'text',
     'entities',
   ];
-  let input, results, request;
+  let input = $state(),
+    results = $state(),
+    request;
   let query = $state({ ...defaults });
   let response = $state(),
     pending = $state(false),
@@ -198,6 +200,7 @@
         <div
           class="omnibar-result"
           role="row"
+          tabindex="-1"
           id={'hit-' + i}
           aria-selected={active === i}
           onpointerenter={() => (active = i)}

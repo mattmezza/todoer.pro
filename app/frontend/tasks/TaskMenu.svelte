@@ -19,14 +19,10 @@
   let menu;
   let exporting = $state(false);
   export function showAt(event) {
-    if (!event.target.closest('.menu-items,dialog')) menu.showAt(event);
+    if (!event.target.closest('dialog')) menu.showAt(event);
   }
   export function keyboard(event) {
-    if (
-      !event.defaultPrevented &&
-      (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
-    )
-      showAt(event);
+    if (!event.target.closest('dialog')) menu.shortcut(event);
   }
   async function copyLink() {
     try {

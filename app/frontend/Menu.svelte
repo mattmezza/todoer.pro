@@ -13,7 +13,8 @@
     ...attributes
   } = $props();
   const id = $props.id();
-  let root, button;
+  let root,
+    button = $state();
   let popup = $state();
   let anchor = $state();
   let focusEnd = false;
@@ -26,15 +27,35 @@
   }
 
   export function showAt(event) {
+    if (
+      event.defaultPrevented ||
+      event.target.closest('.menu-items, input, textarea, select, [contenteditable=true]')
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     const { clientX, clientY } = event;
-    returnTo = event.target.closest('button, a, [tabindex]') || button;
-    const rect = (returnTo || event.currentTarget).getBoundingClientRect();
-    anchor =
-      clientX || clientY ? { x: clientX, y: clientY } : { x: rect.left, y: rect.bottom };
+    const source = event.currentTarget;
+    const control = event.target.closest('button, a, [tabindex]');
+    returnTo = source.contains(control)
+      ? control
+      : button || source.querySelector('a, button');
+    const { top, left } = source.getBoundingClientRect();
+    const rect = (returnTo || source).getBoundingClientRect();
+    anchor = {
+      source,
+      top,
+      left,
+      x: clientX || clientY ? clientX : rect.left,
+      y: clientX || clientY ? clientY : rect.bottom,
+    };
     focusEnd = false;
     open = true;
+  }
+
+  export function shortcut(event) {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
+      showAt(event);
   }
 
   function toggle(end = false) {
@@ -103,7 +124,12 @@
       'scroll',
       (e) => {
         if (node.contains(e.target)) return;
-        if (anchor) return close(false);
+        if (anchor) {
+          // Focusing an offscreen row can queue a scroll before its menu opens.
+          const rect = anchor.source.getBoundingClientRect();
+          if (rect.top !== anchor.top || rect.left !== anchor.left) close(false);
+          return;
+        }
         const rect = button.getBoundingClientRect();
         if (rect.bottom < 0 || rect.top > innerHeight) close(false);
         else position();

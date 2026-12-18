@@ -517,14 +517,8 @@
           class="section-heading"
           data-progress={percent(counts)}
           style:--progress={`${percent(counts)}%`}
-          oncontextmenu={(event) => {
-            if (!event.target.closest('.menu-items'))
-              sectionMenus[section.id]?.showAt(event);
-          }}
-          onkeydown={(event) => {
-            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
-              sectionMenus[section.id]?.showAt(event);
-          }}
+          oncontextmenu={(event) => sectionMenus[section.id]?.showAt(event)}
+          onkeydown={(event) => sectionMenus[section.id]?.shortcut(event)}
           ondragover={(event) => {
             if (dragSection && dragSection !== section.id) event.preventDefault();
           }}
