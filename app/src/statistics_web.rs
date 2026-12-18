@@ -101,8 +101,14 @@ async fn review(s: &AppState, h: &HeaderMap, q: QueryRange) -> Result<WeeklyRevi
         let range = ReviewRange {
             from,
             to,
-            list_id: q.list,
-            workspace_id: q.workspace,
+            list_id: q
+                .list
+                .map(|id| crate::defaults::resolve(&db.conn, "list", &id))
+                .transpose()?,
+            workspace_id: q
+                .workspace
+                .map(|id| crate::defaults::resolve(&db.conn, "workspace", &id))
+                .transpose()?,
         };
         if all_time {
             db.all_time_review(&actor, range, now.timestamp())

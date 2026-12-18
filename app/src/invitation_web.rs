@@ -124,24 +124,23 @@ async fn accept(
 ) -> Result<Response, ApiError> {
     let signer = signer(&s)?;
     let value = token.clone();
-    let invitation = s
-        .run(move |db| db.check_invitation(&value, None, &signer))
+    let next = s
+        .run(move |db| {
+            let invitation = db.check_invitation(&value, None, &signer)?;
+            let kind = &invitation.target_kind;
+            let reference = crate::defaults::public_id(&db.conn, kind, &invitation.target_id)?;
+            let path = if kind == "workspace" {
+                "space"
+            } else {
+                "lists"
+            };
+            Ok(format!("/{path}/{reference}"))
+        })
         .await?;
     let mut url = reqwest::Url::parse(&format!("{}/auth/google", s.origin))
         .map_err(|_| Error::Invalid("Invalid origin".into()))?;
     url.query_pairs_mut().append_pair("invitation", &token);
-    url.query_pairs_mut().append_pair(
-        "next",
-        &format!(
-            "/{}/{}",
-            if invitation.target_kind == "workspace" {
-                "workspaces"
-            } else {
-                "lists"
-            },
-            invitation.target_id
-        ),
-    );
+    url.query_pairs_mut().append_pair("next", &next);
     Ok(Redirect::to(url.as_str().strip_prefix(&s.origin).unwrap()).into_response())
 }
 

@@ -84,6 +84,7 @@ pub struct SubtreeSnapshot {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Breadcrumb {
+    pub public_reference: String,
     pub id: String,
     pub parent_id: Option<String>,
     pub reference: String,
@@ -185,11 +186,13 @@ fn context(c: &Connection, root: &str, list: &str, titles: bool) -> Result<Subtr
     let mut q = c.prepare(
         "SELECT id,parent_id,reference,revision,
         CASE WHEN ?2 AND octet_length(title)<=4096 THEN title END,
-        ?2 AND octet_length(title)>4096 FROM tasks WHERE id IN (SELECT value FROM json_each(?1))",
+        ?2 AND octet_length(title)>4096, p.short_id FROM tasks
+        LEFT JOIN task_public_ids p ON p.task_id=tasks.id WHERE id IN (SELECT value FROM json_each(?1))",
     )?;
     let rows = q
         .query_map(params![serde_json::to_string(&ids).unwrap(), titles], |r| {
             Ok(Breadcrumb {
+                public_reference: r.get::<_, Option<String>>(6)?.unwrap_or_default(),
                 id: r.get(0)?,
                 parent_id: r.get(1)?,
                 reference: r.get(2)?,
@@ -199,8 +202,13 @@ fn context(c: &Connection, root: &str, list: &str, titles: bool) -> Result<Subtr
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    let mut by_id: std::collections::HashMap<_, _> =
-        rows.into_iter().map(|b| (b.id.clone(), b)).collect();
+    let mut by_id: std::collections::HashMap<_, _> = std::collections::HashMap::new();
+    for mut crumb in rows {
+        if crumb.public_reference.is_empty() {
+            crumb.public_reference = crate::defaults::public_id(c, "task", &crumb.id)?;
+        }
+        by_id.insert(crumb.id.clone(), crumb);
+    }
     let mut breadcrumbs: Vec<_> = ids
         .iter()
         .rev()

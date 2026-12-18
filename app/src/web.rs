@@ -679,9 +679,7 @@ fn preorder_tasks(tasks: Vec<Task>) -> Result<Vec<Task>, Error> {
     Ok(result)
 }
 #[derive(Deserialize, Default)]
-pub(super) struct ListQuery {
-    task: Option<String>,
-    section: Option<String>,
+struct ListQuery {
     browser: Option<String>,
 }
 async fn legacy_list_page(
@@ -689,6 +687,7 @@ async fn legacy_list_page(
     h: HeaderMap,
     Path(id): Path<String>,
     Query(q): Query<ListQuery>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
 ) -> Result<Response, ApiError> {
     if public_http::requested(&s, &h, "list", &id).await? {
         return public_http::show(&s, "list", &id, 1).await;
@@ -729,13 +728,14 @@ async fn legacy_list_page(
     if requested == target {
         return spa::shell(State(s), h).await;
     }
-    let mut url = format!("/lists/{target}");
-    if let Some(task) = q.task {
-        url.push_str(&format!("?task={}", encode_query(&task)));
-    } else if let Some(section) = q.section {
-        url.push_str(&format!("?section={}", encode_query(&section)));
+    Ok(resource_redirect(format!("/lists/{target}"), query))
+}
+fn resource_redirect(mut path: String, query: Option<String>) -> Response {
+    if let Some(query) = query {
+        path.push('?');
+        path.push_str(&query);
     }
-    Ok(Redirect::to(&url).into_response())
+    Redirect::to(&path).into_response()
 }
 #[derive(Serialize)]
 struct ListOverview {

@@ -7,6 +7,7 @@ async fn legacy_page(
     State(s): State<AppState>,
     h: HeaderMap,
     Path(id): Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
 ) -> Result<Response, ApiError> {
     if super::public_http::requested(&s, &h, "task", &id).await? {
         return super::public_http::show(&s, "task", &id, 1).await;
@@ -26,7 +27,7 @@ async fn legacy_page(
     if requested == alias {
         return spa::shell(State(s), h).await;
     }
-    Ok(Redirect::to(&format!("/tasks/{alias}")).into_response())
+    Ok(resource_redirect(format!("/tasks/{alias}"), query))
 }
 #[cfg(test)]
 mod tests {

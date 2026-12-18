@@ -336,11 +336,11 @@ async fn api_create_list(
     State(s): State<AppState>,
     h: HeaderMap,
     Input(input): Input<CreateListWithColor>,
-) -> Result<Json<List>, ApiError> {
+) -> Result<Json<ListOverview>, ApiError> {
     let actor = s.auth(&h, true)?;
     Ok(Json(
         s.run(move |db| {
-            db.create_list_with_appearance(
+            let list = db.create_list_with_appearance(
                 &actor,
                 CreateList {
                     workspace_id: input.workspace_id,
@@ -350,7 +350,9 @@ async fn api_create_list(
                 },
                 input.color,
                 input.emoji,
-            )
+            )?;
+            let reference = crate::defaults::public_id(&db.conn, "list", &list.id)?;
+            Ok(ListOverview { list, reference })
         })
         .await?,
     ))

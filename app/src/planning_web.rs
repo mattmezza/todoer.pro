@@ -48,12 +48,19 @@ async fn intake(
     Ok(Json(
         s.run(move |db| {
             let list_id = db.personal_inbox(&a)?;
-            if let Some(limit) = q.limit {
-                let (entries, next) = db.inbox_page(&a, before, limit)?;
-                Ok(json!({"list_id":list_id,"entries":entries,"next":next}))
+            let (entries, next) = if let Some(limit) = q.limit {
+                db.inbox_page(&a, before, limit)?
             } else {
-                Ok(json!({"list_id":list_id,"entries":db.intake_tasks(&a)?}))
+                (db.intake_tasks(&a)?, None)
+            };
+            let entries =
+                spa::linked_entries(db, entries.into_iter().map(|entry| json!(entry)).collect())?;
+            let mut data = json!({"list_id":list_id});
+            data["entries"] = Value::Array(entries);
+            if q.limit.is_some() {
+                data["next"] = json!(next);
             }
+            Ok(data)
         })
         .await?,
     ))
@@ -87,8 +94,15 @@ async fn plan(
     let a = s.auth(&h, false)?;
     validate_range(&q.from, &q.to)?;
     Ok(Json(
-        s.run(move |db| Ok(json!({"entries":db.plan_entries(&a,Some(&q.from),Some(&q.to),None)?})))
-            .await?,
+        s.run(move |db| {
+            let rows = db.plan_entries(&a, Some(&q.from), Some(&q.to), None)?;
+            let entries =
+                spa::linked_entries(db, rows.into_iter().map(|entry| json!(entry)).collect())?;
+            let mut data = json!({});
+            data["entries"] = Value::Array(entries);
+            Ok(data)
+        })
+        .await?,
     ))
 }
 pub(super) fn validate_range(from: &str, to: &str) -> Result<(), ApiError> {

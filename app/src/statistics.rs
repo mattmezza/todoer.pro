@@ -21,6 +21,7 @@ pub struct CompletionDay {
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Commitment {
+    pub public_reference: String,
     pub task: Task,
     pub priority: u8,
     pub on: String,
@@ -311,6 +312,7 @@ impl Store {
             .take(20)
             .map(|(on, id, planned, due, priority)| {
                 Ok(Commitment {
+                    public_reference: crate::defaults::public_id(&tx, "task", &id)?,
                     priority,
                     task: raw_task(&tx, &id)?,
                     on,

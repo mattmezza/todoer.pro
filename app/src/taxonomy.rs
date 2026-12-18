@@ -35,6 +35,7 @@ pub struct ReferenceResolution {
 }
 #[derive(Debug, Serialize)]
 pub struct Backlink {
+    pub source_task_reference: String,
     pub source_kind: String,
     pub source_id: String,
     pub source_task_id: String,
@@ -961,11 +962,12 @@ fn target(
             if workspace_visible(c, actor, id, 1).is_err() {
                 return Ok(None);
             }
+            let reference = crate::defaults::public_id(c, "workspace", id)?;
             c.query_row("SELECT title FROM workspaces WHERE id=?1", [id], |r| {
                 r.get::<_, String>(0)
             })
             .optional()?
-            .map(|title| (title, format!("/workspaces/{id}")))
+            .map(|title| (title, format!("/space/{reference}")))
         }
         "list" => {
             let resolved = crate::defaults::resolve(c, "list", id)?;
@@ -973,13 +975,14 @@ fn target(
             if access_rank(c, actor, id, 1).is_err() {
                 return Ok(None);
             }
+            let reference = crate::defaults::public_id(c, "list", id)?;
             c.query_row(
                 "SELECT title FROM lists WHERE id=?1 AND archived=0",
                 [id],
                 |r| r.get::<_, String>(0),
             )
             .optional()?
-            .map(|title| (title, format!("/lists/{id}")))
+            .map(|title| (title, format!("/lists/{reference}")))
         }
         "section" => {
             let resolved = crate::defaults::resolve(c, "section", id)?;
@@ -993,7 +996,9 @@ fn target(
                 .optional()?;
             if let Some((title, list)) = row {
                 if access_rank(c, actor, &list, 1).is_ok() {
-                    Some((title, format!("/lists/{list}?section={id}")))
+                    let list = crate::defaults::public_id(c, "list", &list)?;
+                    let section = crate::defaults::public_id(c, "section", id)?;
+                    Some((title, format!("/lists/{list}?section={section}")))
                 } else {
                     None
                 }
@@ -1003,7 +1008,8 @@ fn target(
         }
         "task" => match task(c, id) {
             Ok(t) if access_rank(c, actor, &t.list_id, 1).is_ok() => {
-                Some((t.title, format!("/tasks/{}", t.id)))
+                let reference = crate::defaults::public_id(c, "task", &t.id)?;
+                Some((t.title, format!("/tasks/{reference}")))
             }
             Ok(_) | Err(Error::NotFound) => None,
             Err(error) => return Err(error),
@@ -1286,6 +1292,9 @@ impl Store {
                 result.push(Backlink {
                     source_kind: kind,
                     source_id: id,
+                    source_task_reference: crate::defaults::public_id(
+                        &self.conn, "task", &source.id,
+                    )?,
                     source_task_id: source.id,
                 });
                 if result.len() == 100 {
@@ -1701,7 +1710,9 @@ mod tests {
         );
         let html = render_references(&db.conn, "dev", "task", &source.id, &raw).unwrap();
         for task in [&root, &child, &nested] {
-            assert!(html.contains(&format!("/tasks/{}", task.id)));
+            let reference = crate::defaults::public_id(&db.conn, "task", &task.id).unwrap();
+            assert!(html.contains(&format!("/tasks/{reference}")));
+            assert!(!html.contains(&format!("/tasks/{}", task.id)));
         }
         let report = db
             .readable_report(

@@ -273,6 +273,32 @@ fn trash_group(db: &Store, actor: &str, root: Task) -> Result<Value, Error> {
     )
 }
 
+// Planning snapshots already contain only authorized tasks. Resolve their
+// browser links in one read, including subtasks, without changing mutation IDs.
+pub(super) fn linked_entries(db: &Store, mut entries: Vec<Value>) -> Result<Vec<Value>, Error> {
+    if entries.is_empty() {
+        return Ok(entries);
+    }
+    let ids = entries
+        .iter()
+        .map(|entry| &entry["task"]["id"])
+        .collect::<Vec<_>>();
+    let mut query = db.conn.prepare_cached(
+        "SELECT j.key,j.value,p.short_id FROM json_each(?1) j
+         LEFT JOIN task_public_ids p ON p.task_id=j.value",
+    )?;
+    let mut rows = query.query([json!(ids).to_string()])?;
+    while let Some(row) = rows.next()? {
+        let index = row.get::<_, i64>(0)? as usize;
+        let reference = match row.get::<_, Option<String>>(2)? {
+            Some(reference) => reference,
+            None => crate::defaults::public_id(&db.conn, "task", &row.get::<_, String>(1)?)?,
+        };
+        entries[index]["task"]["public_reference"] = json!(reference);
+    }
+    Ok(entries)
+}
+
 async fn recurring(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Vec<Value>>, ApiError> {
     let actor = s.auth(&h, false)?;
     Ok(Json(
@@ -301,7 +327,8 @@ async fn recurring(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Vec<V
                     } else {
                         crate::core::task(&db.conn, &id)?
                     };
-                    Ok(json!({"series":series,"task":task,"priority":priority,"writable":writable}))
+                    let public_reference = crate::defaults::public_id(&db.conn,"task",&task.id)?;
+                    Ok(json!({"series":series,"task":TaskOverview{task,public_reference},"priority":priority,"writable":writable}))
                 })
                 .collect()
         })

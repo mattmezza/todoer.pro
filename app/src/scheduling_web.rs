@@ -370,7 +370,7 @@ async fn timeline(
     if requested.len() > 4096 {
         return Err(Error::Invalid("Too many space filters".into()).into());
     }
-    let (rows, spaces, selected, task_counts, descriptions, writable_lists) = s
+    let (entries, spaces, selected) = s
         .run(move |db| {
             let mut available = db.workspaces(&a)?;
             let inactive = db.conn.prepare("SELECT workspace_id FROM workspace_lifecycle WHERE archived=1 OR deleted_at IS NOT NULL")?.query_map([], |r| r.get::<_,String>(0))?.collect::<Result<std::collections::HashSet<_>,_>>()?;
@@ -422,14 +422,14 @@ async fn timeline(
             let mut writable_lists = rows.iter().map(|row| row.task.list_id.clone())
                 .collect::<std::collections::HashSet<_>>();
             writable_lists.retain(|id| crate::core::access_rank(&db.conn, &a, id, 2).is_ok());
-            Ok((rows, spaces, selected, task_counts, descriptions, writable_lists))
-        })
-        .await?;
-    let entries=rows.into_iter().map(|row|{
+            let entries=rows.into_iter().map(|row|{
         let counts=task_counts.get(&row.task.id).copied().unwrap_or_default();
         json!({"task":row.task,"schedule":row.schedule.schedule,"description_html":descriptions.get(&row.task.id),
             "comment_count":counts.comments,"subtask_count":counts.subtasks,"writable":writable_lists.contains(&row.task.list_id)})
-    }).collect::<Vec<_>>();
+            }).collect::<Vec<_>>();
+            Ok((spa::linked_entries(db, entries)?, spaces, selected))
+        })
+        .await?;
     Ok(Json(
         json!({"entries":entries,"range":key,"label":label,"from":from.to_string(),"to":to.to_string(),"today":today.to_string(),"timezone":timezone,
     "spaces":spaces.into_iter().map(|(id,title,selected)|json!({"id":id,"title":title,"selected":selected})).collect::<Vec<_>>(),"selected":selected}),

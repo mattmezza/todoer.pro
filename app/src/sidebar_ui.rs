@@ -42,7 +42,7 @@ pub(super) fn session(db: &Store, actor: &str) -> Result<Value, Error> {
 
     let mut query=db.conn.prepare("SELECT w.id,w.title,a.rank,p.short_id FROM workspaces w LEFT JOIN workspace_public_ids p ON p.workspace_id=w.id JOIN actor_workspace_access a ON a.workspace_id=w.id AND a.actor_id=?1
         LEFT JOIN workspace_lifecycle l ON l.workspace_id=w.id WHERE coalesce(l.archived,0)=0 AND l.deleted_at IS NULL ORDER BY lower(w.title),w.id")?;
-    let spaces=query.query_map([actor],|r|{
+    let mut spaces=query.query_map([actor],|r|{
         let id=r.get::<_,String>(0)?;
         Ok(json!({"id":id,"title":r.get::<_,String>(1)?,"slug":slugs.workspaces.get(&id),"reference":r.get::<_,Option<String>>(3)?,"writable":r.get::<_,i64>(2)? >=2}))
     })?.collect::<Result<Vec<_>,_>>()?;
@@ -52,10 +52,18 @@ pub(super) fn session(db: &Store, actor: &str) -> Result<Value, Error> {
         LEFT JOIN workspace_lifecycle x ON x.workspace_id=l.workspace_id
         LEFT JOIN list_public_ids p ON p.list_id=l.id
         WHERE l.archived=0 AND coalesce(x.archived,0)=0 AND x.deleted_at IS NULL ORDER BY l.position,l.id")?;
-    let lists=query.query_map([actor],|r|{
+    let mut lists=query.query_map([actor],|r|{
         let id=r.get::<_,String>(0)?;
         Ok(json!({"id":id,"title":r.get::<_,String>(1)?,"slug":slugs.lists.get(&id),"emoji":r.get::<_,String>(2)?,"color":r.get::<_,String>(3)?,"workspace_id":r.get::<_,Option<String>>(4)?,"writable":r.get::<_,i64>(5)? >=2,"reference":r.get::<_,Option<String>>(6)?}))
     })?.collect::<Result<Vec<_>,_>>()?;
+    // Older accounts can have lists that predate compact references. Fill only
+    // missing rows; the normal session path reads all references in the joins.
+    for (kind, items) in [("workspace", &mut spaces), ("list", &mut lists)] {
+        for item in items.iter_mut().filter(|v| v["reference"].is_null()) {
+            let id = item["id"].as_str().ok_or(Error::NotFound)?;
+            item["reference"] = json!(crate::defaults::public_id(&db.conn, kind, id)?);
+        }
+    }
     let visible = spaces
         .iter()
         .chain(&lists)
