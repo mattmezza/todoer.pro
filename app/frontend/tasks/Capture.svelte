@@ -97,7 +97,7 @@
   let caret = $state(0);
   let activeSuggestion = $state(0);
   let options = $state(null);
-  let keepAdding = $state(false);
+  let keepAdding = $state();
   let shift = $state(false);
   let busy = $state(false);
   let error = $state('');
@@ -140,7 +140,9 @@
   let suggestions = $derived(
     token && !literal ? matchingSuggestions(token[1], token[2]) : [],
   );
-  let repeat = $derived(keepAdding !== shift);
+  let repeat = $derived(
+    (keepAdding ?? options?.preferences?.repeat_capture === true) !== shift,
+  );
 
   $effect(() => {
     const scope = account;
@@ -150,7 +152,6 @@
       .then((data) => {
         if (!active) return;
         options = data;
-        keepAdding = data.preferences?.repeat_capture === true;
       })
       .catch(() => {});
     return () => {
@@ -513,6 +514,7 @@
     {#if !inline}
       <label class="capture-repeat">
         <input
+          class="toggle"
           type="checkbox"
           checked={repeat}
           onchange={(event) => {

@@ -52,15 +52,9 @@ export async function openPanel(page, title) {
   return panel(page);
 }
 export async function pauseRequest(page, url) {
-  let release;
-  const paused = new Promise((resolve) => {
-    release = resolve;
-  });
+  const { promise: paused, resolve: release } = Promise.withResolvers();
   // Seeing a request does not guarantee the network handler has intercepted it.
-  let intercepted;
-  const started = new Promise((resolve) => {
-    intercepted = resolve;
-  });
+  const { promise: started, resolve: intercepted } = Promise.withResolvers();
   await page.route(
     url,
     async (route) => {

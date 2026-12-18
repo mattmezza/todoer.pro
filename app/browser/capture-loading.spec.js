@@ -28,3 +28,27 @@ for (const width of [390, 1280])
       await expect(input).toHaveValue('Check travel +errands');
     },
   );
+
+test('a late default cannot undo an explicit Keep adding choice', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 710 });
+  await login(page);
+  const options = Promise.withResolvers();
+  await page.route('**/api/v1/capture/options', async (route) => {
+    await options.promise;
+    await route.fulfill({
+      json: { preferences: { repeat_capture: false, smart_enabled: false } },
+    });
+  });
+  await button(page, 'Capture a task…').click();
+  const dialog = page.getByRole('dialog');
+  const repeat = dialog.getByLabel('Keep adding');
+  await dialog.getByLabel('Task', { exact: true }).fill('Check travel +errands');
+  await expect(dialog.locator('.tag-pill')).toBeVisible();
+  await repeat.check();
+  options.resolve();
+  await expect(dialog.locator('.tag-pill')).toHaveCount(0);
+  await expect(repeat).toBeChecked();
+  await button(dialog, 'Add task').click();
+  await expect(dialog.getByLabel('Task', { exact: true })).toHaveValue('');
+  await expect(repeat).toBeChecked();
+});
