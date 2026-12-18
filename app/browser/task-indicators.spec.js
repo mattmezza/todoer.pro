@@ -15,8 +15,7 @@ for (const width of [390, 1280])
       page.on('request', (r) => {
         if (/\/(comments|discussion)(\?|$)/.test(r.url())) reads.push(r.url());
       });
-      const check = async () => {
-        const parent = row(page, task.title);
+      const check = async (parent = row(page, task.title)) => {
         await expect(parent.getByLabel('1 subtask', { exact: true })).toBeVisible();
         await expect(parent.getByLabel('1 comment', { exact: true })).toBeVisible();
       };
@@ -30,7 +29,7 @@ for (const width of [390, 1280])
         'PUT',
       );
       await page.goto('/plan?view=day&date=2026-10-28');
-      await check();
+      await check(page.locator('.calendar-event[data-task-id="' + task.id + '"]'));
       await page.goto('/lists/' + list_id);
       await check();
       expect(reads).toEqual([]);

@@ -56,7 +56,9 @@ test('plan an Inbox task and use the task panel, history, date filters and searc
   await expect(row).toBeVisible();
   await page.locator('.primary-navigation a[href="/plan"]').click();
   await button(page, 'Day').click();
-  await expect(row).toBeVisible();
+  await expect(
+    page.locator('.calendar-event').getByText(title, { exact: true }),
+  ).toBeVisible();
   await page.keyboard.press('/');
   await page.getByRole('searchbox').fill(title);
   const results = page.getByRole('region', { name: 'Search results' });

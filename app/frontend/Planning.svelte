@@ -1,18 +1,25 @@
 <script>
+  import PlanChoices from './PlanChoices.svelte';
   import { untrack } from 'svelte';
   import { api } from './api.js';
   import { appState, refresh, capture, toast, navigate } from './state.svelte.js';
-  import { writableList, priorityNames } from './tasks/task-actions.js';
-  import { captureToday } from '../assets/capture-dates.mjs';
-  import TaskRow from './tasks/TaskRow.svelte';
+  import Export from './organization/Export.svelte';
+  import Dropdown from './Dropdown.svelte';
+  import EmptyState from './EmptyState.svelte';
   import Icon from './Icon.svelte';
-  import Dialog from './Dialog.svelte';
+  import Loading from './Loading.svelte';
+  import SpaceFilters from './SpaceFilters.svelte';
+  import StreamTask from './StreamTask.svelte';
+  import { confirmAction } from './tasks/confirmation.svelte.js';
+  import MoveDialog from './tasks/MoveDialog.svelte';
+  import PlacementDialog from './tasks/PlacementDialog.svelte';
+  import { addDays, localParts, momentDate, savePlacement } from './tasks/placement.js';
+  import { taskHref, taskPath } from './tasks/task-actions.js';
 
   let { path } = $props();
-  const tabs = [
+  const ranges = [
     ['past', 'Past'],
     ['previous', 'Prev week'],
-    ['week', 'This week'],
     ['wtn', 'Week so far'],
     ['yesterday', 'Yesterday'],
     ['today', 'Today'],
@@ -21,584 +28,690 @@
     ['next', 'Next week'],
     ['upcoming', 'Upcoming'],
   ];
-  let inbox = $derived(path === '/inbox'),
-    plan = $derived(path === '/plan'),
-    recurring = $derived(path === '/recurring');
-  let timeline = $derived(!inbox && !plan && !recurring);
+  const priorityLabels = ['Highest', 'High', 'Medium', 'Low', 'Lowest'];
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const locales = Intl.supportedValuesOf?.('timeZone') || [];
+  const dayLength = 86_400_000;
+
+  let inbox = $derived(path === '/inbox');
+  let recurring = $derived(path === '/recurring');
+  let timeline = $derived(!inbox && !recurring);
   let prefs = $derived(appState.session.prefs);
   let params = $derived(appState.url.searchParams);
-  let timezone = $derived(params.get('tz') || prefs.timezone);
-  let today = $derived.by(() => {
-    try {
-      return iso(captureToday(timezone));
-    } catch {
-      return iso(new Date());
-    }
-  });
-  let focus = $derived(params.get('date') || today);
+  let timezone = $derived((timeline && params.get('tz')) || prefs.timezone);
+  let calendarZone = $derived(model?.timezone || timezone);
   let range = $derived(
     params.get('range') || (path === '/upcoming' ? 'upcoming' : 'today'),
   );
   let spaces = $derived(params.get('spaces') || '');
-  let priority = $state('');
-  let view = $derived({ day: 'Day', month: 'Month' }[params.get('view')] || 'Week');
-  let dragged = $state(null);
-  let overDate = $state('');
-  function drop(event, date) {
-    if (!dragged) return;
-    event.preventDefault();
-    if (dragged.schedule.planned?.date !== date) quick(dragged, date);
-    dragged = null;
-    overDate = '';
-  }
-  let completed = $state(false);
-  let busy = $state(false),
-    loading = $state(true),
-    error = $state(''),
-    model = $state(null),
-    moving = $state(null);
-  let edit = $state(null),
-    exporting = $state(false);
-  let days = $derived(calendarDays(focus, view, prefs.week_start));
+  let priorities = $derived(
+    new Set(
+      (params.get('prio') || '').split(',').filter((value) => /^[0-4]$/.test(value)),
+    ),
+  );
   let url = $derived(
     inbox
       ? '/inbox?limit=40'
-      : plan
-        ? '/plan?from=' + days[0] + '&to=' + days.at(-1)
-        : recurring
-          ? '/recurring'
-          : '/timeline?' + new URLSearchParams({ range, tz: timezone, spaces }),
+      : recurring
+        ? '/recurring'
+        : '/timeline?' + new URLSearchParams({ range, tz: timezone, spaces }),
   );
   let title = $derived(
-    inbox ? 'Inbox' : plan ? 'Plan' : recurring ? 'Recurring' : model?.label || 'Today',
+    inbox
+      ? 'Inbox'
+      : recurring
+        ? 'Recurring'
+        : ranges.find(([key]) => key === range)?.[1] || model?.label || 'Today',
   );
-  let entries = $derived(
-    (model?.entries || []).filter(
-      (e) =>
-        (priority === '' || String(e.schedule.priority ?? 3) === priority) &&
-        (inbox || completed || !e.task.complete),
-    ),
-  );
-  let groups = $derived.by(() => {
-    const grouped = new Map();
-    if (plan) for (const date of days) grouped.set(date, []);
-    for (const entry of entries) {
-      const key = inbox
-        ? iso(captureToday(prefs.timezone, new Date(entry.created_at * 1000)))
-        : entry.schedule.planned?.date;
-      if (!grouped.has(key)) grouped.set(key, []);
-      grouped.get(key).push(entry);
-    }
-    return [...grouped]
-      .sort(([a], [b]) => (inbox ? -1 : 1) * a.localeCompare(b))
-      .map(([date, rows]) => [
-        date,
-        inbox
-          ? rows
-          : rows.sort(
-              (a, b) =>
-                (a.local_time || '').localeCompare(b.local_time || '') ||
-                (a.schedule.priority ?? 3) - (b.schedule.priority ?? 3),
-            ),
-      ]);
-  });
+  let today = $derived(inbox ? localParts(timezone).date : '');
+  let model = $state(null);
+  let loadedUrl = $state('');
+  let loading = $state(true);
+  let error = $state('');
+  let actionError = $state('');
+  let moreError = $state('');
+  let moreButton = $state();
+  let morePending = $state(false);
+  let busy = $state(false);
+  let editing = $state(null);
+  let moving = $state(null);
+  let exporting = $state(false);
+  let zoneOpen = $state(false);
+  let rangeNav = $state();
   let pageCount = 1;
+  let controller;
+
+  let timelineRows = $derived.by(() =>
+    [...(model?.entries || [])]
+      .sort(
+        (a, b) =>
+          (a.schedule.priority ?? 3) - (b.schedule.priority ?? 3) ||
+          momentDate(a.schedule.planned).localeCompare(momentDate(b.schedule.planned)) ||
+          a.task.id.localeCompare(b.task.id),
+      )
+      .filter(
+        ({ schedule }) =>
+          !priorities.size || priorities.has(String(schedule.priority ?? 3)),
+      ),
+  );
+  let inboxRows = $derived.by(() => {
+    if (!inbox || !model) return [];
+    const instant = Date.now();
+    let priorTime;
+    let priorGroup;
+    return model.entries.map((entry) => {
+      const group = inboxGroup(entry.created_at, instant);
+      const elapsed = priorTime && entry.created_at ? priorTime - entry.created_at : 0;
+      const row = {
+        entry,
+        heading: group === priorGroup ? '' : group,
+        gap: elapsed >= 6 * 3600 ? gapText(elapsed) : '',
+      };
+      priorTime = entry.created_at;
+      priorGroup = group;
+      return row;
+    });
+  });
+  let planChoices = $derived.by(() => {
+    if (!inbox) return [];
+    const day = new Date(today + 'T12:00:00Z');
+    const weekOffset = ((day.getUTCDay() || 7) - prefs.week_start + 7) % 7;
+    day.setUTCMonth(day.getUTCMonth() + 1, 1);
+    return [
+      ['Today', today],
+      ['Tomorrow', addDays(today, 1)],
+      ['Next week', addDays(today, 7 - weekOffset)],
+      ['In 2 weeks', addDays(today, 14)],
+      ['Next month', day.toISOString().slice(0, 10)],
+    ];
+  });
+
   $effect(() => {
     const endpoint = url;
     appState.revision;
-    const controller = new AbortController();
-    untrack(() => load(endpoint, controller.signal));
-    return () => controller.abort();
+    const request = new AbortController();
+    controller = request;
+    untrack(() => load(endpoint, request.signal));
+    return () => request.abort();
   });
+
+  $effect(() => {
+    if (!moreButton || !model?.next || loading || moreError) return;
+    const observer = new IntersectionObserver(
+      (records) => {
+        if (records.some((record) => record.isIntersecting)) older();
+      },
+      { rootMargin: '240px 0px' },
+    );
+    observer.observe(moreButton);
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    const current = range;
+    if (!rangeNav || !current) return;
+    const active = rangeNav.querySelector('[aria-current="page"]');
+    if (!active) return;
+    rangeNav.scrollLeft =
+      active.offsetLeft -
+      rangeNav.offsetLeft -
+      (rangeNav.clientWidth - active.offsetWidth) / 2;
+  });
+
+  let rollObserver = $state();
+  function rollInbox(content) {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const main = content.closest('main');
+    const toolbar = main.querySelector('[data-workbench-toolbar]');
+    const visible = new Set();
+    let frame = 0;
+    const clamp = (value) => Math.min(1, Math.max(0, value));
+    const update = () => {
+      frame = 0;
+      const viewport = window.innerHeight;
+      main.classList.toggle(
+        'inbox-has-more-below',
+        document.documentElement.scrollHeight - (window.scrollY + viewport) > 8,
+      );
+      if (motion.matches) {
+        for (const row of visible) row.style.removeProperty('--inbox-roll-scale');
+        return;
+      }
+      const top = Math.max(0, toolbar.getBoundingClientRect().bottom - 8);
+      const topRoll = clamp(window.scrollY / 80);
+      const measurements = [...visible].map((row) => {
+        const bounds = row.getBoundingClientRect();
+        const center = bounds.top + bounds.height / 2;
+        const proximity = clamp(
+          Math.min(
+            1 - topRoll * (1 - clamp((center - top) / 220)),
+            (viewport - center) / 220,
+          ),
+        );
+        return [row, 0.96 + 0.04 * proximity];
+      });
+      for (const [row, scale] of measurements) {
+        row.style.setProperty('--inbox-roll-scale', String(scale));
+      }
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const intersection = new IntersectionObserver(
+      (records) => {
+        for (const { target, isIntersecting } of records) {
+          if (isIntersecting) visible.add(target);
+          else visible.delete(target);
+        }
+        schedule();
+      },
+      { rootMargin: '240px 0px' },
+    );
+    rollObserver = {
+      observe(node) {
+        intersection.observe(node);
+        schedule();
+      },
+      unobserve(node) {
+        intersection.unobserve(node);
+        visible.delete(node);
+        schedule();
+      },
+    };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    motion.addEventListener('change', schedule);
+    schedule();
+    return {
+      destroy() {
+        cancelAnimationFrame(frame);
+        intersection.disconnect();
+        rollObserver = undefined;
+        window.removeEventListener('scroll', schedule);
+        window.removeEventListener('resize', schedule);
+        motion.removeEventListener('change', schedule);
+        main.classList.remove('inbox-has-more-below');
+      },
+    };
+  }
+
   async function load(endpoint, signal) {
     error = '';
     loading = true;
+    morePending = false;
     try {
       const data = await api(endpoint, 'GET', undefined, {}, signal);
-      if (inbox)
-        for (let i = 1; i < pageCount && data.next; i++) {
-          const next = await api(
-            endpoint + '&before=' + encodeURIComponent(data.next),
-            'GET',
-            undefined,
-            {},
-            signal,
-          );
-          data.entries.push(...next.entries);
-          data.next = next.next;
+      if (inbox) {
+        for (let page = 1; page < pageCount && data.next; page++) {
+          const next = await inboxPage(endpoint, data.next, signal);
+          appendInbox(data, next);
         }
-      if (!signal.aborted) model = data;
-    } catch (e) {
-      if (!signal.aborted) error = e.message;
+      }
+      if (!signal.aborted) {
+        model = data;
+        loadedUrl = endpoint;
+        moreError = '';
+      }
+    } catch (failure) {
+      if (!signal.aborted) error = failure.message;
     } finally {
       if (!signal.aborted) loading = false;
     }
   }
+
+  function inboxPage(endpoint, cursor, signal) {
+    return api(
+      endpoint + '&before=' + encodeURIComponent(cursor),
+      'GET',
+      undefined,
+      {},
+      signal,
+    );
+  }
+
+  function appendInbox(current, next) {
+    const ids = new Set(current.entries.map(({ task }) => task.id));
+    current.entries.push(...next.entries.filter(({ task }) => !ids.has(task.id)));
+    current.next = next.next;
+  }
+
   async function older() {
-    if (loading || !model.next) return;
-    loading = true;
+    if (loading || morePending || !model?.next) return;
+    morePending = true;
+    moreError = '';
     const current = model;
+    const signal = controller.signal;
     try {
-      const data = await api(url + '&before=' + encodeURIComponent(current.next));
-      if (current === model) {
-        current.entries.push(...data.entries);
-        current.next = data.next;
+      const data = await inboxPage(url, current.next, signal);
+      if (!signal.aborted && current === model) {
+        appendInbox(current, data);
         pageCount++;
       }
-    } catch (e) {
-      error = e.message;
+    } catch (failure) {
+      if (!signal.aborted) moreError = failure.message;
     } finally {
-      loading = false;
+      if (!signal.aborted) morePending = false;
     }
   }
-  function iso(d) {
-    return [
-      d.getFullYear(),
-      String(d.getMonth() + 1).padStart(2, '0'),
-      String(d.getDate()).padStart(2, '0'),
-    ].join('-');
+
+  function inboxGroup(timestamp, now) {
+    if (!timestamp) return 'Earlier';
+    const instant = new Date(timestamp * 1000);
+    const { date, hour } = localParts(timezone, instant);
+    const localDay = new Date(date + 'T12:00:00Z');
+    const currentDay = new Date(today + 'T12:00:00Z');
+    const days = (currentDay - localDay) / dayLength;
+    if (days <= 0) {
+      if (now - instant.getTime() < 3600_000) return 'Just now';
+      return hour < 12 ? 'This morning' : 'Earlier today';
+    }
+    if (days === 1) return 'Yesterday';
+    if (days === 2) return 'Two days ago';
+    const weekOffset = ((currentDay.getUTCDay() || 7) - prefs.week_start + 7) % 7;
+    if (days <= weekOffset) return 'Earlier this week';
+    if (days < weekOffset + 7) {
+      return (
+        'Last ' +
+        new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' }).format(
+          localDay,
+        )
+      );
+    }
+    if (date.slice(0, 7) === today.slice(0, 7)) return 'Earlier this month';
+    return new Intl.DateTimeFormat('en', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(localDay);
   }
-  function add(date, n) {
-    const d = new Date(date + 'T12:00');
-    d.setDate(d.getDate() + n);
-    return iso(d);
+
+  function gapText(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const days = Math.floor(hours / 24);
+    if (days < 1) return `${hours} hours between captures`;
+    if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} between captures`;
+    if (days < 56) return `${Math.floor(days / 7)} weeks between captures`;
+    const months = Math.floor(days / 30);
+    return `${months} ${months === 1 ? 'month' : 'months'} between captures`;
   }
-  function calendarDays(date, mode, start) {
-    let d = new Date(date + 'T12:00');
-    if (isNaN(+d)) d = new Date();
-    if (mode === 'Month') d.setDate(1);
-    if (mode === 'Week') d.setDate(d.getDate() - ((d.getDay() + 7 - start) % 7));
-    const length =
-      mode === 'Month'
-        ? new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
-        : mode === 'Week'
-          ? 7
-          : 1;
-    return Array.from({ length }, (_, i) => add(iso(d), i));
-  }
-  function label(date) {
-    if (date === today) return 'Today';
-    if (date === add(today, -1)) return 'Yesterday';
-    if (date === add(today, 1)) return 'Tomorrow';
-    return new Date(date + 'T12:00').toLocaleDateString(undefined, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      year: date.slice(0, 4) !== today.slice(0, 4) ? 'numeric' : undefined,
-    });
-  }
+
   function href(values) {
     const query = new URLSearchParams(params);
     query.delete('task');
-    for (const [name, value] of Object.entries(values))
+    for (const [name, value] of Object.entries(values)) {
       if (value) query.set(name, value);
       else query.delete(name);
-    return path + '?' + query;
+    }
+    return query.size ? path + '?' + query : path;
   }
-  function shift(n) {
-    const date = new Date(days[0] + 'T12:00');
-    if (view === 'Month') date.setMonth(date.getMonth() + n);
-    else date.setDate(date.getDate() + n * days.length);
-    navigate(href({ date: iso(date) }));
-  }
+
   function filterSpace(id) {
-    const selected = new Set(model.spaces.filter((s) => s.selected).map((s) => s.id));
+    const selected = new Set(
+      model.spaces.filter((item) => item.selected).map((item) => item.id),
+    );
     if (selected.has(id)) selected.delete(id);
     else selected.add(id);
     return href({ spaces: [...selected].join(',') });
   }
-  async function action(run) {
+
+  function filterPriority(priority) {
+    const selected = new Set(priorities);
+    if (priority === '') selected.clear();
+    else if (selected.has(priority)) selected.delete(priority);
+    else selected.add(priority);
+    navigate(href({ prio: [...selected].sort().join(',') }));
+  }
+
+  async function perform(run) {
     if (busy) return;
     busy = true;
-    error = '';
+    actionError = '';
     try {
       await run();
-      refresh();
-    } catch (e) {
-      error = e.message;
-      if (edit) edit.error = e.message;
+    } catch (failure) {
+      actionError = failure.message;
+      if (failure.status === 409) refresh();
     } finally {
       busy = false;
     }
   }
-  async function settle(task, settled = true) {
-    await api('/tasks/' + task.id + '/inbox', 'PUT', { settled });
-    if (settled)
-      toast('Settled · ' + task.title, () => action(() => settle(task, false)));
-  }
-  function positionChoices(event) {
-    const menu = event.currentTarget;
-    if (!menu.open) return;
-    const choices = menu.querySelector('.inbox-plan-choices');
-    const bounds = menu.getBoundingClientRect();
-    const nav = document.querySelector('.reference-mobile-bar')?.getBoundingClientRect();
-    const bottom = nav?.height && nav.top > 0 ? nav.top : innerHeight;
-    const below = bottom - bounds.bottom - 6;
-    const above = bounds.top - 6;
-    const flip = below < choices.scrollHeight && above > below;
-    choices.classList.toggle('is-above', flip);
-    choices.classList.toggle('align-left', bounds.right < choices.offsetWidth + 8);
-  }
-  function planTask(entry, date) {
-    edit = {
-      entry,
-      date: date || entry.schedule.planned?.date || today,
-      time: entry.local_time || '',
-      minutes: entry.duration_minutes ?? null,
-      priority: entry.schedule.priority ?? 3,
-    };
-  }
-  async function place(entry, date, time, minutes, rank) {
-    const path = '/tasks/' + entry.task.id + '/placement';
-    const previous = {
-      date: entry.schedule.planned?.date || null,
-      time: entry.local_time || null,
-      timezone: prefs.timezone,
-      priority: entry.schedule.priority,
-      duration_minutes: entry.duration_minutes ?? null,
-    };
-    const result = await api(path, 'PUT', {
-      revision: entry.task.revision,
-      date: date || null,
-      time: date ? time || null : null,
-      timezone: prefs.timezone,
-      priority: rank,
-      duration_minutes: minutes,
-    });
-    edit = null;
-    toast(date ? 'Planned for ' + label(date) : 'Removed from plan', async () => {
-      await api(path, 'PUT', { ...previous, revision: result.task_revision });
+
+  async function settle(task) {
+    const endpoint = taskPath(task.id) + '/inbox';
+    await api(endpoint, 'PUT', { settled: true });
+    if (model) model.entries = model.entries.filter((entry) => entry.task.id !== task.id);
+    refresh();
+    toast('Settled · ' + task.title, async () => {
+      await api(endpoint, 'PUT', { settled: false });
       refresh();
     });
   }
-  function quick(entry, date) {
-    return action(() =>
-      place(
-        entry,
-        date,
-        entry.local_time,
-        entry.duration_minutes,
-        entry.schedule.priority,
-      ),
-    );
-  }
+
   async function updateSeries(series, next) {
-    const { confirmAction } = await import('./tasks/confirmation.svelte.js');
     if (
       next === 'stopped' &&
-      !(await confirmAction('Stop this recurring series?', {
-        acceptLabel: 'Stop series',
+      !(await confirmAction('Stopping preserves the existing tasks and their history.', {
+        title: 'Stop this recurring series?',
+        acceptLabel: 'Stop permanently',
       }))
     )
       return;
-    await action(() =>
-      api('/series/' + series.id + '/state', 'POST', {
-        revision: series.revision,
-        state: next,
-      }),
-    );
+    await perform(async () => {
+      const updated = await api(
+        '/series/' + encodeURIComponent(series.id) + '/state',
+        'POST',
+        {
+          revision: series.revision,
+          state: next,
+        },
+      );
+      const row = model.find((item) => item.series.id === series.id);
+      if (row && updated) row.series = updated;
+      refresh();
+    });
   }
+
   function describe(rule) {
     if (rule.kind === 'daily')
       return rule.interval_days === 1
         ? 'Every day'
         : 'Every ' + rule.interval_days + ' days';
-    if (rule.kind === 'completion_relative') return rule.days + ' days after completion';
-    return rule.days
-      .map((n) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][n - 1])
-      .join(', ');
+    if (rule.kind === 'completion_relative')
+      return rule.days === 1
+        ? 'One day after completion'
+        : rule.days + ' days after completion';
+    return rule.days.map((day) => weekdays[day - 1]).join(', ');
   }
 </script>
 
 <svelte:head><title>{title} · Todoer</title></svelte:head>
-<header data-workbench-toolbar class="workbench-heading planning-welcome">
+
+<header class="planning-welcome" class:workbench-heading={inbox}>
   <div>
     <h1>{title}</h1>
-    {#if inbox}<p class="planning-intro">
-        A place for new tasks. Give each one your attention, then settle it.
-      </p>
-    {:else if plan}<p class="planning-intro">Make room for the things that matter.</p>
-    {:else if timeline}
-      <details class="planning-zone">
-        <summary>{timezone}</summary>
-        <form
-          onsubmit={(e) => {
-            e.preventDefault();
-            navigate(href({ tz: e.currentTarget.elements.tz.value }));
-          }}
-        >
-          <label>Time zone<input name="tz" value={timezone} required /></label><button>
-            Apply
-          </button><a href={href({ tz: '' })}>Reset</a>
-        </form>
-      </details>
+    <p class="planning-intro">
+      {#if inbox}A place for new tasks. Give each one your attention, then settle it.
+      {:else if recurring}Make time for what repeats.
+      {:else if title === 'Today'}One thing at a time. Start with what matters most.
+      {:else}A little look ahead, at your own pace.{/if}
+    </p>
+    {#if timeline}
+      <Dropdown
+        class="planning-zone"
+        bind:open={zoneOpen}
+        summary={{ class: 'planning-timezone', title: 'Temporarily change timezone' }}
+      >
+        {#snippet trigger()}
+          {calendarZone}{calendarZone !== prefs.timezone ? ' · temporary' : ''}
+        {/snippet}
+        {#key timezone}
+          <form
+            onsubmit={(event) => {
+              event.preventDefault();
+              zoneOpen = false;
+              navigate(href({ tz: event.currentTarget.elements.tz.value.trim() }));
+            }}
+          >
+            <label for="stream-timezone">View in timezone</label>
+            <input
+              id="stream-timezone"
+              name="tz"
+              value={timezone}
+              list="planning-zones"
+              required
+              autocomplete="off"
+            />
+            <datalist id="planning-zones">
+              {#each locales as zone}<option value={zone}></option>{/each}
+            </datalist>
+            <div>
+              <button type="submit">Apply</button>
+              <a href={href({ tz: '' })} onclick={() => (zoneOpen = false)}>
+                Use account timezone
+              </a>
+            </div>
+          </form>
+        {/key}
+      </Dropdown>
     {/if}
   </div>
-  {#if inbox || plan}<button
+  {#if inbox}
+    <button
+      type="button"
       class="workbench-export"
-      aria-label={'Export ' + title}
+      data-export-workbench
+      aria-label="Export Inbox"
+      title="Export…"
       onclick={() => (exporting = true)}
     >
       <Icon name="download" />
-    </button>{/if}
+    </button>
+  {/if}
 </header>
+
 {#if inbox}
-  <button
-    class="inbox-capture"
-    onclick={() => capture({ listId: appState.session.inbox_id })}
-  >
-    <Icon name="plus" />Capture a task…
-  </button>
-{:else if plan}
-  <div class="spa-filters">
-    {#each ['Day', 'Week', 'Month'] as mode}<button
-        aria-pressed={view === mode}
-        onclick={() => navigate(href({ view: mode.toLowerCase() }))}
-      >
-        {mode}
-      </button>{/each}
-    <button aria-label="Previous" onclick={() => shift(-1)}>‹</button>
-    <button onclick={() => navigate(href({ date: today }))}>Today</button>
-    <button aria-label="Next" onclick={() => shift(1)}>›</button>
-    <input
-      aria-label="Choose date"
-      type="date"
-      value={focus}
-      onchange={(e) => navigate(href({ date: e.target.value }))}
+  <div data-workbench-toolbar>
+    <button
+      type="button"
+      class="inbox-capture"
+      onclick={() => capture({ listId: appState.session.inbox_id })}
+    >
+      Capture a task…
+    </button>
+  </div>
+{:else if timeline}
+  <div class="planning-secondary-filters">
+    <SpaceFilters
+      spaces={model?.spaces || []}
+      all={href({ spaces: '' })}
+      link={filterSpace}
     />
-  </div>
-{/if}
-{#if timeline || plan}
-  <div class="spa-filters">
-    {#if timeline && model?.spaces.length}
-      <a class:active={!spaces} href={href({ spaces: '' })}>All spaces</a>
-      {#each model.spaces as item}<a
-          class:active={item.selected}
-          href={filterSpace(item.id)}
+    <nav class="planning-priority-filters" aria-label="Filter by priority">
+      <button
+        type="button"
+        aria-pressed={!priorities.size}
+        onclick={() => filterPriority('')}
+      >
+        All priorities
+      </button>
+      {#each priorityLabels as name, i}
+        <button
+          type="button"
+          title={name}
+          data-priority={i}
+          aria-pressed={priorities.has(String(i))}
+          onclick={() => filterPriority(String(i))}
         >
-          @{item.title}
-        </a>{/each}
-    {/if}
-    <label>
-      Priority <select bind:value={priority}>
-        <option value="">All priorities</option>{#each priorityNames as name, i}<option
-            value={String(i)}
-          >
-            P{i} · {name}
-          </option>{/each}
-      </select>
-    </label>
-    <label><input type="checkbox" bind:checked={completed} /> Show completed</label>
-    <button onclick={() => capture()}><Icon name="plus" /> Add task</button>
+          P{i}
+        </button>
+      {/each}
+    </nav>
   </div>
-  {#if timeline}<nav class="planning-tabs" aria-label="Date ranges">
-      {#each tabs as [key, name]}<a
-          href={href({ range: key })}
-          aria-current={range === key ? 'page' : undefined}
-        >
-          {name}
-        </a>{/each}
-    </nav>{/if}
+  <nav class="planning-tabs" aria-label="Date ranges" bind:this={rangeNav}>
+    {#each ranges as [key, name]}
+      <a href={href({ range: key })} aria-current={range === key ? 'page' : undefined}>
+        {name}
+      </a>
+    {/each}
+  </nav>
 {/if}
-{#if error}<p role="alert">{error} <button onclick={refresh}>Retry</button></p>{/if}
-{#if loading && !model}<p role="status">
-    <span class="loading-spinner"></span> Loading…
-  </p>{/if}
+
+{#if error}
+  <p role="alert" class="planning-filter-error">
+    {error} <button type="button" onclick={refresh}>Retry</button>
+  </p>
+{/if}
+{#if actionError}<p role="alert" class="planning-filter-error">{actionError}</p>{/if}
+
+{#if loading && !model}
+  <Loading kind={inbox ? 'spinner' : 'rows'} label={`Loading ${title.toLowerCase()}…`} />
+{/if}
+
 {#if model}
   {#if recurring}
-    {#each model as { series, task, writable } (series.id)}
-      <article class="spa-line">
-        <div>
-          <a href={'/tasks/' + task.id}>{task.title}</a>
-          <p class="muted">
-            {describe(series.spec.rule)} · {series.spec.timezone} · {series.state}
-          </p>
-        </div>
-        {#if writable && series.state !== 'stopped'}
-          <button
-            disabled={busy}
-            onclick={() =>
-              updateSeries(series, series.state === 'active' ? 'paused' : 'active')}
-          >
-            {series.state === 'active' ? 'Pause' : 'Resume'}
-          </button>
-          <button disabled={busy} onclick={() => updateSeries(series, 'stopped')}>
-            Stop
-          </button>
-        {/if}
-      </article>
-    {:else}<p class="muted">No recurring tasks yet.</p>{/each}
+    <section class="shared-feature-content" data-workbench-content aria-busy={loading}>
+      {#if model.length}
+        <ul class="recurring-series-list">
+          {#each model as { series, task, writable, priority } (series.id)}
+            <li>
+              <div class="recurring-series-task">
+                <h2>
+                  <a
+                    class="task-title priority-title"
+                    data-priority={priority ?? 3}
+                    href={taskHref(task)}
+                  >
+                    {task.title}
+                  </a>
+                </h2>
+                <p class="muted">
+                  {describe(series.spec.rule)} · {series.state[0].toUpperCase() +
+                    series.state.slice(1)}
+                </p>
+                <p class="muted">
+                  <time datetime={series.spec.start_local}>
+                    {series.spec.start_local.replace('T', ' ')}
+                  </time>
+                  start ·
+                  {series.spec.timezone} · {series.emitted}
+                  {series.emitted === 1 ? 'occurrence' : 'occurrences'}
+                </p>
+              </div>
+              {#if writable && series.state !== 'stopped'}
+                <form
+                  aria-label={'Manage recurrence for ' + task.title}
+                  onsubmit={(event) => event.preventDefault()}
+                >
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onclick={() =>
+                      updateSeries(
+                        series,
+                        series.state === 'active' ? 'paused' : 'active',
+                      )}
+                  >
+                    {series.state === 'active' ? 'Pause' : 'Resume'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onclick={() => updateSeries(series, 'stopped')}
+                  >
+                    Stop permanently
+                  </button>
+                </form>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        <p class="muted">
+          Each series creates at most one outstanding occurrence. Stopping preserves its
+          tasks and history.
+        </p>
+      {:else}
+        <EmptyState
+          icon="repeat"
+          title="No recurring tasks yet"
+          description="Open a task and choose ‘Repeat this task’ in its Planning panel."
+        />
+      {/if}
+    </section>
+  {:else if inbox}
+    <section
+      data-workbench-content
+      aria-busy={loading || morePending}
+      aria-label="Inbox tasks"
+      use:rollInbox
+    >
+      {#each inboxRows as { entry, heading, gap } (entry.task.id)}
+        {#if gap}<div class="inbox-gap" role="separator">{gap}</div>{/if}
+        {#if heading}<h2 class="inbox-group-heading">{heading}</h2>{/if}
+        <StreamTask {entry} inbox {rollObserver} onmove={(task) => (moving = task)}>
+          {#snippet actions()}
+            <div class="inbox-quick-actions">
+              <PlanChoices
+                choices={planChoices}
+                {busy}
+                onpick={(date) =>
+                  perform(() =>
+                    savePlacement(entry, { date, time: entry.local_time }, timezone),
+                  )}
+                oncustom={() => (editing = entry)}
+              />
+              <button type="button" onclick={() => (moving = entry.task)}>Move…</button>
+              <button
+                type="button"
+                class="inbox-settle"
+                disabled={busy}
+                onclick={() => perform(() => settle(entry.task))}
+              >
+                Settle
+              </button>
+            </div>
+          {/snippet}
+        </StreamTask>
+      {:else}
+        <EmptyState
+          icon="inbox"
+          title="Inbox zero."
+          description="Everything here is settled. Capture your next thought whenever you’re ready."
+        />
+      {/each}
+      {#if model.next}
+        {#if moreError}<p role="alert" class="planning-filter-error">{moreError}</p>{/if}
+        <button
+          type="button"
+          class="inbox-load-more"
+          data-inbox-more
+          bind:this={moreButton}
+          disabled={loading || morePending}
+          onclick={older}
+        >
+          {morePending
+            ? 'Loading more…'
+            : moreError
+              ? 'Could not load more. Try again'
+              : 'Load more tasks'}
+        </button>
+      {/if}
+    </section>
   {:else}
     <section
       data-workbench-content
-      class:spa-calendar={plan && view === 'Month'}
+      data-planning-rows
+      aria-label="Planned tasks"
       aria-busy={loading}
     >
-      {#each groups as [date, rows] (date)}
-        <!-- svelte-ignore a11y_no_static_element_interactions (every row has a keyboard-accessible Plan button) -->
-        <section
-          class="spa-date"
-          class:drop-date={overDate === date}
-          ondragover={(e) => {
-            if (dragged) {
-              e.preventDefault();
-              overDate = date;
-            }
-          }}
-          ondrop={(e) => drop(e, date)}
+      {#if loading && loadedUrl !== url}
+        <Loading kind="rows" label="Loading planned tasks…" />
+      {:else if !model.entries.length}
+        <EmptyState
+          icon="calendar"
+          title="A little breathing room."
+          description="Nothing planned here yet. Enjoy the space, or capture something you want to make time for."
         >
-          <h2 class="inbox-group-heading">
-            {label(date)}{#if plan}
-              · {date}{/if}
-          </h2>
-          {#each rows as entry (entry.task.id)}
-            {@const task = entry.task}
-            {@const canWrite =
-              entry.writable ?? writableList(appState.session, task.list_id)}
-            <div class="spa-entry" data-task-id={task.id}>
-              <TaskRow
-                {entry}
-                {task}
-                {canWrite}
-                draggable={plan}
-                ondragstart={(e) => {
-                  dragged = entry;
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', task.title);
-                }}
-                ondragend={() => {
-                  dragged = null;
-                  overDate = '';
-                }}
-                onmove={(task) => (moving = task)}
-              />
-              {#if canWrite}
-                <div class="spa-actions">
-                  {#if entry.local_time}<span class="muted">{entry.local_time}</span>{/if}
-                  {#if entry.duration_minutes != null}<span class="muted">
-                      {entry.duration_minutes} min
-                    </span>{/if}
-                  {#if inbox}
-                    <details
-                      name="inbox-plan"
-                      class="inbox-plan-menu"
-                      ontoggle={positionChoices}
-                    >
-                      <summary>Plan…</summary>
-                      <div class="inbox-plan-choices">
-                        {#each [['Today', today], ['Tomorrow', add(today, 1)], ['Next week', add(calendarDays(today, 'Week', prefs.week_start)[0], 7)], ['In 2 weeks', add(today, 14)], ['Next month', add(calendarDays(today, 'Month', 1).at(-1), 1)]] as [name, day]}
-                          <button
-                            disabled={busy}
-                            onclick={(e) => {
-                              e.currentTarget.closest('details').open = false;
-                              quick(entry, day);
-                            }}
-                          >
-                            {name}
-                          </button>
-                        {/each}
-                        <button
-                          onclick={(e) => {
-                            e.currentTarget.closest('details').open = false;
-                            planTask(entry);
-                          }}
-                        >
-                          Choose date…
-                        </button>
-                      </div>
-                    </details>
-                    <button onclick={() => (moving = task)}>Move…</button>
-                    <button
-                      class="inbox-settle"
-                      disabled={busy}
-                      onclick={() => action(() => settle(task))}
-                    >
-                      Settle
-                    </button>
-                  {:else}
-                    <button
-                      aria-label={'Plan date and time for ' + task.title}
-                      onclick={() => planTask(entry)}
-                    >
-                      <Icon name="clock" size={16} /> Plan
-                    </button>
-                  {/if}
-                </div>
-              {/if}
-            </div>
-          {:else}<p class="muted">No tasks planned.</p>{/each}
-        </section>
-      {:else}<p class="muted mt-6">
-          {inbox ? 'Your inbox is clear.' : 'No tasks planned for this period.'}
-        </p>{/each}
-      {#if model.next}<button class="secondary" disabled={loading} onclick={older}>
-          Load older tasks
-        </button>{/if}
+          <button type="button" class="primary" onclick={() => capture()}>
+            Add a task
+          </button>
+        </EmptyState>
+      {:else}
+        {#each timelineRows as entry (entry.task.id)}
+          <StreamTask {entry} inbox={false} onmove={(task) => (moving = task)} />
+        {:else}
+          <p class="planning-priority-empty muted">No tasks match these priorities.</p>
+        {/each}
+      {/if}
     </section>
   {/if}
 {/if}
-{#if edit}
-  <Dialog title="Plan task" onclose={() => (edit = null)}>
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        action(() =>
-          place(edit.entry, edit.date, edit.time, edit.minutes ?? null, edit.priority),
-        );
-      }}
-    >
-      <p>{edit.entry.task.title}</p>
-      <label>Date<input type="date" bind:value={edit.date} required /></label>
-      <label>Time<input type="time" bind:value={edit.time} /></label>
-      <label>
-        Duration in minutes<input
-          type="number"
-          min="0"
-          max="5256000"
-          bind:value={edit.minutes}
-        />
-      </label>
-      <label>
-        Priority<select bind:value={edit.priority}>
-          {#each priorityNames as name, i}<option value={i}>P{i} · {name}</option>{/each}
-        </select>
-      </label>
-      {#if edit.error}<p role="alert">{edit.error}</p>{/if}
-      <button class="primary" disabled={busy}>Save plan</button>
-      <button type="button" disabled={busy} onclick={() => quick(edit.entry, null)}>
-        Remove from plan
-      </button>
-    </form>
-  </Dialog>
+
+{#if editing}
+  <PlacementDialog entry={editing} {today} {timezone} onclose={() => (editing = null)} />
 {/if}
 {#if moving}
-  {#await import('./tasks/MoveDialog.svelte') then module}
-    <module.default
-      task={moving}
-      onclose={() => (moving = null)}
-      onmoved={() => {
-        moving = null;
-        refresh();
-      }}
-    />
-  {/await}
+  <MoveDialog task={moving} onclose={() => (moving = null)} />
 {/if}
 {#if exporting}
-  <Dialog title="Export" onclose={() => (exporting = false)}>
-    <div class="spa-filters">
-      {#each ['pdf', 'txt', 'csv', 'tsv', 'json'] as format}
-        <a
-          href={'/api/v1/reports/export?' +
-            new URLSearchParams({
-              kind: plan ? 'plan' : 'inbox',
-              format,
-              ...(plan ? { from: days[0], to: days.at(-1) } : {}),
-            })}
-          download
-        >
-          {format.toUpperCase()}
-        </a>
-      {/each}
-    </div>
-  </Dialog>
+  <Export kind="inbox" onclose={() => (exporting = false)} />
 {/if}

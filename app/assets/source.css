@@ -4,6 +4,8 @@
 @import './ai-billing.css';
 @import '../frontend/tasks/tasks.css';
 @import '../frontend/spa.css';
+@import '../frontend/planning.css';
+@import '../frontend/calendar.css';
 @import './ai-account-picker.css';
 @import './sharing-settings.css';
 @source '../frontend';

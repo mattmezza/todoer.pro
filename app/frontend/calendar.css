@@ -1,0 +1,99 @@
+.calendar-welcome .calendar-heading-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.calendar-filters {
+  position: relative;
+  z-index: 12;
+}
+.calendar-filters summary {
+  list-style: none;
+}
+.calendar-filters summary::-webkit-details-marker {
+  display: none;
+}
+.calendar-filter-options {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto auto;
+  display: grid;
+  gap: 12px;
+  min-width: 188px;
+  padding: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 25px rgb(0 0 0 / 0.18);
+  font-size: 13px;
+}
+.calendar-filter-options select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.calendar-range-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.calendar-range-form input {
+  min-width: 0;
+}
+.calendar-create,
+.calendar-create label {
+  display: grid;
+  gap: 6px;
+}
+.calendar-create {
+  gap: 16px;
+}
+.calendar-create > button {
+  justify-self: end;
+}
+.calendar-all-day-events {
+  max-height: min(420px, max(90px, calc((100dvh - 340px) * 0.5)));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.calendar-all-day .workbench-check:disabled {
+  cursor: default;
+}
+.calendar-event-menu {
+  display: contents;
+}
+.calendar-event[draggable='true'],
+.calendar-month-task[draggable='true'] {
+  cursor: grab;
+}
+.calendar-event[draggable='true']:active,
+.calendar-month-task[draggable='true']:active {
+  cursor: grabbing;
+}
+:is(.calendar-all-day, .calendar-month-day).drop-target {
+  background: var(--selection);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.calendar-drop-time {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  pointer-events: none;
+  border-top: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+main[data-workbench='plan'] .plan-summary progress {
+  accent-color: light-dark(#23763a, #40a654);
+}
+@media (max-width: 640px) {
+  .plan-controls button,
+  .plan-controls input {
+    min-height: 34px;
+  }
+  .calendar-hour-slot:focus-visible {
+    outline-offset: -2px;
+  }
+}

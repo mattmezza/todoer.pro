@@ -1,0 +1,73 @@
+.reference-list-page main[data-workbench='inbox'] .inbox-task {
+  gap: 14px;
+  padding: 17px 14px;
+  border-radius: 12px;
+}
+
+.inbox-capture {
+  text-align: left;
+}
+
+.inbox-plan-choices {
+  max-height: var(--inbox-plan-max-height, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.inbox-plan-choices.is-above {
+  top: auto;
+  bottom: 100%;
+}
+
+.inbox-plan-choices.align-left {
+  inset-inline: 0 auto;
+}
+
+.stream-task-menu {
+  position: absolute;
+  inset: 1px 3px auto auto;
+}
+
+.stream-task-menu > .menu-trigger {
+  opacity: 0;
+  padding: 2px;
+}
+
+.planning-task:is(:hover, :focus-within) .stream-task-menu > .menu-trigger,
+.stream-task-menu[data-open] > .menu-trigger {
+  opacity: 1;
+}
+
+[data-planning-rows] .loading-placeholder .skeleton-row {
+  padding: 17px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.task:is(.planning-task, .inbox-task) > .task-row-error {
+  grid-column: 2 / -1;
+  flex-basis: 100%;
+}
+
+@media (max-width: 640px) {
+  .stream-task-menu > .menu-trigger {
+    opacity: 1;
+  }
+
+  .planning-task .task-content {
+    padding-inline-end: 18px;
+  }
+
+  .planning-row-meta {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .planning-row-meta .planning-date {
+    width: auto;
+  }
+
+  .inbox-plan-choices:not(.align-left) {
+    inset-inline: 0 auto;
+  }
+}

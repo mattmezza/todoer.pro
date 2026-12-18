@@ -1,6 +1,7 @@
 // Keep navigation synchronous. Each screen owns its resource reads and cancellation.
 const routes = [
-  [/^\/(inbox|today|upcoming|plan|recurring)$/, () => import('./Planning.svelte')],
+  [/^\/plan$/, () => import('./Calendar.svelte')],
+  [/^\/(inbox|today|upcoming|recurring)$/, () => import('./Planning.svelte')],
   [/^\/lists\/[^/]+(\/|$)/, () => import('./organization/ListPage.svelte')],
   [/^\/(spaces|workspaces|space)(\/|$)/, () => import('./organization/Spaces.svelte')],
   [/^\/review$/, () => import('./organization/Review.svelte')],

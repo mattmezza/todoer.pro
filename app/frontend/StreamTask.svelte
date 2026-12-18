@@ -1,0 +1,182 @@
+<script>
+  import Icon from './Icon.svelte';
+  import TaskMenu from './tasks/TaskMenu.svelte';
+  import TaskIndicators from './TaskIndicators.svelte';
+  import { appState, openTask, refresh, toast } from './state.svelte.js';
+  import {
+    changeCompletion,
+    taskHref,
+    writableList,
+    priorityNames,
+  } from './tasks/task-actions.js';
+  import { confirmAction } from './tasks/confirmation.svelte.js';
+  import { momentDate } from './tasks/placement.js';
+
+  let { entry, inbox, actions, onmove, rollObserver } = $props();
+
+  let task = $derived(entry.task);
+  let priority = $derived(entry.schedule.priority ?? 3);
+  let date = $derived(momentDate(entry.schedule.planned));
+  let canWrite = $derived(entry.writable ?? writableList(appState.session, task.list_id));
+  let selected = $derived(
+    [task.id, task.public_reference]
+      .filter(Boolean)
+      .includes(appState.url.searchParams.get('task')),
+  );
+  let busy = $state(false);
+  let error = $state('');
+  let menu = $state();
+  let row;
+  $effect(() => {
+    if (!rollObserver) return;
+    const observer = rollObserver;
+    const node = row;
+    observer.observe(node);
+    return () => observer.unobserve(node);
+  });
+
+  function open() {
+    openTask(task.public_reference || task.id);
+  }
+
+  function openFromRow(event) {
+    const target = event.target;
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    if (
+      target.closest('button, summary, details, dialog') ||
+      (target.closest('a') && !target.closest('a.task-title'))
+    )
+      return;
+    event.preventDefault();
+    open();
+  }
+
+  function context(event) {
+    if (event.target.closest('button, summary, details, .menu-items')) return;
+    menu?.showAt(event);
+  }
+
+  async function write(run) {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      await run();
+    } catch (failure) {
+      error = failure.message;
+      if (failure.status === 409) refresh();
+    } finally {
+      busy = false;
+    }
+  }
+
+  function complete() {
+    write(async () => {
+      const next = !task.complete;
+      const updated = await changeCompletion(
+        { ...task, subtask_count: entry.subtask_count },
+        next,
+        false,
+        confirmAction,
+      );
+      if (updated) {
+        toast(`${next ? 'Completed' : 'Reopened'} · ${task.title}`, () =>
+          changeCompletion(updated, !next, false, confirmAction),
+        );
+      }
+    });
+  }
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions (the title link opens the same panel) -->
+<article
+  bind:this={row}
+  class={inbox
+    ? 'task spa-entry workbench-task inbox-task'
+    : 'task spa-entry planning-task'}
+  class:is-complete={task.complete}
+  class:is-selected={selected}
+  data-task-id={task.id}
+  data-planning-task={task.id}
+  data-id={task.id}
+  data-complete={task.complete}
+  aria-busy={busy}
+  onclick={openFromRow}
+  oncontextmenu={context}
+  onkeydown={(e) => menu?.keyboard(e)}
+>
+  {#if canWrite}
+    <button
+      type="button"
+      class={inbox ? 'workbench-check' : 'planning-completion'}
+      aria-label={task.complete ? 'Reopen task' : 'Complete task'}
+      aria-pressed={task.complete}
+      disabled={busy}
+      onclick={complete}
+    >
+      {task.complete ? '✓' : ''}
+    </button>
+  {:else}
+    <span class={inbox ? 'workbench-check' : 'planning-completion'} aria-hidden="true">
+      {task.complete ? '✓' : ''}
+    </span>
+  {/if}
+  <div class={inbox ? 'workbench-task-copy' : 'task-content'}>
+    <a class="task-title priority-title" href={taskHref(task)} data-priority={priority}>
+      {task.title}
+    </a>
+    {#if task.description}
+      {#if inbox}
+        <p class="inbox-description">{task.description}</p>
+      {:else}
+        <div class="planning-task-description markdown">
+          {#if entry.description_html}{@html entry.description_html}{:else}{task.description}{/if}
+        </div>
+      {/if}
+    {/if}
+    {#if inbox}
+      <div class="inbox-meta">
+        {#if task.list_id === appState.session.inbox_id}
+          <span class="inbox-location">Inbox</span>
+        {:else}
+          <span>{entry.space ? '@' + entry.space + ' / ' : ''}#{entry.list}</span>
+        {/if}
+        {#if date}<span>Planned · {date}</span>{/if}
+        {#if entry.schedule.due}<span>Due · {momentDate(entry.schedule.due)}</span>{/if}
+        {#each entry.tags || [] as tag}<span class="inbox-tag">+{tag}</span>{/each}
+        <span class="inbox-priority" data-priority={priority}>P{priority}</span>
+      </div>
+    {/if}
+  </div>
+  {#if inbox}
+    <TaskIndicators comments={entry.comment_count} subtasks={entry.subtask_count} />
+    {#if canWrite}{@render actions?.()}{/if}
+  {:else}
+    <span class="planning-row-meta">
+      <span class="task-priority-summary" data-priority={priority}>
+        <Icon name="flag" /> P{priority} · {priorityNames[priority]}
+      </span>
+      {#if date}<time class="planning-date" datetime={date}>
+          <Icon name="calendar" />{date}
+        </time>{/if}
+      <TaskIndicators comments={entry.comment_count} subtasks={entry.subtask_count} />
+    </span>
+  {/if}
+  <TaskMenu
+    class="stream-task-menu"
+    hideTrigger={inbox}
+    bind:this={menu}
+    {task}
+    {canWrite}
+    {busy}
+    {onmove}
+    perform={write}
+    onopen={open}
+  >
+    <button type="button" disabled={busy} onclick={complete}>
+      <Icon name="check" />{task.complete ? 'Reopen task' : 'Complete task'}
+    </button>
+  </TaskMenu>
+  {#if error}<p class="task-row-error" role="alert">{error}</p>{/if}
+</article>
