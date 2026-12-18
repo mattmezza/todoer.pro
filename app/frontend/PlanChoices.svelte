@@ -2,11 +2,6 @@
   import Icon from './Icon.svelte';
   import Dropdown from './Dropdown.svelte';
   let { choices, busy, onpick, oncustom } = $props();
-  const dateFormat = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
   let open = $state(false);
   let panel;
   let above = $state(false),
@@ -54,8 +49,7 @@
       class:align-left={left}
       style:--inbox-plan-max-height={height}
     >
-      {#each choices as [label, date]}
-        {@const dateText = dateFormat.format(new Date(date + 'T12:00:00Z'))}
+      {#each choices as [label, date, dateText]}
         <button
           type="button"
           disabled={busy}

@@ -146,7 +146,11 @@
       ['Next week', addDays(today, 7 - weekOffset)],
       ['In 2 weeks', addDays(today, 14)],
       ['Next month', day.toISOString().slice(0, 10)],
-    ];
+    ].map(([label, date]) => [
+      label,
+      date,
+      rangeFormat.format(new Date(date + 'T12:00:00Z')),
+    ]);
   });
 
   $effect(() => {
