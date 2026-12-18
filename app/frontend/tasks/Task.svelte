@@ -1,4 +1,6 @@
 <script>
+  import { structuredEdit } from './structured-edit.js';
+  import DeferredForm from '../DeferredForm.svelte';
   import Export from '../organization/Export.svelte';
   import { tick } from 'svelte';
   import { api } from '../api.js';
@@ -10,8 +12,6 @@
   import { closeTask, navigate, refresh, appState, toast } from '../state.svelte.js';
   import Capture from './Capture.svelte';
   import Discussion from './Discussion.svelte';
-  import MoveDialog from './MoveDialog.svelte';
-  import ScheduleDialog from './ScheduleDialog.svelte';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
@@ -20,7 +20,6 @@
     changeCompletion,
     momentLabel,
     priorityNames,
-    structuredEdit,
     taskHref,
     taskPath,
     taskReference,
@@ -856,7 +855,9 @@
         {/await}
       {/if}
     </section>
-    {#if showSchedule && schedule}<ScheduleDialog
+    {#if showSchedule && schedule}<DeferredForm
+        load={() => import('./ScheduleDialog.svelte')}
+        loadingLabel="Loading schedule"
         {task}
         initial={schedule}
         field={showSchedule}
@@ -865,7 +866,9 @@
           showSchedule = '';
         }}
       />{/if}
-    {#if showMove}<MoveDialog
+    {#if showMove}<DeferredForm
+        load={() => import('./MoveDialog.svelte')}
+        loadingLabel="Loading move options"
         {...showMove}
         onclose={() => {
           showMove = '';

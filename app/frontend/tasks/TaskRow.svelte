@@ -1,4 +1,5 @@
 <script>
+  import { structuredEdit } from './structured-edit.js';
   import { tick, onDestroy } from 'svelte';
   import Icon from '../Icon.svelte';
   import TaskMenu from './TaskMenu.svelte';
@@ -9,7 +10,6 @@
     archiveTask,
     changeCompletion,
     momentLabel,
-    structuredEdit,
     taskHref,
     taskReference,
   } from './task-actions.js';

@@ -1,4 +1,5 @@
 <script>
+  import { captureMetadata } from './structured-edit.js';
   import { tick, untrack } from 'svelte';
   import { api } from '../api.js';
   import Icon from '../Icon.svelte';
@@ -6,7 +7,7 @@
   import { queueCapture, syncCapture } from './capture-queue.js';
   import { captureToday } from '../../assets/capture-dates.mjs';
   import { parseCapture } from '../../assets/smart-capture-parser.mjs';
-  import { captureMetadata, priorityNames } from './task-actions.js';
+  import { priorityNames } from './task-actions.js';
 
   let {
     listId = '',

@@ -1,8 +1,6 @@
 import { prepareSound, playCompletion } from './completion-sound.js';
 import { api } from '../api.js';
 import { refresh, toast } from '../state.svelte.js';
-import { captureToday } from '../../assets/capture-dates.mjs';
-import { parseCapture } from '../../assets/smart-capture-parser.mjs';
 
 export const taskPath = (id) => `/tasks/${encodeURIComponent(id)}`;
 export const taskHref = (task) => taskPath(task.public_reference || task.id);
@@ -16,29 +14,6 @@ export function writableList(session, id) {
     session.inbox_id === id ||
     Boolean(session.lists?.find((list) => list.id === id)?.writable)
   );
-}
-
-export function captureMetadata(parsed) {
-  return {
-    priority: parsed.priority,
-    due_date: parsed.due,
-    planned_date: parsed.planned,
-    duration_minutes: parsed.duration,
-    tags: parsed.tags,
-  };
-}
-
-export function structuredEdit(task, change, timezone) {
-  const parsed = parseCapture(change.title, { now: captureToday(timezone) });
-  if (/(^|\s)[@#$]/u.test(change.title))
-    throw Error('Use Move to change a task’s destination.');
-  if (parsed.warnings.length) throw Error(parsed.warnings.join('. '));
-  if (!parsed.spans.length) return api(taskPath(task.id), 'PATCH', change);
-  return api(`${taskPath(task.id)}/structured-edit`, 'POST', {
-    ...change,
-    title: parsed.title,
-    metadata: captureMetadata(parsed),
-  });
 }
 
 export async function completionChange(task, complete, forceSubtree, confirmAction) {

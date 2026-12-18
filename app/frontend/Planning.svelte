@@ -1,4 +1,5 @@
 <script>
+  import DeferredForm from './DeferredForm.svelte';
   import PlanChoices from './PlanChoices.svelte';
   import { untrack } from 'svelte';
   import { api } from './api.js';
@@ -11,8 +12,6 @@
   import SpaceFilters from './SpaceFilters.svelte';
   import StreamTask from './StreamTask.svelte';
   import { confirmAction } from './confirmation.svelte.js';
-  import MoveDialog from './tasks/MoveDialog.svelte';
-  import PlacementDialog from './tasks/PlacementDialog.svelte';
   import { addDays, localParts, momentDate, savePlacement } from './tasks/placement.js';
   import { taskHref, taskPath } from './tasks/task-actions.js';
 
@@ -711,10 +710,22 @@
 {/if}
 
 {#if editing}
-  <PlacementDialog entry={editing} {today} {timezone} onclose={() => (editing = null)} />
+  <DeferredForm
+    load={() => import('./tasks/PlacementDialog.svelte')}
+    loadingLabel="Loading planning options"
+    entry={editing}
+    {today}
+    {timezone}
+    onclose={() => (editing = null)}
+  />
 {/if}
 {#if moving}
-  <MoveDialog task={moving} onclose={() => (moving = null)} />
+  <DeferredForm
+    load={() => import('./tasks/MoveDialog.svelte')}
+    loadingLabel="Loading move options"
+    task={moving}
+    onclose={() => (moving = null)}
+  />
 {/if}
 {#if exporting}
   <Export kind="inbox" onclose={() => (exporting = false)} />

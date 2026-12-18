@@ -1,14 +1,13 @@
 <script>
+  import DeferredForm from '../DeferredForm.svelte';
   import { api } from '../api.js';
   import { appState, refresh, refreshSession, navigate, toast } from '../state.svelte.js';
   import Icon from '../Icon.svelte';
   import ActionMenu from '../Menu.svelte';
   import EmptyState from '../EmptyState.svelte';
   import Loading from '../Loading.svelte';
-  import EntityForm from './EntityForm.svelte';
   import Export from './Export.svelte';
   import Modal from '../Dialog.svelte';
-  import Permissions from './Permissions.svelte';
   import SpaceLifecycle from './SpaceLifecycle.svelte';
   import { listColor } from './appearance.js';
 
@@ -328,7 +327,12 @@
       >
         Rename &amp; description…
       </button>
-      <Permissions kind="workspace" item={space} />
+      <DeferredForm
+        load={() => import('./Permissions.svelte')}
+        loadingLabel="Loading sharing options"
+        kind="workspace"
+        item={space}
+      />
     {:else}
       <p class="muted">Only space owners can manage access.</p>
     {/if}
@@ -503,12 +507,19 @@
 
 {#if modal === 'space' && data?.can_create}
   <Modal title="Add a new space" onclose={close}>
-    <EntityForm kind="space" onclose={close} />
+    <DeferredForm
+      load={() => import('./EntityForm.svelte')}
+      loadingLabel="Loading details"
+      kind="space"
+      onclose={close}
+    />
   </Modal>
 {:else if modal === 'list' && (space?.writable || (!id && data))}
   <Modal title="Add a new list" onclose={close}>
     {#if space?.writable || writableSpaces.length}
-      <EntityForm
+      <DeferredForm
+        load={() => import('./EntityForm.svelte')}
+        loadingLabel="Loading details"
         kind="list"
         defaultSpace={space?.id}
         spaces={space ? [space] : writableSpaces}
@@ -520,7 +531,13 @@
   </Modal>
 {:else if modal === 'edit' && space}
   <Modal title="Edit space" onclose={close}>
-    <EntityForm kind="space" item={space} onclose={close} />
+    <DeferredForm
+      load={() => import('./EntityForm.svelte')}
+      loadingLabel="Loading details"
+      kind="space"
+      item={space}
+      onclose={close}
+    />
   </Modal>
 {:else if modal === 'lifecycle' && selection}
   <SpaceLifecycle space={selection.item} action={selection.action} onclose={close} />

@@ -30,6 +30,9 @@
   async function start() {
     error = '';
     try {
+      // Start the selected screen's module graph alongside the session request.
+      // The await block below presents any import error after sign-in is verified.
+      page?.catch(() => {});
       await refreshSession();
       if (!appState.session) return;
       if (window.parent !== window) window.parent.postMessage('todoer-panel-ready', '*');

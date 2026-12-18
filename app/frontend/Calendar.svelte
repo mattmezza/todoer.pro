@@ -1,4 +1,5 @@
 <script>
+  import DeferredForm from './DeferredForm.svelte';
   import { onMount, untrack } from 'svelte';
   import { api } from './api.js';
   import { appState, navigate, refresh, toast } from './state.svelte.js';
@@ -6,11 +7,9 @@
   import Dropdown from './Dropdown.svelte';
   import Icon from './Icon.svelte';
   import Loading from './Loading.svelte';
-  import PlacementDialog from './tasks/PlacementDialog.svelte';
   import { addDays, localParts, savePlacement } from './tasks/placement.js';
   import { priorityNames } from './tasks/task-actions.js';
   import CalendarEvent from './calendar/CalendarEvent.svelte';
-  import AddPlannedTask from './calendar/AddPlannedTask.svelte';
   import {
     calendarDates,
     dateLabel,
@@ -510,7 +509,9 @@
 {/snippet}
 
 {#if editing}
-  <PlacementDialog
+  <DeferredForm
+    load={() => import('./tasks/PlacementDialog.svelte')}
+    loadingLabel="Loading planning options"
     entry={editing}
     {today}
     {timezone}
@@ -519,22 +520,21 @@
   />
 {/if}
 {#if moving}
-  {#await import('./tasks/MoveDialog.svelte')}<Loading
-      kind="form"
-      label="Loading move options"
-    />{:then module}
-    <module.default
-      task={moving}
-      onclose={() => (moving = null)}
-      onmoved={() => {
-        moving = null;
-        refresh();
-      }}
-    />
-  {/await}
+  <DeferredForm
+    load={() => import('./tasks/MoveDialog.svelte')}
+    loadingLabel="Loading move options"
+    task={moving}
+    onclose={() => (moving = null)}
+    onmoved={() => {
+      moving = null;
+      refresh();
+    }}
+  />
 {/if}
 {#if adding}
-  <AddPlannedTask
+  <DeferredForm
+    load={() => import('./calendar/AddPlannedTask.svelte')}
+    loadingLabel="Loading new task"
     date={adding.date}
     initialTime={adding.time}
     {timezone}

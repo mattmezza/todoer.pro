@@ -1,4 +1,5 @@
 <script>
+  import DeferredForm from '../DeferredForm.svelte';
   import { api } from '../api.js';
   import { appState, refresh, refreshSession, toast } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
@@ -6,10 +7,8 @@
   import Loading from '../Loading.svelte';
   import Icon from '../Icon.svelte';
   import Menu from '../Menu.svelte';
-  import EntityForm from './EntityForm.svelte';
   import Export from './Export.svelte';
   import Modal from '../Dialog.svelte';
-  import Permissions from './Permissions.svelte';
   import { listColor } from './appearance.js';
 
   let { id, view = '' } = $props();
@@ -338,7 +337,12 @@
       </button>
     {/if}
     {#if list.owner && list.can_write}
-      <Permissions kind="list" item={list} />
+      <DeferredForm
+        load={() => import('./Permissions.svelte')}
+        loadingLabel="Loading sharing options"
+        kind="list"
+        item={list}
+      />
     {:else}
       <p class="muted">Only space owners can manage sharing.</p>
     {/if}
@@ -402,7 +406,9 @@
       modal = '';
     }}
   >
-    <EntityForm
+    <DeferredForm
+      load={() => import('./EntityForm.svelte')}
+      loadingLabel="Loading details"
       kind="list"
       item={list}
       onclose={() => {

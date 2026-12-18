@@ -13,7 +13,10 @@
   async function load() {
     const scope = account;
     const records = scope ? await listPending(scope).catch(() => []) : [];
-    if (scope === account) pending = records;
+    if (scope === account) {
+      pending = records;
+      return records.length;
+    }
   }
 
   async function sync() {
@@ -47,8 +50,7 @@
 
   $effect(() => {
     if (account) {
-      load();
-      untrack(sync);
+      untrack(() => load().then((count) => count && sync()));
     } else {
       pending = [];
     }
