@@ -1,0 +1,72 @@
+import { test, expect } from '@playwright/test';
+import { button, createTask, link, login, unique } from './spa-support.js';
+
+test('task and checklist editors preserve focus, drafts and Markdown', async ({
+  page,
+}) => {
+  await login(page);
+  const task = await createTask(page);
+  const child = await createTask(page, { parent_id: task.id });
+  await page.goto('/tasks/' + task.id);
+  const progress = page.getByRole('progressbar', { name: 'Sub-task completion' });
+  await expect(progress).toHaveAttribute('max', '1');
+  const heading = button(page, task.title);
+  await heading.click();
+  const editor = page.locator('[data-brief-form]');
+  const description = editor.getByLabel('Task description');
+  await description.fill('Dinner');
+  await description.selectText();
+  await description.press('Control+b');
+  await expect(description).toHaveValue('**Dinner**');
+  await description.press('Escape');
+  await expect(heading).toBeFocused();
+  await button(page, 'Add description').click();
+  await expect(description).toBeFocused();
+  await expect(description).toHaveValue('**Dinner**');
+  await description.press('Control+Enter');
+  await expect(page.locator('[data-saved-description] strong')).toHaveText('Dinner');
+  const revised = unique();
+  await link(page, child.title).click({ button: 'right' });
+  const title = page.locator('.inline-task-editor').getByLabel('Task title');
+  await title.fill(revised);
+  await title.press('Enter');
+  await expect(link(page, revised)).toBeVisible();
+  await page.reload();
+  await expect(link(page, revised)).toBeVisible();
+  await expect(page.locator('[data-saved-description] strong')).toHaveText('Dinner');
+});
+
+test('on narrow screens a comment can be resumed, posted and edited from the menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  await login(page);
+  const task = await createTask(page);
+  await page.goto('/tasks/' + task.id);
+  await page.getByText('Add comment', { exact: true }).click();
+  const comment = page.getByLabel('Add a comment');
+  await comment.fill('Bring a napkin');
+  await comment.press('Escape');
+  const resume = page.locator('.discussion-composer summary');
+  await expect(resume).toBeFocused();
+  await resume.click();
+  await expect(comment).toHaveValue('Bring a napkin');
+  await comment.press('Control+Enter');
+  const posted = page.locator('[data-comment-rendered]');
+  await expect(posted).toHaveText('Bring a napkin');
+  const menu = page.getByRole('button', { name: /Actions for comment/ });
+  await menu.click();
+  await button(page, 'Edit comment').click();
+  const editor = page.getByRole('textbox', { name: 'Edit comment' });
+  await expect(editor).toBeFocused();
+  await editor.fill('Bring napkins');
+  await editor.selectText();
+  await button(page, 'Italic').click();
+  await expect(editor).toHaveValue('*Bring napkins*');
+  await button(page, 'Edit').click();
+  await expect(posted.locator('em')).toHaveText('Bring napkins');
+  await expect(menu).toBeFocused();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
