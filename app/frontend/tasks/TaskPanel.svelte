@@ -2,7 +2,14 @@
   import { onMount } from 'svelte';
   import Icon from '../Icon.svelte';
 
-  let { children, header, onclose, loading = false, docked = false } = $props();
+  let {
+    children,
+    header,
+    navigation,
+    onclose,
+    loading = false,
+    docked = false,
+  } = $props();
   let dismiss;
   let gesture;
   let offset = $state(0);
@@ -24,7 +31,9 @@
 
   function start(e) {
     gesture =
-      compact.matches && e.touches.length === 1 && !e.target.closest('button,a,input')
+      compact.matches &&
+      e.touches.length === 1 &&
+      !e.target.closest('button,a,input,select,textarea')
         ? e.touches[0]
         : null;
     offset = 0;
@@ -60,24 +69,27 @@
   aria-busy={loading}
 >
   <div class="planning-detail-content">
+    <!-- svelte-ignore a11y_no_static_element_interactions (Swipe duplicates the close button) -->
     <header
-      class="planning-detail-toolbar"
+      class="task-panel-header"
       ontouchstart={start}
       ontouchmove={move}
       ontouchend={end}
       ontouchcancel={reset}
     >
-      {#if docked}<strong>Task details</strong>{/if}
-      {@render header?.()}
-      <button
-        bind:this={dismiss}
-        type="button"
-        class="planning-detail-dismiss"
-        aria-label="Close task details"
-        onclick={onclose}
-      >
-        <Icon name={docked ? 'pin' : 'close'} size={16} />
-      </button>
+      <div class="planning-detail-toolbar">
+        {@render header?.()}
+        <button
+          bind:this={dismiss}
+          type="button"
+          class="planning-detail-dismiss"
+          aria-label="Close task details"
+          onclick={onclose}
+        >
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+      {@render navigation?.()}
     </header>
     {@render children()}
   </div>

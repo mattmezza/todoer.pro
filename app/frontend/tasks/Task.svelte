@@ -11,7 +11,14 @@
   import Icon from '../Icon.svelte';
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
-  import { closeTask, navigate, refresh, appState, toast } from '../state.svelte.js';
+  import {
+    closeTask,
+    openTask,
+    navigate,
+    refresh,
+    appState,
+    toast,
+  } from '../state.svelte.js';
   import Discussion from './Discussion.svelte';
   import TaskPanel from './TaskPanel.svelte';
   import TaskEditor from './TaskEditor.svelte';
@@ -65,11 +72,16 @@
   let titleButton = $state();
   let addChild = $state(false);
   let childButton = $state();
+  let checklist = $state();
   let showSchedule = $state('');
   let detailsTab = $state('');
   let activityLoading = $state(false);
   let settingsToggle = $state();
-  const detailTabs = ['Planning', 'Tags', 'Activity'];
+  const detailTabs = [
+    { label: 'Planning', icon: 'calendar' },
+    { label: 'Tags', icon: 'link' },
+    { label: 'Activity', icon: 'clock' },
+  ];
   let showMove = $state('');
   let showTags = $state(false);
   let tagDraft = $state('');
@@ -101,14 +113,30 @@
   let crumbs = $derived(
     tree?.context?.breadcrumbs?.filter((crumb) => crumb.id !== task?.id) || [],
   );
+  let parent = $derived(crumbs.at(-1));
   let children = $derived(tree?.items.filter((item) => item.id !== task?.id) || []);
   let byParent = $derived(Map.groupBy(children, (child) => child.parent_id));
   let leafTasks = $derived(children.filter((child) => !byParent.has(child.id)));
   let completedChildren = $derived(leafTasks.filter(({ complete }) => complete).length);
   let timing = $derived(schedule?.schedule);
-  let priority = $derived(timing?.priority ?? task?.priority);
+  let priority = $derived(timing ? timing.priority : task?.priority);
   let planned = $derived(timing?.planned);
   let due = $derived(timing?.due);
+  let dates = $derived([
+    {
+      label: 'Planned',
+      icon: 'calendar',
+      value: planned && dateLabel(planned),
+      empty: 'Set planned date',
+    },
+    { label: 'Due', icon: 'flag', value: due && dateLabel(due), empty: 'Set due date' },
+    {
+      label: 'Duration',
+      icon: 'clock',
+      value: schedule?.duration_minutes != null ? `${schedule.duration_minutes} min` : '',
+      empty: 'Set duration',
+    },
+  ]);
   let prefix = $derived(
     task ? `todoer:${appState.session?.account_id}:edit:${task.id}` : '',
   );
@@ -354,6 +382,18 @@
     settingsToggle?.focus();
   }
 
+  function openParent(event) {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    openTask(parent.public_reference || parent.id);
+  }
+
+  function jumpToSubtasks() {
+    checklist?.focus({ preventScroll: true });
+    checklist?.scrollIntoView({ block: 'start' });
+  }
+
   function planning(field = 'Planning') {
     if (panel) showSchedule = field;
     else detailsTab = 'Planning';
@@ -376,7 +416,7 @@
   }
 
   function setPriority(value) {
-    if (!schedule || value === priority || !canWrite) return;
+    if (!schedule || value === (priority ?? null) || !canWrite) return;
     run(async () => {
       const updated = await api(`${taskPath(task.id)}/schedule`, 'PUT', {
         revision: schedule.task_revision,
@@ -495,6 +535,19 @@
   </button>
 {/snippet}
 
+{#snippet subtasksShortcut()}
+  <button
+    type="button"
+    class="task-panel-subtasks"
+    aria-label="Jump to sub-tasks"
+    title="Jump to sub-tasks"
+    aria-controls={`${uid}-subtasks`}
+    onclick={jumpToSubtasks}
+  >
+    <Icon name="subtasks" size={15} /> <span>Sub-tasks</span>
+  </button>
+{/snippet}
+
 {#snippet actions()}
   <Menu
     class="task-actions task-context-menu"
@@ -561,6 +614,30 @@
       </button>
     {/if}
   </Menu>
+{/snippet}
+
+{#snippet dateFields(quick = false)}
+  <div class="task-planning-fields" class:task-planning-quick={quick}>
+    {#each dates as { label, icon, value, empty } (label)}
+      {#if !quick || label !== 'Duration' || value}
+        <button
+          type="button"
+          class="task-property"
+          disabled={!canWrite}
+          onclick={() => (showSchedule = label)}
+        >
+          <Icon name={icon} size={16} />
+          <span class="task-property-text">
+            <strong>
+              {quick && label === 'Planned' && value ? 'Planned for' : label}
+            </strong>
+            <span>{value || empty}</span>
+          </span>
+          {#if !quick && canWrite}<Icon name="edit" size={13} />{/if}
+        </button>
+      {/if}
+    {/each}
+  </div>
 {/snippet}
 
 {#snippet content()}
@@ -680,7 +757,15 @@
           Completed · View activity
         </button>
       {/if}
-      {#if !panel || planned || due || schedule?.duration_minutes != null}
+      {#if panel && schedule && !editing}
+        <div
+          class="task-date-summary task-panel-dates"
+          role="group"
+          aria-label="Task schedule"
+        >
+          {@render dateFields(true)}
+        </div>
+      {:else if !panel}
         <button
           type="button"
           class="task-due-summary"
@@ -689,16 +774,14 @@
           disabled={!schedule}
           onclick={() => planning()}
         >
-          {#if !panel}
-            <span class="task-priority-line">
-              <span class="task-priority-summary" data-priority={priority ?? ''}>
-                <Icon name={priority == null ? 'calendar' : 'flag'} size={16} />
-                {priority == null
-                  ? 'Plan task'
-                  : `P${priority} · ${priorityNames[priority]}`}
-              </span>
+          <span class="task-priority-line">
+            <span class="task-priority-summary" data-priority={priority ?? ''}>
+              <Icon name={priority == null ? 'calendar' : 'flag'} size={16} />
+              {priority == null
+                ? 'Plan task'
+                : `P${priority} · ${priorityNames[priority]}`}
             </span>
-          {/if}
+          </span>
           {#if planned}
             <span class="task-date-summary">
               <Icon name="calendar" /> Planned for {dateLabel(planned)}
@@ -722,7 +805,7 @@
           {#each tags as tag (tag.id)}<li class="inbox-tag">+{tag.name}</li>{/each}
         </ul>
       {/if}
-      {#if problem && !editing}<p role="alert">{problem}</p>{/if}
+      {#if problem && !editing && !detailsTab}<p role="alert">{problem}</p>{/if}
       {#if editing}
         <TaskEditor
           originalTitle={task.title}
@@ -777,21 +860,35 @@
           {/if}
         </section>
       {/if}
-      <section class="task-page-checklist" aria-label="Sub-tasks" aria-busy={treeLoading}>
-        {#if leafTasks.length}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Only programmatic focus at -1) -->
+      <section
+        class="task-page-checklist"
+        id={`${uid}-subtasks`}
+        tabindex={panel ? -1 : undefined}
+        bind:this={checklist}
+        aria-label="Sub-tasks"
+        aria-busy={treeLoading}
+      >
+        {#if leafTasks.length || (panel && (canWrite || treeError))}
           <div class="checklist-heading">
-            <h2>Sub-tasks</h2>
-            {#if !tree?.next_cursor}
-              <progress
-                aria-label="Sub-task completion"
-                max={leafTasks.length}
-                value={completedChildren}
-              ></progress>
+            <h2>
+              {#if panel}<Icon name="subtasks" size={17} />{/if}Sub-tasks
+            </h2>
+            {#if leafTasks.length}
+              <div class="checklist-status">
+                {#if !tree?.next_cursor}
+                  <progress
+                    aria-label="Sub-task completion"
+                    max={leafTasks.length}
+                    value={completedChildren}
+                  ></progress>
+                {/if}
+                <span data-child-progress>
+                  {completedChildren} of {leafTasks.length}
+                  {tree?.next_cursor ? 'loaded items' : 'complete'}
+                </span>
+              </div>
             {/if}
-            <span data-child-progress>
-              {completedChildren} of {leafTasks.length}
-              {tree?.next_cursor ? 'loaded items' : 'complete'}
-            </span>
           </div>
         {/if}
         {#if treeError}<p role="alert">
@@ -898,9 +995,9 @@
   {/if}
 {/snippet}
 
-{#snippet detailContent()}
+{#snippet tabs()}
   <div class="task-detail-tabs" role="tablist" aria-label="Task details">
-    {#each detailTabs as label, index (label)}
+    {#each detailTabs as { label, icon }, index (label)}
       <button
         type="button"
         role="tab"
@@ -918,14 +1015,18 @@
           }[event.key];
           if (next == null) return;
           event.preventDefault();
-          detailsTab = detailTabs[(next + detailTabs.length) % detailTabs.length];
+          detailsTab = detailTabs[(next + detailTabs.length) % detailTabs.length].label;
           document.getElementById(`${uid}-tab-${detailsTab}`)?.focus();
         }}
       >
+        <Icon name={icon} size={16} />
         {label}
       </button>
     {/each}
   </div>
+{/snippet}
+
+{#snippet detailContent()}
   <div
     class="task-detail-content"
     id={`${uid}-details`}
@@ -933,18 +1034,10 @@
     aria-labelledby={`${uid}-tab-${detailsTab}`}
   >
     {#if detailsTab === 'Planning' && schedule}
-      <div class="task-planning-fields">
-        {#each [{ label: 'Planned', icon: 'calendar', value: planned && dateLabel(planned), empty: 'Set planned date' }, { label: 'Due', icon: 'clock', value: due && dateLabel(due), empty: 'Set due date' }, { label: 'Duration', icon: 'clock', value: schedule.duration_minutes != null ? `${schedule.duration_minutes} min` : '', empty: 'Set duration' }] as { label, icon, value, empty } (label)}
-          <button
-            type="button"
-            disabled={!canWrite}
-            onclick={() => (showSchedule = label)}
-          >
-            <Icon name={icon} size={16} />
-            {value ? `${label} · ${value}` : empty}
-          </button>
-        {/each}
-      </div>
+      <section class="task-property-group" aria-label="Schedule">
+        <h3>Schedule</h3>
+        {@render dateFields()}
+      </section>
       <fieldset class="task-priority-options">
         <legend>Priority</legend>
         <div class="task-priority-buttons">
@@ -953,6 +1046,7 @@
               type="button"
               aria-label={`P${index} · ${name}`}
               aria-pressed={priority === index}
+              title={name}
               data-priority={index}
               disabled={!canWrite || busy}
               onclick={() => setPriority(index)}
@@ -961,25 +1055,40 @@
             </button>
           {/each}
         </div>
+        <div class="task-priority-caption">
+          <span>{priority == null ? 'No priority set' : priorityNames[priority]}</span>
+          {#if canWrite && priority != null}
+            <button type="button" disabled={busy} onclick={() => setPriority(null)}>
+              Clear priority
+            </button>
+          {/if}
+        </div>
       </fieldset>
-      <button
-        type="button"
-        class="task-planning-group"
-        disabled={!canWrite && !timing?.reminders?.length}
-        onclick={() => (showSchedule = 'Reminders')}
-      >
-        <Icon name="bell" size={16} /> Reminders
-        <span>{timing?.reminders?.length || '+'}</span>
-      </button>
-      {#if canWrite && !task.parent_id}
+      <section class="task-property-group" aria-label="Reminders and repeat">
+        <h3>{canWrite && !task.parent_id ? 'Reminders and repeat' : 'Reminders'}</h3>
         <button
           type="button"
-          class="task-planning-group"
-          onclick={() => (showSchedule = 'Repeat')}
+          class="task-property task-planning-group"
+          disabled={!canWrite && !timing?.reminders?.length}
+          onclick={() => (showSchedule = 'Reminders')}
         >
-          <Icon name="repeat" size={16} /> Repeat this task <span>+</span>
+          <Icon name="bell" size={16} />
+          <strong>Reminders</strong>
+          <span>
+            {timing?.reminders?.length ? `${timing.reminders.length} set` : 'None'}
+          </span>
         </button>
-      {/if}
+        {#if canWrite && !task.parent_id}
+          <button
+            type="button"
+            class="task-property task-planning-group"
+            onclick={() => (showSchedule = 'Repeat')}
+          >
+            <Icon name="repeat" size={16} /> <strong>Repeat this task</strong>
+            <Icon name="plus" size={14} />
+          </button>
+        {/if}
+      </section>
     {:else if detailsTab === 'Tags'}
       {#if tags.length}
         <ul class="task-tags" aria-label="Task tags">
@@ -1056,6 +1165,7 @@
     {#snippet header()}
       {#if task}
         {@render reference()}
+        {#if !parent && children.length}{@render subtasksShortcut()}{/if}
         <div class="panel-heading-tools">
           {#if schedule}
             <Menu
@@ -1064,9 +1174,10 @@
               label="Change priority"
               data-priority={priority ?? ''}
             >
-              {#snippet trigger()}{priority == null
-                  ? 'Priority'
-                  : `P${priority}`}{/snippet}
+              {#snippet trigger()}
+                <Icon name="flag" size={15} />
+                {priority == null ? 'Priority' : `P${priority}`}
+              {/snippet}
               {#each priorityNames as name, index (name)}
                 <button
                   type="button"
@@ -1078,6 +1189,11 @@
                   <Icon name="flag" /> P{index} · {name}
                 </button>
               {/each}
+              {#if canWrite && priority != null}
+                <button type="button" disabled={busy} onclick={() => setPriority(null)}>
+                  <Icon name="minus" /> Clear priority
+                </button>
+              {/if}
               <button type="button" onclick={() => planning()}>
                 <Icon name="calendar" /> Edit planning…
               </button>
@@ -1087,6 +1203,7 @@
             href={taskHref(task)}
             class="planning-detail-open-page"
             aria-label="Open full task"
+            title="Open full task"
           >
             <Icon name="open" size={18} />
           </a>
@@ -1094,9 +1211,22 @@
         </div>
       {/if}
     {/snippet}
+    {#snippet navigation()}
+      {#if task && parent}
+        <nav class="task-panel-navigation" aria-label="Task hierarchy">
+          <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
+            <Icon name="back" size={15} />
+            <span>Parent</span>
+            <strong>{parent.title || parent.public_reference}</strong>
+          </a>
+          {#if children.length}{@render subtasksShortcut()}{/if}
+        </nav>
+      {/if}
+    {/snippet}
     {@render content()}
     {#if task && detailsTab}
       <Dialog title="Task details" onclose={closeDetails}>
+        {@render tabs()}
         {@render detailContent()}
       </Dialog>
     {/if}
@@ -1105,6 +1235,13 @@
   {@render content()}
   {#if task && detailsTab}
     <TaskPanel docked onclose={closeDetails}>
+      {#snippet header()}
+        <div class="task-dock-heading">
+          <strong>Task details</strong>
+          <span title={task.title}>{task.title}</span>
+        </div>
+      {/snippet}
+      {#snippet navigation()}{@render tabs()}{/snippet}
       {@render detailContent()}
     </TaskPanel>
   {/if}
