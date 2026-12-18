@@ -191,7 +191,7 @@
                     }),
                     'The browser could not display the test notification.',
                   ),
-                'Test notification requested. Check your browser and system notification settings.',
+                'Test notification requested for local display only. Check your system notification settings.',
               )}
           >
             Test notification
