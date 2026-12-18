@@ -8,7 +8,9 @@ for (const [path, endpoint, loaded] of [
   ['/lists/groceries', '/lists/*/board', '#capture-open'],
   ['/notifications', '/notifications?unread=*', 'main button[aria-pressed]:enabled'],
   ['/settings', '/notification-preferences', 'main input'],
-  ['/search', '/query', '.spa-results [role=status]'],
+  // Both the placeholder and the result count announce status. Wait until
+  // the first search has really finished before intercepting the next one.
+  ['/search', '/query', '.spa-results[aria-busy=false] > p[role=status]'],
 ]) {
   test(
     path + ' shows loading, handles a failure and retries the correct resource',
@@ -25,6 +27,7 @@ for (const [path, endpoint, loaded] of [
         await expect(main.locator(loaded)).toHaveCount(0);
       }
       if (path === '/settings') await expect(main.locator('input')).toHaveCount(0);
+      if (path === '/search') await expect(main.locator(loaded)).toHaveCount(0);
       slow.release();
       await expect(page.locator(loaded).first()).toBeVisible();
       // Keep the service offline through any background refresh. Restore it for Retry.
