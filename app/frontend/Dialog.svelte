@@ -7,6 +7,7 @@
     children,
     variant = 'quick-dialog',
     customHeader = false,
+    closeLabel = 'Close',
     ...attributes
   } = $props();
   let dialog;
@@ -32,8 +33,7 @@
 
 <dialog
   {...attributes}
-  class={variant}
-  class:app-dialog={variant !== 'search-omnibar'}
+  class={['app-dialog', variant]}
   bind:this={dialog}
   aria-label={title}
   onpointerdown={(e) => (pressedOutside = outside(e))}
@@ -49,7 +49,7 @@
   {#if !customHeader}
     <header class="dialog-heading">
       <h2>{title}</h2>
-      <button type="button" aria-label="Close" onclick={dismiss}>
+      <button type="button" aria-label={closeLabel} onclick={dismiss}>
         <Icon name="close" />
       </button>
     </header>

@@ -213,7 +213,7 @@
       title="Quick search"
       data-search-dialog
       variant="search-omnibar"
-      customHeader
+      closeLabel="Close quick search"
       onclose={() => (appState.search = false)}
     >
       {#await import('./Search.svelte')}<Loading

@@ -43,14 +43,11 @@
 .loading-placeholder .skeleton-day > .skeleton-line {
   max-width: 100%;
 }
-.dialog-heading,
-.search-omnibar footer {
+.dialog-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.dialog-heading {
   margin-bottom: 16px;
 }
 dialog .dialog-heading h2 {
@@ -104,33 +101,6 @@ body .menu-items.action-popup[popover] > :is(button, a):is(:hover, :focus-visibl
 .action-popup .ui-icon {
   flex: none;
 }
-.notification-bell .notification-popover {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
-}
-.notification-popover [data-notification-recent] {
-  overscroll-behavior: contain;
-}
-.notification-popover .loading-placeholder {
-  padding: 0 20px;
-}
-.search-omnibar footer .ui-icon {
-  color: var(--muted);
-  opacity: 0.6;
-}
-dialog.search-omnibar:has(#omnibar-results:empty) .omnibar-status {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 10px;
-}
-dialog.search-omnibar:has(#omnibar-results:empty) .omnibar-status-icon {
-  margin: 0;
-  width: 20px;
-  height: 20px;
-}
 .trash-results {
   margin-top: 24px;
 }
@@ -180,7 +150,7 @@ dialog.search-omnibar:has(#omnibar-results:empty) .omnibar-status-icon {
     }
   }
   .spa-toast,
-  dialog[open]:is(.search-omnibar, .quick-dialog),
+  dialog[open].quick-dialog,
   .notification-bell .notification-popover,
   body .menu-items.action-popup:popover-open {
     animation: surface-in 170ms ease-out;

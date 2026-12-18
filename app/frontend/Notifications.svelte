@@ -1,19 +1,48 @@
 <script>
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { api } from './api.js';
   import { appState, navigate } from './state.svelte.js';
   import Icon from './Icon.svelte';
   import Loading from './Loading.svelte';
   import EmptyState from './EmptyState.svelte';
+  import PageHeader from './PageHeader.svelte';
   import { momentLabel } from './tasks/task-actions.js';
 
   let { compact = false } = $props();
   let unread = $state(false),
     result = $state(),
     pending = $state(true),
+    saving = $state(false),
     error = $state('');
-  let request;
+  let request, retry;
   const settings = '/settings/notifications';
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+  let unreadLabel = $derived(
+    appState.unread ? appState.unread + ' unread' : 'No unread notifications',
+  );
+
+  let groups = $derived.by(() => {
+    const today = dateFormat.format(new Date());
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const previous = dateFormat.format(yesterday);
+    const groups = [];
+    for (const item of result?.items || []) {
+      const date = new Date(item.created_at * 1000);
+      const day = dateFormat.format(date);
+      const label = compact
+        ? ''
+        : day === today
+          ? 'Today'
+          : day === previous
+            ? 'Yesterday'
+            : day;
+      if (groups.at(-1)?.label !== label) groups.push({ id: item.id, label, items: [] });
+      groups.at(-1).items.push({ item, date, day });
+    }
+    return groups;
+  });
 
   $effect(() => {
     appState.notificationsRevision;
@@ -41,29 +70,39 @@
       appState.unread = value.unread;
       result = append ? { ...value, items: [...result.items, ...value.items] } : value;
     } catch (e) {
-      if (!controller.signal.aborted) error = e.message;
+      if (!controller.signal.aborted) {
+        error = e.message;
+        retry = () => load(append);
+      }
     } finally {
       if (!controller.signal.aborted) pending = false;
     }
   }
 
-  async function read(item, open = false) {
-    if (pending) return;
-    pending = true;
+  async function read(item, open = false, focusTarget) {
+    if (!open && (pending || saving)) return;
+    const origin = appState.url;
+    const target = item && '/tasks/' + encodeURIComponent(item.task_reference);
+    if (open && !item.unread) return navigate(target);
+    if (saving) return;
+    saving = true;
     error = '';
     try {
-      if (!item || item.unread) {
-        await api('/notifications/read', 'POST', {
-          through: result.latest_id,
-          id: item?.id,
-        });
-        appState.notificationsRevision++;
+      await api('/notifications/read', 'POST', {
+        through: result.latest_id,
+        id: item?.id,
+      });
+      appState.notificationsRevision++;
+      if (open && appState.url === origin) navigate(target);
+      if (focusTarget) {
+        await tick();
+        focusTarget.focus({ preventScroll: true });
       }
-      if (open) navigate('/tasks/' + encodeURIComponent(item.task_reference));
     } catch (e) {
       error = e.message;
+      retry = () => read(item, open, focusTarget);
     } finally {
-      pending = false;
+      saving = false;
     }
   }
 </script>
@@ -71,76 +110,121 @@
 {#snippet markAll()}
   <button
     type="button"
+    class="quiet notification-mark-all"
     data-notification-read-all
-    disabled={pending || !result?.unread}
+    disabled={pending || saving || !result?.unread}
     onclick={() => read()}
   >
-    Mark all as read
+    <Icon name="check" size={16} /> Mark all as read
   </button>
 {/snippet}
 
+{#snippet settingsLink()}
+  <a
+    href={settings}
+    class={compact ? 'discovery-icon-button' : 'page-action'}
+    aria-label="Notification settings"
+    title="Notification settings"
+  >
+    <Icon name="settings" size={18} />
+    {#if !compact}Settings{/if}
+  </a>
+{/snippet}
+
+{#snippet notice(item, date, day)}
+  <article class="notification-item" class:unread={item.unread}>
+    <a
+      class="notification-link"
+      href={'/tasks/' + encodeURIComponent(item.task_reference)}
+      onclick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        read(item, true);
+      }}
+    >
+      <span class="discovery-mark">
+        <Icon
+          name={item.kind === 'due'
+            ? 'clock'
+            : item.kind === 'reminder'
+              ? 'bell'
+              : 'edit'}
+          size={18}
+        />
+      </span>
+      <span class="notification-text">
+        <span class="notification-summary">
+          <strong class="priority-title" data-priority={item.priority}>
+            {item.title}
+          </strong>
+          <time
+            datetime={date.toISOString()}
+            title={day + ' · ' + timeFormat.format(date)}
+          >
+            {compact ? day + ' · ' : ''}{timeFormat.format(date)}
+          </time>
+        </span>
+        <span class="notification-meta">
+          {#if item.unread}
+            <span class="notification-dot" aria-hidden="true"></span>
+            <span class="sr-only">Unread.</span>
+          {/if}
+          {item.kind === 'due'
+            ? 'Overdue'
+            : item.kind === 'reminder'
+              ? 'Reminder'
+              : (item.actor_name || 'Someone') + ' updated a task'}
+          {#if item.list_title}<span aria-hidden="true"> · </span>{item.list_title}{/if}
+        </span>
+        {#if item.planned || item.due}
+          <span class="notification-meta">
+            {#if item.planned}Planned {momentLabel(item.planned)}{/if}
+            {#if item.planned && item.due}<span aria-hidden="true"> · </span>{/if}
+            {#if item.due}Due {momentLabel(item.due)}{/if}
+          </span>
+        {/if}
+      </span>
+    </a>
+    {#if item.unread}
+      <button
+        class="discovery-icon-button notification-read"
+        type="button"
+        title="Mark as read"
+        aria-label={'Mark as read: ' + item.title}
+        disabled={pending || saving}
+        onclick={(event) =>
+          read(
+            item,
+            false,
+            unread
+              ? event.currentTarget
+                  .closest('.notification-center')
+                  .querySelector('[data-notification-filter="unread"]')
+              : event.currentTarget.previousElementSibling,
+          )}
+      >
+        <Icon name="check" size={18} />
+      </button>
+    {/if}
+  </article>
+{/snippet}
+
 {#snippet items()}
-  {#if error}<p data-notification-error role="alert">
-      {error} <button onclick={() => load()}>Retry</button>
-    </p>{/if}
+  {#if error}
+    <div class="discovery-error" data-notification-error role="alert">
+      {error} <button type="button" class="quiet" onclick={() => retry()}>Retry</button>
+    </div>
+  {/if}
   {#if pending && !result}
     <Loading kind="rows" count={compact ? 2 : 4} label="Loading notifications" />
   {:else if result}
-    {#each result.items as item (item.id)}
-      <article class="notification-item" class:unread={item.unread}>
-        <a
-          href={'/tasks/' + encodeURIComponent(item.task_reference)}
-          onclick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            read(item, true);
-          }}
-        >
-          <Icon
-            name={item.kind === 'due'
-              ? 'clock'
-              : item.kind === 'reminder'
-                ? 'bell'
-                : 'edit'}
-          />
-          <span class="notification-text">
-            <small>
-              {item.kind === 'due'
-                ? 'Overdue'
-                : item.kind === 'reminder'
-                  ? 'Reminder'
-                  : (item.actor_name || 'Someone') + ' updated a task'}
-            </small>
-            <strong class="priority-title" data-priority={item.priority}>
-              {item.title}
-            </strong>
-            {#if item.planned || item.due}
-              <span class="notification-meta">
-                {#if item.planned}Planned {momentLabel(item.planned)}{/if}
-                {#if item.planned && item.due}
-                  ·
-                {/if}
-                {#if item.due}Due {momentLabel(item.due)}{/if}
-              </span>
-            {/if}
-            <span class="notification-meta">
-              {item.list_title} · {new Date(item.created_at * 1000).toLocaleString()}
-            </span>
-          </span>
-        </a>
-        {#if item.unread}
-          <button
-            class="notification-read"
-            type="button"
-            title="Mark as read"
-            aria-label={'Mark as read: ' + item.title}
-            disabled={pending}
-            onclick={() => read(item)}
-          >
-            <Icon name="check" />
-          </button>
-        {/if}
-      </article>
+    {#each groups as group (group.id)}
+      <div class="notification-group">
+        {#if group.label}<h2>{group.label}</h2>{/if}
+        {#each group.items as { item, date, day } (item.id)}
+          {@render notice(item, date, day)}
+        {/each}
+      </div>
     {:else}
       <EmptyState
         {compact}
@@ -148,45 +232,57 @@
         title={unread ? 'You’re all caught up.' : 'No notifications yet.'}
         description={unread
           ? 'New notifications will appear here.'
-          : 'Overdue tasks, scheduled reminders, and changes by others in shared lists appear here.'}
+          : 'Overdue tasks, reminders and updates in shared lists appear here.'}
       />
     {/each}
-    {#if !compact && result.next_cursor}<button
-        class="secondary"
-        data-notification-more
-        disabled={pending}
-        onclick={() => load(true)}
-      >
-        Load more
-      </button>{/if}
+    {#if !compact && result.next_cursor}
+      <footer class="discovery-section-footer">
+        <button
+          class="secondary"
+          data-notification-more
+          disabled={pending || saving}
+          onclick={() => load(true)}
+        >
+          {pending ? 'Loading…' : 'Load more'}
+        </button>
+      </footer>
+    {/if}
   {/if}
 {/snippet}
 
 {#if compact}
-  <header>
-    <h2>Notifications</h2>
-    <a href={settings} aria-label="Notification settings"><Icon name="settings" /></a>
+  <header class="notification-popover-heading">
+    <span class="discovery-mark"><Icon name="bell" size={19} /></span>
+    <div>
+      <h2>Notifications</h2>
+      <p role="status">{unreadLabel}</p>
+    </div>
+    {@render settingsLink()}
   </header>
-  <div data-notification-recent aria-busy={pending}>{@render items()}</div>
+  <div data-notification-recent aria-busy={pending || saving}>{@render items()}</div>
   <footer>
-    {@render markAll()}<a href="/notifications">
+    {@render markAll()}
+    <a href="/notifications" class="quiet">
       View all notifications <span aria-hidden="true">→</span>
     </a>
   </footer>
 {:else}
-  <header class="planning-welcome">
-    <h1>Notifications</h1>
-    <p class="planning-intro">Reminders and updates, all in one place.</p>
-  </header>
-  <section class="notification-center" data-notification-center>
+  <PageHeader title="Notifications" icon="bell" subtitle={unreadLabel}>
+    {#snippet actions()}{@render settingsLink()}{/snippet}
+  </PageHeader>
+  <section
+    class="discovery-page notification-center"
+    data-notification-center
+    aria-label="Notification inbox"
+  >
     <div class="notification-toolbar">
-      <div role="group" aria-label="Filter notifications">
+      <div class="notification-filters" role="group" aria-label="Filter notifications">
         {#each ['All', 'Unread'] as label}
           {@const filter = label === 'Unread'}
           <button
             data-notification-filter={label.toLowerCase()}
             class:active={filter === unread}
-            disabled={pending}
+            disabled={pending || saving}
             aria-pressed={filter === unread}
             onclick={() => {
               if (unread !== filter) {
@@ -196,14 +292,14 @@
             }}
           >
             {label}
+            {#if filter && appState.unread}
+              <span class="discovery-count" aria-hidden="true">{appState.unread}</span>
+            {/if}
           </button>
         {/each}
       </div>
       {@render markAll()}
-      <a href={settings} aria-label="Notification settings">
-        <Icon name="settings" /> Settings
-      </a>
     </div>
-    <div data-notification-items aria-busy={pending}>{@render items()}</div>
+    <div data-notification-items aria-busy={pending || saving}>{@render items()}</div>
   </section>
 {/if}
