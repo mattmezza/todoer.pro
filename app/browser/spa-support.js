@@ -56,10 +56,15 @@ export async function pauseRequest(page, url) {
   const paused = new Promise((resolve) => {
     release = resolve;
   });
-  const started = page.waitForRequest(url);
+  // Seeing a request does not guarantee the network handler has intercepted it.
+  let intercepted;
+  const started = new Promise((resolve) => {
+    intercepted = resolve;
+  });
   await page.route(
     url,
     async (route) => {
+      intercepted();
       await paused;
       await route.continue().catch(() => {});
     },

@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { login, button, unique, row, pauseRequest } from './spa-support.js';
+
+test.use({ serviceWorkers: 'block' });
+
 test('uncertain capture retains the idempotency key when the user retries', async ({
   page,
 }) => {

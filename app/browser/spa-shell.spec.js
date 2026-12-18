@@ -10,6 +10,8 @@ import {
   unique,
 } from './spa-support.js';
 
+test.use({ serviceWorkers: 'block' });
+
 test('about can close during loading and open after navigation under CSP', async ({
   page,
 }) => {

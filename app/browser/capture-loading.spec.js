@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { login, button, pauseRequest } from './spa-support.js';
+
+// Keep the pending options request under the page's network handler.
+test.use({ serviceWorkers: 'block' });
+
 for (const width of [390, 1280])
   test(
     'quick capture accepts typing and closes while options load at ' + width,
