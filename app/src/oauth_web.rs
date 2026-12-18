@@ -131,8 +131,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/oauth/approve", post(approve))
         .route("/oauth/token", post(token).options(preflight))
         .route("/oauth/revoke", post(revoke).options(preflight))
-        .route("/settings/ai", get(settings))
-        .route("/settings/ai/tools", get(tools_settings))
+        .route("/settings/ai", get(super::settings_api::shell))
+        .route("/settings/ai/tools", get(super::settings_api::shell))
         .route(
             "/settings/agents",
             get(|| async { Redirect::to("/settings/ai/tools") }),
@@ -677,95 +677,6 @@ async fn issue_form(
     .await?;
     Ok(Html(format!("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Save your credential</title><link rel=\"stylesheet\" href=\"/assets/app.css\"><main><h1>Copy your credential now</h1><p>This is its only display. Store it securely. Anyone holding it can use the approved access until it expires or is revoked.</p><label>Credential<textarea id=\"created-credential\" readonly rows=\"3\" cols=\"72\">{}</textarea></label><p>ID: <code>{}</code></p><a href=\"/settings/ai/tools\">Return to connected tools</a></main></html>",escaped(&grant.token),escaped(&grant.id))).into_response())
 }
-async fn settings(State(s): State<AppState>, h: HeaderMap) -> OAuthResult {
-    browser(&s, &h, false)?;
-    super::scheduling_http::render_settings(
-        &s,
-        &h,
-        "AI",
-        ai_billing_ui::ai_settings_body().into(),
-        "agents",
-    )
-    .await
-    .map_err(|_| bad("Could not load settings"))
-}
-async fn tools_settings(State(s): State<AppState>, h: HeaderMap) -> OAuthResult {
-    let actor = browser(&s, &h, false)?;
-    let Some(production) = s.production.as_ref() else {
-        return super::scheduling_http::render_settings(&s, &h, "Connected tools", r#"<section class="settings-preference-card"><h2>Connected tools</h2><p class="muted">Connect an AI agent or your own scripts to Todoer.</p><p class="muted">Credential management is available when OAuth is configured for this installation.</p></section>"#.into(), "tools").await.map_err(|_| bad("Could not load settings"));
-    };
-    let rows = production
-        .store
-        .lock()
-        .map_err(|_| unavailable())?
-        .list_agents(&actor)
-        .map_err(storage)?;
-    let a = actor.clone();
-    let lists = s
-        .run(move |store| store.lists_filtered(&a, false))
-        .await
-        .map_err(|_| bad("Could not load lists"))?;
-    let mut options = String::new();
-    for list in lists {
-        options.push_str(&format!(
-            "<label class=\"settings-check\"><input type=\"checkbox\" name=\"list_{}\" value=\"yes\" x-bind:disabled=\"allLists\">{}</label>",
-            escaped(&list.id),
-            escaped(&list.title)
-        ));
-    }
-    let csrf = escaped(&s.csrf_for(&h));
-    let mut existing = String::new();
-    for row in rows {
-        let scopes = if let Some(spaces) = row.workspace_ids {
-            let mut selected = spaces
-                .into_iter()
-                .map(|id| format!("Space {id}"))
-                .collect::<Vec<_>>();
-            selected.extend(
-                row.list_ids
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|id| format!("List {id}")),
-            );
-            selected.join(", ")
-        } else if let Some(lists) = row.list_ids {
-            lists.join(", ")
-        } else {
-            "All current and future accessible lists".into()
-        };
-        let permissions = row
-            .permissions
-            .iter()
-            .map(|p| format!("{p:?}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        existing.push_str(&format!(
-            "<li><code>{}</code> — {} — {} — {} — {} {}",
-            escaped(&row.id),
-            escaped(&row.audience),
-            escaped(&permissions),
-            escaped(&scopes),
-            row.expires_at
-                .map(|at| format!("expires <time data-unix-time=\"{at}\"></time>"))
-                .unwrap_or_else(|| "never expires".into()),
-            if row.revoked { "(revoked)" } else { "" }
-        ));
-        if !row.revoked {
-            existing.push_str(&format!("<form method=\"post\" action=\"/settings/credentials/{}/revoke\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Revoke access</button></form>",escaped(&row.id),csrf));
-        }
-        existing.push_str("</li>");
-    }
-    if existing.is_empty() {
-        existing.push_str("<li class=\"muted\">No connected tools yet.</li>");
-    }
-    let html = format!(
-        r#"<section class="settings-preference-card" aria-labelledby="connected-tools-heading"><h2 id="connected-tools-heading">Connected tools</h2><p class="muted">Give an AI agent or script access to the lists you choose.</p><details class="credential-create"><summary>Create a credential…</summary><form method="post" action="/settings/credentials" x-data="{{ allLists: false }}"><input type="hidden" name="csrf" value="{}"><label>Connection type<select name="audience"><option value="mcp">AI agent (MCP)</option><option value="rest">Script (REST API)</option></select></label><fieldset><legend>Permissions</legend><label class="settings-check"><input type="checkbox" name="read" value="yes" checked>Read</label><label class="settings-check"><input type="checkbox" name="write" value="yes">Write (includes read)</label><label class="settings-check"><input type="checkbox" name="admin" value="yes">Admin (requires ownership)</label></fieldset><fieldset><legend>List access</legend><label class="settings-check"><input type="checkbox" name="allow_all" value="yes" data-credential-all x-model="allLists">All current and future accessible lists</label><div data-credential-lists x-bind:hidden="allLists">{}</div></fieldset><label>Expires after (days)<input name="ttl_days" type="number" min="1" max="90" value="30" required></label><label class="settings-check"><input type="checkbox" name="never_expires" value="yes">Never expires (until revoked)</label><button class="primary">Create credential</button></form></details><details class="credential-history"><summary>Manage connected tools</summary><ul>{}</ul></details></section>"#,
-        csrf, options, existing
-    );
-    super::scheduling_http::render_settings(&s, &h, "Connected tools", html, "tools")
-        .await
-        .map_err(|_| bad("Could not load settings"))
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -845,11 +756,10 @@ mod tests {
             })
             .await
             .unwrap();
-        let response = routes()
-            .with_state(state)
+        let response = super::super::router(state)
             .oneshot(
                 axum::http::Request::builder()
-                    .uri("/settings/ai/tools")
+                    .uri("/api/v1/session")
                     .header("cookie", format!("todoer_session={token}"))
                     .body(axum::body::Body::empty())
                     .unwrap(),
@@ -858,10 +768,11 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = response.into_body().collect().await.unwrap().to_bytes();
-        let html = std::str::from_utf8(&body).unwrap();
-        assert!(html.contains("name=\"list_inbox\""));
-        assert!(!html.contains("name=\"list_groceries\""));
-        assert!(!html.contains("name=\"list_private\""));
+        let session: Value = serde_json::from_slice(&body).unwrap();
+        let lists = session["lists"].as_array().unwrap();
+        assert!(lists.iter().any(|list| list["id"] == "inbox"));
+        assert!(!lists.iter().any(|list| list["id"] == "groceries"));
+        assert!(!lists.iter().any(|list| list["id"] == "private"));
         std::fs::remove_file(path).unwrap();
     }
     #[tokio::test]

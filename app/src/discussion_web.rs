@@ -60,7 +60,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/attachments/{id}/delete", post(delete_attachment))
         .route("/api/v1/attachments/{id}/download", get(download))
         .route("/api/v1/attachments/{id}/preview", get(preview))
-        .route("/fragments/tasks/{id}/discussion", get(fragment))
+        .route("/api/v1/tasks/{id}/discussion", get(discussion))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -366,32 +366,7 @@ struct FileView {
     record: Attachment,
     can_delete: bool,
 }
-impl FileView {
-    fn type_label(&self) -> String {
-        let ext = self.record.filename.rsplit('.').next().unwrap_or("");
-        if ext.len() <= 6 && ext.chars().all(|c| c.is_ascii_alphanumeric()) {
-            ext.to_ascii_uppercase()
-        } else {
-            "FILE".into()
-        }
-    }
-    fn size_label(&self) -> String {
-        let n = self.record.size as f64;
-        if n >= 1_048_576.0 {
-            format!("{:.1} MB", n / 1_048_576.0)
-        } else if n >= 1024.0 {
-            format!("{:.1} KB", n / 1024.0)
-        } else {
-            format!("{} B", self.record.size)
-        }
-    }
-    fn is_image(&self) -> bool {
-        preview_type(&self.record.filename).is_some_and(|mime| mime.starts_with("image/"))
-    }
-    fn can_preview(&self) -> bool {
-        preview_type(&self.record.filename).is_some()
-    }
-}
+#[derive(Serialize)]
 struct CommentView {
     author_name: String,
     author_initial: String,
@@ -401,8 +376,7 @@ struct CommentView {
     files: Vec<FileView>,
     can_edit: bool,
 }
-#[derive(Template)]
-#[template(path = "discussion.html")]
+#[derive(Serialize)]
 struct Discussion {
     comments: Vec<CommentView>,
     files: Vec<FileView>,
@@ -410,25 +384,7 @@ struct Discussion {
     storage_enabled: bool,
     next_cursor: Option<i64>,
 }
-// Reuse the authorized fragment renderer in the first task response.
-pub(super) async fn initial(s: AppState, h: HeaderMap, id: String) -> Result<String, ApiError> {
-    let response = fragment(
-        State(s),
-        h,
-        Path(id),
-        Query(CommentQuery {
-            after_seq: 0,
-            limit: comment_limit(),
-        }),
-    )
-    .await?;
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .map_err(|_| ApiError::from(Error::Invalid("Cannot render discussion".into())))?;
-    String::from_utf8(bytes.to_vec())
-        .map_err(|_| ApiError::from(Error::Invalid("Cannot render discussion".into())))
-}
-async fn fragment(
+async fn discussion(
     State(s): State<AppState>,
     h: HeaderMap,
     Path(id): Path<String>,
@@ -437,6 +393,7 @@ async fn fragment(
     let actor = s.auth(&h, false)?;
     let (comments, files, rank, next) = s
         .run(move |db| {
+            let id=crate::defaults::resolve(&db.conn,"task",&id)?;
             let records = db.comments(&actor, &id, q.after_seq, q.limit)?;
             let task = crate::core::task(&db.conn, &id)?;
             let rank = db.list_permission(&actor, &task.list_id)?;
@@ -498,26 +455,14 @@ async fn fragment(
             Ok((comments, files, rank, next))
         })
         .await?;
-    let rendered = Discussion {
+    Ok(Json(Discussion {
         comments,
         files,
         can_write: rank >= 2,
         storage_enabled: s.storage.is_some(),
         next_cursor: next,
-    }
-    .render()
-    .map_err(|_| {
-        ApiError(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "template",
-            "Discussion could not be rendered".into(),
-        )
-    })?;
-    Ok((
-        [(header::CACHE_CONTROL, "private, no-store")],
-        Html(rendered),
-    )
-        .into_response())
+    })
+    .into_response())
 }
 
 #[cfg(test)]
@@ -631,7 +576,7 @@ mod tests {
         let response = app
             .oneshot(
                 Request::builder()
-                    .uri(format!("/fragments/tasks/{task}/discussion"))
+                    .uri(format!("/api/v1/tasks/{task}/discussion"))
                     .header("authorization", format!("Bearer {TOKEN}"))
                     .body(Body::empty())
                     .unwrap(),
@@ -649,9 +594,14 @@ mod tests {
                 .to_vec(),
         )
         .unwrap();
-        let task_files = html.split("</section><h3").next().unwrap();
-        assert!(!task_files.contains("pasted.png"), "{task_files}");
-        assert!(html.contains(&format!("src=\"{image_url}\"")), "{html}");
+        let data: Value = serde_json::from_str(&html).unwrap();
+        assert_eq!(data["files"], json!([]));
+        assert!(
+            data["comments"][0]["body_html"]
+                .as_str()
+                .unwrap()
+                .contains(&image_url)
+        );
         let (_, files) = request(
             &routes().with_state(state),
             "GET",
@@ -696,7 +646,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::builder()
-                    .uri(format!("/fragments/tasks/{task}/discussion"))
+                    .uri(format!("/api/v1/tasks/{task}/discussion"))
                     .header("authorization", format!("Bearer {TOKEN}"))
                     .body(Body::empty())
                     .unwrap(),
@@ -715,8 +665,13 @@ mod tests {
         )
         .unwrap();
         assert!(html.contains("<strong>Synthetic</strong>"));
-        assert!(!html.contains("<script>"));
-        assert!(html.contains("data-new-comment"));
+        assert!(
+            !serde_json::from_str::<Value>(&html).unwrap()["comments"][0]["body_html"]
+                .as_str()
+                .unwrap()
+                .contains("<script>")
+        );
+        assert!(serde_json::from_str::<Value>(&html).unwrap()["can_write"] == true);
         assert_eq!(
             request(
                 &app,

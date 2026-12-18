@@ -10,7 +10,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/invitations", get(list).post(create))
         .route("/api/v1/invitations/{id}/revoke", post(revoke))
-        .route("/invitations/new", get(form).post(submit))
+        .route("/invitations/new", get(super::spa::shell).post(submit))
         .route("/invitations/{token}", get(accept))
         .route("/invitations/manage/{id}/revoke", post(revoke_form))
 }
@@ -71,47 +71,6 @@ fn escape(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
-}
-async fn form(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Query(q): Query<Target>,
-) -> Result<Html<String>, ApiError> {
-    let actor = s.auth(&h, false)?;
-    let kind = q.target_kind.clone();
-    let id = q.target_id.clone();
-    let existing = s.run(move |db| db.invitations(&actor, &kind, &id)).await?;
-    let mut history = String::new();
-    for invitation in existing {
-        let state = if invitation.claimed_by.is_some() {
-            "Accepted"
-        } else if invitation.revoked {
-            "Revoked"
-        } else if invitation.expires_at <= chrono::Utc::now().timestamp() {
-            "Expired"
-        } else {
-            "Pending"
-        };
-        history.push_str(&format!(
-            "<li class=\"py-3 border-b border-[var(--line)]\">{} · {} · {}",
-            escape(&invitation.email),
-            escape(&invitation.role),
-            state
-        ));
-        if state == "Pending" {
-            history.push_str(&format!("<form method=\"post\" action=\"/invitations/manage/{}/revoke\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><button>Revoke invitation</button></form>",escape(&invitation.id),escape(&s.csrf_for(&h))));
-        }
-        history.push_str("</li>");
-    }
-    signer(&s)?;
-    Ok(Html(format!(
-        "<!doctype html><html lang=\"en\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Invite someone · Todoer</title><link rel=\"stylesheet\" href=\"/assets/app.css\"><main><a href=\"/workspaces\">← Workspaces</a><h1>Invite someone</h1><p>The recipient must verify this exact email with Google. This grants access to this {} and its content.</p><form class=\"grid gap-3\" method=\"post\" action=\"/invitations/new\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"target_kind\" value=\"{}\"><input type=\"hidden\" name=\"target_id\" value=\"{}\"><input type=\"hidden\" name=\"idempotency_key\" value=\"{}\"><label for=\"email\">Google account email</label><input id=\"email\" type=\"email\" name=\"email\" required><label for=\"role\">Access</label><select id=\"role\" name=\"role\"><option value=\"viewer\">Viewer</option><option value=\"editor\">Editor</option></select><label class=\"flex min-h-11 items-center gap-3\"><input type=\"checkbox\" name=\"acknowledge_access_change\" value=\"yes\" required>I approve granting this access.</label><button class=\"primary\">Create invitation</button></form><h2 class=\"mt-8\">Invitations</h2><ul>{history}</ul></main></html>",
-        escape(&q.target_kind),
-        escape(&s.csrf_for(&h)),
-        escape(&q.target_kind),
-        escape(&q.target_id),
-        uuid::Uuid::new_v4()
-    )))
 }
 #[derive(Deserialize)]
 struct InviteForm {

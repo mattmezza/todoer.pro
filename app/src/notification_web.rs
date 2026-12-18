@@ -1,12 +1,7 @@
 use super::*;
-#[derive(Template)]
-#[template(path = "notifications.html")]
-struct Page {
-    sidebar: Sidebar,
-}
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/notifications", get(page))
+        .route("/notifications", get(spa::shell))
         .route("/api/v1/notifications", get(inbox))
         .route("/api/v1/notifications/read", post(read))
 }
@@ -21,20 +16,6 @@ fn actor(s: &AppState, h: &HeaderMap, write: bool) -> Result<String, ApiError> {
         return Err(Error::Forbidden.into());
     }
     s.auth(h, write)
-}
-async fn page(State(s): State<AppState>, h: HeaderMap) -> Result<Response, ApiError> {
-    let a = actor(&s, &h, false)?;
-    let csrf = s.csrf_for(&h);
-    let sidebar = s.run(move |db| build_sidebar(db, &a, "", csrf)).await?;
-    Ok((
-        [(header::CACHE_CONTROL, "private, no-store")],
-        Html(
-            Page { sidebar }
-                .render()
-                .map_err(|_| Error::Invalid("Could not render notifications".into()))?,
-        ),
-    )
-        .into_response())
 }
 async fn inbox(
     State(s): State<AppState>,

@@ -5,6 +5,7 @@ use rusqlite::OptionalExtension;
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/email", get(page))
+        .route("/api/admin/email", get(settings))
         .route("/api/admin/email/test", post(send_test))
         .layer(tower_http::set_header::SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
@@ -12,7 +13,11 @@ pub(super) fn routes() -> Router<AppState> {
         ))
 }
 
-async fn administrator(s: &AppState, h: &HeaderMap, write: bool) -> Result<String, ApiError> {
+pub(super) async fn administrator(
+    s: &AppState,
+    h: &HeaderMap,
+    write: bool,
+) -> Result<String, ApiError> {
     if h.contains_key(header::AUTHORIZATION) {
         return Err(Error::Forbidden.into());
     }
@@ -41,8 +46,7 @@ fn recipient(db: &Store, user: &str) -> Result<Option<String>, Error> {
     Ok(email.filter(|e| e.parse::<lettre::Address>().is_ok()))
 }
 
-#[derive(Template)]
-#[template(path = "admin-email.html")]
+#[derive(serde::Serialize)]
 struct EmailBody {
     status: String,
     sender: String,
@@ -50,6 +54,10 @@ struct EmailBody {
     enabled: bool,
 }
 async fn page(State(s): State<AppState>, h: HeaderMap) -> Result<Response, ApiError> {
+    administrator(&s, &h, false).await?;
+    super::settings_api::shell(State(s), h).await
+}
+async fn settings(State(s): State<AppState>, h: HeaderMap) -> Result<Json<EmailBody>, ApiError> {
     let user = administrator(&s, &h, false).await?;
     let recipient = s.run(move |db| recipient(db, &user)).await?;
     let mail = crate::notifications::Notifications::from_env();
@@ -62,15 +70,12 @@ async fn page(State(s): State<AppState>, h: HeaderMap) -> Result<Response, ApiEr
             false,
         ),
     };
-    let body = EmailBody {
+    Ok(Json(EmailBody {
         status: status.into(),
         sender,
         enabled: configured && recipient.is_some(),
         recipient: recipient.unwrap_or_default(),
-    }
-    .render()
-    .map_err(|_| Error::Forbidden)?;
-    scheduling_http::render_settings(&s, &h, "Email", body, "admin-email").await
+    }))
 }
 
 async fn send_test(
@@ -342,7 +347,7 @@ mod tests {
             let response = router(fixture.state.clone())
                 .oneshot(
                     Request::builder()
-                        .uri("/admin/email")
+                        .uri("/api/admin/email")
                         .header("cookie", &fixture.cookie)
                         .body(Body::empty())
                         .unwrap(),
@@ -358,7 +363,6 @@ mod tests {
                         .contains("no-store")
                 );
                 let html = body(response).await;
-                assert!(html.contains("href=\"/admin/email\""));
                 assert!(html.contains("admin@synthetic.invalid"));
             }
         }
@@ -394,21 +398,6 @@ mod tests {
                 .status(),
             StatusCode::UNAUTHORIZED
         );
-    }
-
-    #[test]
-    fn sender_and_identity_are_html_escaped() {
-        let html = EmailBody {
-            status: "SMTP is configured.".into(),
-            sender: "<sender>@synthetic.invalid".into(),
-            recipient: "<admin>@synthetic.invalid".into(),
-            enabled: true,
-        }
-        .render()
-        .unwrap();
-        assert!(!html.contains("<sender>"));
-        assert!(!html.contains("<admin>"));
-        assert!(html.contains("SMTP is configured."));
     }
 
     #[tokio::test]

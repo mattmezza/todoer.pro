@@ -1,7 +1,13 @@
+#[path = "account_web.rs"]
+mod account_http;
 #[path = "activity_web.rs"]
 mod activity_http;
 #[path = "admin_email_web.rs"]
 mod admin_email;
+#[path = "agent_features.rs"]
+pub(crate) mod agent_features;
+#[path = "agent_web.rs"]
+mod agent_http;
 #[path = "ai_billing_ui.rs"]
 mod ai_billing_ui;
 #[path = "ai_policy_web.rs"]
@@ -10,31 +16,10 @@ mod ai_policy_http;
 mod ai_usage_http;
 #[path = "archive_web.rs"]
 mod archive_http;
-#[path = "billing_web.rs"]
-mod billing_http;
-#[path = "notification_web.rs"]
-mod notification_http;
-#[path = "planning_web.rs"]
-mod planning_http;
-#[path = "public_web.rs"]
-mod public_http;
-#[path = "reports_web.rs"]
-mod reports_http;
-#[path = "section_move_web.rs"]
-mod section_move_http;
-#[path = "sidebar_ui.rs"]
-mod sidebar_ui;
-#[path = "task_page.rs"]
-mod task_page;
-use sidebar_ui::{Sidebar, build_sidebar};
-#[path = "account_web.rs"]
-mod account_http;
-#[path = "agent_features.rs"]
-pub(crate) mod agent_features;
-#[path = "agent_web.rs"]
-mod agent_http;
 #[path = "assist_web.rs"]
 mod assist_http;
+#[path = "billing_web.rs"]
+mod billing_http;
 #[path = "auth_web.rs"]
 mod browser_auth;
 #[path = "browser_panel.rs"]
@@ -51,20 +36,40 @@ mod jobs_http;
 mod list_move_http;
 #[path = "navigation_web.rs"]
 mod navigation_http;
+#[path = "notification_web.rs"]
+mod notification_http;
 #[path = "oauth_web.rs"]
 mod oauth_http;
 #[path = "onboarding_web.rs"]
 mod onboarding_http;
 #[path = "workspace_web.rs"]
 mod organization;
+#[path = "organization_api.rs"]
+mod organization_api;
+#[path = "planning_web.rs"]
+mod planning_http;
+#[path = "public_web.rs"]
+mod public_http;
 #[path = "push_web.rs"]
 mod push_http;
+#[path = "reports_web.rs"]
+mod reports_http;
 #[path = "scheduling_web.rs"]
 mod scheduling_http;
+#[path = "section_move_web.rs"]
+mod section_move_http;
+#[path = "settings_api.rs"]
+mod settings_api;
+#[path = "sidebar_ui.rs"]
+mod sidebar_ui;
+#[path = "spa.rs"]
+mod spa;
 #[path = "statistics_web.rs"]
 mod statistics_http;
 #[path = "search_web.rs"]
 mod structured_search;
+#[path = "task_page.rs"]
+mod task_page;
 #[path = "taxonomy_web.rs"]
 pub(crate) mod taxonomy_http;
 #[path = "transfer_web.rs"]
@@ -304,6 +309,11 @@ pub fn router(state: AppState) -> Router {
         .route("/ready", get(ready))
         .route("/api/v1/lists", get(lists))
         .route("/api/v1/view/{kind}/{reference}", get(view_http::view))
+        .route("/api/v1/overview/{kind}", get(view_http::overview))
+        .route(
+            "/api/v1/archive/{kind}/{reference}",
+            axum::routing::put(archive_http::change),
+        )
         .route("/api/v1/cli/overview/{kind}", get(view_http::overview))
         .route("/api/v1/cli/tags/{id}", get(view_http::tag))
         .route(
@@ -332,15 +342,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/history/{seq}/undo", post(undo))
         .route("/api/v1/capabilities", get(capabilities))
         .route("/api/v1/openapi.json", get(openapi))
-        .route("/search", get(search_page))
-        .route("/trash", get(trash_page))
+        .route("/search", get(spa::shell))
+        .route("/trash", get(spa::shell))
         .route("/activity", get(home))
         .fallback(not_found)
-        .route("/fragments/lists/{id}/tasks", get(task_fragment))
-        .route(
-            "/fragments/tasks/{id}/description",
-            get(description_fragment),
-        )
         .route(
             &format!("{}{{colors}}", static_assets::PALETTE_BASE),
             get(static_assets::palette),
@@ -353,6 +358,9 @@ pub fn router(state: AppState) -> Router {
         .nest_service("/assets", ServeDir::new(static_assets::directory()))
         .nest_service("/legacy-assets", ServeDir::new("app/assets/icons"))
         .layer(DefaultBodyLimit::max(128 * 1024))
+        .merge(spa::routes())
+        .merge(settings_api::routes())
+        .merge(organization_api::routes())
         .merge(activity_http::routes())
         .merge(planning_http::routes())
         .merge(reports_http::routes())
@@ -485,14 +493,6 @@ fn auth_screen(s: AppState, q: SigninQuery, signup: bool) -> Html<String> {
     } else {
         "Your tasks, plans, and a little peace of mind."
     };
-    let action = if signup {
-        "Sign up with Google"
-    } else {
-        "Continue with Google"
-    };
-    let google = format!(
-        r##"<a class="auth-google" href="/auth/google?next={encoded}"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.66-.35-3.92H24v7.42h11a9.4 9.4 0 0 1-4.08 6.17v5h6.6c3.86-3.55 6.09-8.78 6.09-14.67Z"/><path fill="#34A853" d="M24 44c5.51 0 10.13-1.83 13.51-4.87l-6.6-5c-1.83 1.23-4.17 1.97-6.91 1.97-5.32 0-9.83-3.59-11.44-8.43H5.75v5.16A20.4 20.4 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.56 27.67a12.2 12.2 0 0 1 0-7.34v-5.16H5.75a20 20 0 0 0 0 17.66l6.81-5.16Z"/><path fill="#EA4335" d="M24 11.9c3 0 5.69 1.03 7.81 3.06l5.86-5.86A19.6 19.6 0 0 0 24 4 20.4 20.4 0 0 0 5.75 15.17l6.81 5.16C14.17 15.49 18.68 11.9 24 11.9Z"/></svg><span>{action}</span></a>"##
-    );
     let content = if s.production.is_some() {
         let policy = s
             .production
@@ -501,45 +501,16 @@ fn auth_screen(s: AppState, q: SigninQuery, signup: bool) -> Html<String> {
         let Some(policy) = policy else {
             return Html("Sign-in is temporarily unavailable. Please try again.".into());
         };
-        let (switch_label, switch_action, switch_url) = if signup {
-            ("Already have an account?", "Sign in", "signin")
-        } else {
-            ("New to Todoer?", "Create an account", "signup")
-        };
-        let google = if policy.google_enabled && (!signup || policy.signup_enabled) {
-            format!("{google}<div class=\"auth-divider\"><span>or use email</span></div>")
-        } else {
-            String::new()
-        };
-        let fields = if step == "mfa" {
-            r#"<form data-auth-form="mfa"><label>Authenticator or recovery code<input name="code" autocomplete="one-time-code" required></label><button class="primary">Verify and sign in</button></form><button class="auth-passkey" type="button" data-auth-passkey>Use a passkey</button>"#.to_string()
-        } else if step == "forgot" {
-            r#"<form data-auth-form="forgot"><label>Email<input type="email" name="email" autocomplete="email" required maxlength="320"></label><button class="primary">Send reset link</button></form>"#.into()
-        } else if step == "reset" {
-            r#"<form data-auth-form="reset"><label>New password<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="128" required></label><label>Authenticator or recovery code, if enabled<input name="code" autocomplete="one-time-code"></label><button class="primary">Save new password</button></form><button class="auth-passkey" type="button" data-auth-passkey>Verify with a passkey instead</button>"#.into()
-        } else if step == "verify" {
-            r#"<form data-auth-form="verify"><p>Confirm this email address to finish creating your account.</p><button class="primary">Verify email &amp; create account</button></form>"#.into()
-        } else if signup && !policy.signup_enabled {
-            "<p class=\"auth-access-note\">Account creation is currently closed.</p>".into()
-        } else if signup {
-            r#"<form data-auth-form="register"><label>Name<input name="name" autocomplete="name" required maxlength="200"></label><label>Email<input type="email" name="email" autocomplete="email" required maxlength="320"></label><label>Password<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="128" required></label><p class="auth-access-note">Use at least 15 characters. You will receive an email to verify your account.</p><button class="primary">Create account</button></form>"#.into()
-        } else {
-            r#"<form data-auth-form="login"><label>Email<input type="email" name="email" autocomplete="username webauthn" required maxlength="320"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="128"></label><a class="auth-forgot" href="/forgot-password">Forgot password?</a><button class="primary">Sign in</button></form><button class="auth-passkey" type="button" data-auth-passkey hidden>Sign in with a passkey</button>"#.into()
-        };
-        let google = if step.is_empty() {
-            google
-        } else {
-            String::new()
-        };
-        let switch = if !signup && !policy.signup_enabled {
-            "<p class=\"auth-access-note\">Account creation is currently closed.</p>".to_string()
-        } else {
-            format!(
-                r#"<p class="auth-switch">{switch_label} <a href="/{switch_url}?next={encoded}">{switch_action}</a></p>"#
-            )
+        let mode = match step {
+            "mfa" | "forgot" | "reset" | "verify" => step,
+            _ if signup => "register",
+            _ => "login",
         };
         format!(
-            r#"{google}{fields}<p data-auth-notice role="status" aria-live="polite"></p>{switch}<script type="module" src="/assets/account-auth.js"></script>"#
+            r#"<div id="auth" data-mode="{mode}" data-next="{}" data-google="{}" data-signup="{}"></div><script type="module" src="/assets/account-auth.js"></script>"#,
+            scheduling_http::esc(&next),
+            policy.google_enabled,
+            policy.signup_enabled
         )
     } else {
         let action = if q.next.is_some() {
@@ -667,39 +638,6 @@ async fn logout(
     );
     Ok(r)
 }
-#[derive(Template)]
-#[template(path = "list.html")]
-struct ListPage {
-    capture_html: String,
-    hide_completed: bool,
-    change_cursor: i64,
-    reference: String,
-    sidebar: Sidebar,
-    slug: String,
-    list: List,
-    description_html: String,
-    groups: Vec<TaskGroup>,
-    task_count: usize,
-    color: String,
-    emoji: String,
-    csrf: String,
-    account_id: String,
-    can_write: bool,
-}
-struct RenderedTask {
-    task: Task,
-    priority: u8,
-    comment_count: u64,
-    subtask_count: u64,
-    public_reference: String,
-    description_html: String,
-}
-impl std::ops::Deref for RenderedTask {
-    type Target = Task;
-    fn deref(&self) -> &Task {
-        &self.task
-    }
-}
 // Positions are per sibling group. A global ORDER BY position would interleave
 // children with unrelated roots after reorder; preserve sibling order in preorder.
 fn preorder_tasks(tasks: Vec<Task>) -> Result<Vec<Task>, Error> {
@@ -732,191 +670,6 @@ fn preorder_tasks(tasks: Vec<Task>) -> Result<Vec<Task>, Error> {
         return Err(Error::Conflict("Task hierarchy contains a cycle".into()));
     }
     Ok(result)
-}
-fn rendered_tasks(db: &Store, actor: &str, list: &str) -> Result<Vec<RenderedTask>, Error> {
-    let tasks = preorder_tasks(db.tasks(actor, list)?)?;
-    let task_counts = db.task_counts(
-        actor,
-        &tasks
-            .iter()
-            .map(|task| task.id.as_str())
-            .collect::<Vec<_>>(),
-    )?;
-    let priorities =
-        crate::scheduling::task_priorities(&db.conn, tasks.iter().map(|task| task.id.as_str()))?;
-    tasks
-        .into_iter()
-        .map(|task| {
-            let description_html = if task.description.is_empty() {
-                String::new()
-            } else {
-                crate::taxonomy::render_indexed_description(
-                    &db.conn,
-                    actor,
-                    "task",
-                    &task.id,
-                    &task.description,
-                )?
-            };
-            Ok(RenderedTask {
-                priority: priorities.get(&task.id).copied().unwrap_or(3),
-                comment_count: task_counts
-                    .get(&task.id)
-                    .copied()
-                    .unwrap_or_default()
-                    .comments,
-                subtask_count: task_counts
-                    .get(&task.id)
-                    .copied()
-                    .unwrap_or_default()
-                    .subtasks,
-                public_reference: crate::defaults::public_id(&db.conn, "task", &task.id)?,
-                task,
-                description_html,
-            })
-        })
-        .collect()
-}
-#[derive(Template)]
-#[template(path = "list-capture.html")]
-struct ListCapture<'a> {
-    can_write: bool,
-    csrf: &'a str,
-    list_id: &'a str,
-    capture_key: &'a str,
-}
-#[derive(Template)]
-#[template(path = "tasks.html")]
-struct TaskRows {
-    capture_html: String,
-    groups: Vec<TaskGroup>,
-    can_write: bool,
-}
-struct TaskGroup {
-    collapsed: bool,
-    reference: String,
-    progress: usize,
-    completed: usize,
-    total: usize,
-    id: String,
-    title: String,
-    slug: String,
-    description_html: String,
-    revision: i64,
-    tasks: Vec<RenderedTask>,
-}
-fn grouped_rows(
-    db: &Store,
-    actor: &str,
-    list: &str,
-    hide_completed: bool,
-) -> Result<(Vec<TaskGroup>, usize), Error> {
-    let tasks = rendered_tasks(db, actor, list)?;
-    let count = tasks.iter().filter(|task| task.parent_id.is_none()).count();
-    let slugs = db.entity_slugs(actor)?;
-    let collapsed = db.notification_preferences(actor)?.collapsed_sections;
-    let mut groups = vec![TaskGroup {
-        collapsed: false,
-        reference: String::new(),
-        progress: 0,
-        completed: 0,
-        total: 0,
-        id: String::new(),
-        title: String::new(),
-        slug: String::new(),
-        description_html: String::new(),
-        revision: 0,
-        tasks: vec![],
-    }];
-    for section in db.sections(actor, list)? {
-        if db.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM list_defaults WHERE section_id=?1)",
-            [&section.id],
-            |r| r.get::<_, bool>(0),
-        )? {
-            continue;
-        }
-        let description_html =
-            crate::taxonomy::render_description(&db.conn, actor, &section.description)?;
-        groups.push(TaskGroup {
-            collapsed: collapsed.contains(&section.id),
-            reference: crate::defaults::public_id(&db.conn, "section", &section.id)?,
-            progress: 0,
-            completed: 0,
-            total: 0,
-            slug: slugs
-                .sections
-                .get(&section.id)
-                .cloned()
-                .unwrap_or_else(|| section.title.clone()),
-            id: section.id,
-            title: section.title,
-            description_html,
-            revision: section.revision,
-            tasks: vec![],
-        });
-    }
-    let mut locations = std::collections::HashMap::<String, String>::new();
-    let mut q=db.conn.prepare("SELECT t.id,l.section_id FROM task_locations l JOIN tasks t ON t.id=l.task_id WHERE t.list_id=?1 AND t.deleted_at IS NULL")?;
-    for row in q.query_map([list], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    })? {
-        let (id, section) = row?;
-        locations.insert(id, section);
-    }
-    for task in tasks {
-        let section = locations.get(&task.id).cloned().or_else(|| {
-            task.parent_id
-                .as_ref()
-                .and_then(|p| locations.get(p).cloned())
-        });
-        if let Some(section) = &section {
-            locations.insert(task.id.clone(), section.clone());
-        }
-        let index = section
-            .and_then(|id| groups.iter().position(|g| g.id == id))
-            .unwrap_or(0);
-        groups[index].tasks.push(task);
-    }
-    for group in &mut groups {
-        let parents = group
-            .tasks
-            .iter()
-            .filter_map(|t| t.parent_id.clone())
-            .collect::<std::collections::HashSet<_>>();
-        let leaves = group
-            .tasks
-            .iter()
-            .filter(|t| !parents.contains(&t.id))
-            .collect::<Vec<_>>();
-        group.total = leaves.len();
-        group.completed = leaves.iter().filter(|t| t.complete).count();
-        group.progress = (group.completed * 100)
-            .checked_div(group.total)
-            .unwrap_or(0);
-        // Descendants contribute to leaf progress, but belong on the task page.
-        group
-            .tasks
-            .retain(|task| task.parent_id.is_none() && (!hide_completed || !task.complete));
-    }
-    Ok((groups, count))
-}
-// An unknown preference defaults to hiding completed tasks until the browser
-// migrates its existing per-account local preference into this cookie.
-fn hide_completed(h: &HeaderMap, actor: &str) -> bool {
-    let account = actor
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
-    let expected = format!("{account}.0");
-    !h.get(header::COOKIE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|cookies| {
-            cookies.split(';').any(|cookie| {
-                cookie.trim().strip_prefix("todoer_completed=") == Some(expected.as_str())
-            })
-        })
 }
 #[derive(Deserialize, Default)]
 pub(super) struct ListQuery {
@@ -967,7 +720,7 @@ async fn legacy_list_page(
         result => result?,
     };
     if requested == target {
-        return page(State(s), h, Path(requested), Query(q)).await;
+        return spa::shell(State(s), h).await;
     }
     let mut url = format!("/lists/{target}");
     if let Some(task) = q.task {
@@ -976,185 +729,6 @@ async fn legacy_list_page(
         url.push_str(&format!("?section={}", encode_query(&section)));
     }
     Ok(Redirect::to(&url).into_response())
-}
-pub(super) async fn page(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-    Query(q): Query<ListQuery>,
-) -> Result<Response, ApiError> {
-    let Ok(actor) = s.auth(&h, false) else {
-        return Ok(Redirect::to("/signin").into_response());
-    };
-    let hide_completed = hide_completed(&h, &actor);
-    let alias = id.clone();
-    let id = s
-        .run(move |db| crate::defaults::resolve(&db.conn, "list", &alias))
-        .await?;
-    if let Some(target) = q.task {
-        let reader = actor.clone();
-        let task = s
-            .run(move |db| {
-                db.subtree(&reader, &target)?
-                    .into_iter()
-                    .find(|t| t.id == target || t.reference == target)
-                    .ok_or(Error::NotFound)
-            })
-            .await?;
-        return Ok(Redirect::to(&format!("/tasks/{}", task.id)).into_response());
-    }
-    let _section = q.section;
-    let account_id = actor.clone();
-    let list_actor = actor.clone();
-    let lists = s.run(move |db| db.lists(&list_actor)).await?;
-    if !lists.iter().any(|l| l.id == id) {
-        let alias_actor = actor.clone();
-        let alias_id = id.clone();
-        let found = s
-            .run(move |db| db.resolve_destination(&alias_actor, Some(&alias_id), None, false))
-            .await?;
-        if let Some(destination) = found.destination {
-            return Ok(Redirect::to(&format!("/lists/{}", destination.id)).into_response());
-        }
-    }
-    let list = lists.iter().find(|l| l.id == id).cloned().ok_or(ApiError(
-        StatusCode::NOT_FOUND,
-        "not_found",
-        "List not found".into(),
-    ))?;
-    let sidebar_actor = actor.clone();
-    let sidebar_id = id.clone();
-    let sidebar_csrf = s.csrf_for(&h);
-    let sidebar = s
-        .run(move |db| build_sidebar(db, &sidebar_actor, &sidebar_id, sidebar_csrf))
-        .await?;
-    let slug = sidebar
-        .lists
-        .iter()
-        .find(|item| item.id == list.id)
-        .map(|item| item.slug.clone())
-        .unwrap_or_else(|| list.title.clone());
-    let description = list.description.clone();
-    let (groups, task_count, can_write, color, emoji, change_cursor, description_html) = s
-        .run(move |db| {
-            let (groups, count) = grouped_rows(db, &actor, &id, hide_completed)?;
-            Ok((
-                groups,
-                count,
-                db.list_permission(&actor, &id)? >= 2 && db.list_archive_note(&actor, &id)?.is_none(),
-                db.list_color(&actor, &id)?.unwrap_or_else(|| "blue".into()),
-                db.list_emoji(&actor, &id)?,
-                db.conn.query_row("SELECT COALESCE(MAX(h.seq),0) FROM history h JOIN actor_list_access a ON a.list_id=h.list_id WHERE a.actor_id=?1",[&actor],|r|r.get::<_,i64>(0))?,
-                crate::taxonomy::render_description(&db.conn, &actor, &description)?,
-            ))
-        })
-        .await?;
-    let reference_actor = account_id.clone();
-    let reference_list = list.id.clone();
-    let reference = s
-        .run(move |db| {
-            crate::core::access_rank(&db.conn, &reference_actor, &reference_list, 1)?;
-            crate::defaults::public_id(&db.conn, "list", &reference_list)
-        })
-        .await?;
-    let capture_key = uuid::Uuid::new_v4().to_string();
-    let capture_csrf = s.csrf_for(&h);
-    let capture_html = ListCapture {
-        can_write,
-        csrf: &capture_csrf,
-        list_id: &list.id,
-        capture_key: &capture_key,
-    }
-    .render()
-    .map_err(|_| Error::Invalid("cannot render capture".into()))?;
-    let html = ListPage {
-        capture_html,
-        hide_completed,
-        can_write,
-        change_cursor,
-        reference,
-        sidebar,
-        slug,
-        color,
-        emoji,
-        list,
-        description_html,
-        groups,
-        task_count,
-        csrf: s.csrf_for(&h),
-        account_id: account_id.clone(),
-    }
-    .render()
-    .map_err(|_| {
-        ApiError(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "template",
-            "Render failed".into(),
-        )
-    })?;
-    Ok((
-        [
-            (header::CACHE_CONTROL, "no-store"),
-            (
-                header::HeaderName::from_static("x-todoer-account"),
-                account_id.as_str(),
-            ),
-        ],
-        Html(html),
-    )
-        .into_response())
-}
-async fn description_fragment(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Response, ApiError> {
-    let actor = s.auth(&h, false)?;
-    let html = s
-        .run(move |db| {
-            let task = crate::core::task(&db.conn, &id)?;
-            crate::taxonomy::render_references(
-                &db.conn,
-                &actor,
-                "task",
-                &task.id,
-                &task.description,
-            )
-        })
-        .await?;
-    Ok(([(header::CACHE_CONTROL, "private, no-store")], Html(html)).into_response())
-}
-async fn task_fragment(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Html<String>, ApiError> {
-    let actor = s.auth(&h, false)?;
-    let hide_completed = hide_completed(&h, &actor);
-    let (groups, can_write) = s
-        .run(move |db| {
-            Ok((
-                grouped_rows(db, &actor, &id, hide_completed)?.0,
-                db.list_permission(&actor, &id)? >= 2
-                    && db.list_archive_note(&actor, &id)?.is_none(),
-            ))
-        })
-        .await?;
-    Ok(Html(
-        TaskRows {
-            groups,
-            can_write,
-            capture_html: String::new(),
-        }
-        .render()
-        .map_err(|_| {
-            ApiError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "template",
-                "Render failed".into(),
-            )
-        })?,
-    ))
 }
 #[derive(Serialize)]
 struct ListOverview {
@@ -1549,12 +1123,6 @@ async fn mcp_auth(
     }
 }
 
-mod filters {
-    #[askama::filter_fn]
-    pub fn markdown(s: &str, _values: &dyn askama::Values) -> askama::Result<String> {
-        Ok(crate::markdown::render(s))
-    }
-}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Revision {
@@ -1631,293 +1199,6 @@ async fn openapi() -> impl IntoResponse {
         include_str!("../openapi.json"),
     )
 }
-#[derive(Template)]
-#[template(path = "review.html")]
-struct ReviewPage {
-    title: String,
-    mode: String,
-    query: String,
-    csrf: String,
-    tasks: Vec<Task>,
-    events: Vec<Activity>,
-}
-struct Activity {
-    seq: i64,
-    kind: String,
-    actor: String,
-    task: Task,
-    can_undo: bool,
-}
-#[derive(Deserialize, Default)]
-#[serde(default, deny_unknown_fields)]
-struct SearchForm {
-    query: String,
-    status: String,
-    list: String,
-    workspace: String,
-    tag: String,
-    priority: String,
-    planned_from: String,
-    planned_to: String,
-    due_from: String,
-    due_to: String,
-    recurrence: String,
-    cursor: Option<String>,
-}
-#[derive(Template)]
-#[template(path = "search.html")]
-struct StructuredSearchPage {
-    sidebar: Sidebar,
-    today: String,
-    week_start: u32,
-    form: SearchForm,
-    lists: Vec<List>,
-    workspaces: Vec<crate::workspace::Workspace>,
-    hits: Vec<SearchResultView>,
-    total: usize,
-    next: String,
-}
-struct SearchResultView {
-    comment_count: u64,
-    subtask_count: u64,
-    task_id: String,
-    title: String,
-    priority: u8,
-    kind: String,
-    snippet: String,
-    path: String,
-    url: String,
-    complete: bool,
-}
-async fn search_page(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Query(mut form): Query<SearchForm>,
-) -> Result<Response, ApiError> {
-    let Ok(actor) = s.auth(&h, false) else {
-        return Ok(Redirect::to("/signin").into_response());
-    };
-    if form.status.is_empty() {
-        form.status = "all".into();
-    }
-    let optional = |value: &String| {
-        if value.is_empty() {
-            None
-        } else {
-            Some(value.clone())
-        }
-    };
-    let query = crate::search::Query {
-        text: form.query.clone(),
-        status: form.status.clone(),
-        list_id: optional(&form.list),
-        workspace_id: optional(&form.workspace),
-        tag: optional(&form.tag),
-        priority: if form.priority.is_empty() {
-            None
-        } else {
-            Some(
-                form.priority
-                    .parse::<u8>()
-                    .map_err(|_| Error::Invalid("Priority must be 1, 2 or 3".into()))?,
-            )
-        },
-        planned_from: optional(&form.planned_from),
-        planned_to: optional(&form.planned_to),
-        due_from: optional(&form.due_from),
-        due_to: optional(&form.due_to),
-        recurrence: optional(&form.recurrence),
-        cursor: form.cursor.clone(),
-        ..Default::default()
-    };
-    let csrf = s.csrf_for(&h);
-    let (page, lists, workspaces, sidebar, prefs) = s
-        .run(move |db| {
-            let inactive=db.conn.prepare("SELECT workspace_id FROM workspace_lifecycle WHERE archived=1 OR deleted_at IS NOT NULL")?.query_map([],|r|r.get::<_,String>(0))?.collect::<Result<std::collections::HashSet<_>,_>>()?;
-            let mut lists=db.lists(&actor)?;
-            lists.retain(|list| db.list_info(&actor,&list.id).is_ok_and(|info| !info.archived && !info.workspace_id.is_some_and(|id|inactive.contains(&id))));
-            let mut spaces=db.workspaces(&actor)?;spaces.retain(|space| !inactive.contains(&space.id));
-            Ok((db.query(&actor, &query)?, lists, spaces, build_sidebar(db,&actor,"",csrf)?,db.notification_preferences(&actor)?))
-        })
-        .await?;
-    let next = if let Some(cursor) = page.next_cursor {
-        let mut url = reqwest::Url::parse("https://todoer.invalid/search").unwrap();
-        for (key, value) in [
-            ("query", form.query.as_str()),
-            ("status", &form.status),
-            ("list", &form.list),
-            ("workspace", &form.workspace),
-            ("tag", &form.tag),
-            ("planned_from", &form.planned_from),
-            ("planned_to", &form.planned_to),
-            ("due_from", &form.due_from),
-            ("due_to", &form.due_to),
-            ("recurrence", &form.recurrence),
-            ("cursor", &cursor),
-        ] {
-            if !value.is_empty() {
-                url.query_pairs_mut().append_pair(key, value);
-            }
-        }
-        if !form.priority.is_empty() {
-            url.query_pairs_mut()
-                .append_pair("priority", &form.priority);
-        }
-        format!("/search?{}", url.query().unwrap_or(""))
-    } else {
-        String::new()
-    };
-    let hits = page
-        .hits
-        .into_iter()
-        .map(|hit| {
-            let path = hit
-                .context
-                .unwrap_or_default()
-                .into_iter()
-                .map(|c| c.title)
-                .collect::<Vec<_>>()
-                .join(" / ");
-            let url = if let Some(task) = hit.task_id {
-                format!("/tasks/{task}")
-            } else {
-                match hit.kind.as_str() {
-                    "task" => format!("/tasks/{}", hit.id),
-                    "workspace" => format!("/workspaces/{}", hit.id),
-                    "list" => format!("/lists/{}", hit.id),
-                    "section" => format!(
-                        "/lists/{}?section={}",
-                        hit.list_id.unwrap_or_default(),
-                        hit.id
-                    ),
-                    "tag" => format!("/search?tag={}", encode_query(&hit.id)),
-                    _ => "/search".into(),
-                }
-            };
-            SearchResultView {
-                comment_count: hit.comment_count.unwrap_or(0),
-                subtask_count: hit.subtask_count.unwrap_or(0),
-                task_id: url.strip_prefix("/tasks/").unwrap_or("").to_string(),
-                title: hit.title.unwrap_or_else(|| hit.kind.clone()),
-                priority: hit.priority.unwrap_or(3),
-                kind: hit.kind,
-                snippet: hit.snippet.unwrap_or_default(),
-                path,
-                url,
-                complete: hit.complete.unwrap_or(false),
-            }
-        })
-        .collect();
-    Ok(Html(
-        StructuredSearchPage {
-            sidebar,
-            today: chrono::Utc::now()
-                .with_timezone(
-                    &prefs
-                        .timezone
-                        .parse::<chrono_tz::Tz>()
-                        .unwrap_or(chrono_tz::UTC),
-                )
-                .date_naive()
-                .to_string(),
-            week_start: prefs.week_start,
-            form,
-            lists,
-            workspaces,
-            hits,
-            total: page.total,
-            next,
-        }
-        .render()
-        .map_err(|_| {
-            ApiError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "template",
-                "Search render failed".into(),
-            )
-        })?,
-    )
-    .into_response())
-}
-#[derive(Deserialize, Default)]
-struct TrashQuery {
-    page: Option<usize>,
-    spaces: Option<String>,
-}
-async fn trash_page(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Query(q): Query<TrashQuery>,
-) -> Result<Response, ApiError> {
-    let Ok(actor) = s.auth(&h, false) else {
-        return Ok(Redirect::to("/signin").into_response());
-    };
-    let page = q.page.unwrap_or(1).clamp(1, 100_000);
-    let selected = q.spaces.unwrap_or_default();
-    let body = s.run(move |db| {
-        let spaces = db.workspaces(&actor)?;
-        let selected_ids: std::collections::BTreeSet<_> = selected.split(',').filter(|id| spaces.iter().any(|space| space.id == *id)).collect();
-        let selected = selected_ids.iter().copied().collect::<Vec<_>>().join(",");
-        let (roots, more) = db.trash_roots_in_spaces(&actor, page, &selected)?;
-        let esc = scheduling_http::esc;
-        let mut body = format!("<nav class=\"planning-space-filters trash-space-filters\" aria-label=\"Filter by space\"><a href=\"/trash\" {}>All spaces</a>", if selected.is_empty() { "aria-current=\"true\"" } else { "" });
-        for space in spaces {
-            let active = selected_ids.contains(space.id.as_str());
-            let mut next = selected_ids.clone();
-            if active { next.remove(space.id.as_str()); } else { next.insert(&space.id); }
-            let next = next.into_iter().collect::<Vec<_>>().join(",");
-            body.push_str(&format!("<a href=\"/trash?spaces={}\" {}>@{}</a>", esc(&next), if active { "aria-current=\"true\"" } else { "" }, esc(space.title.trim_start_matches('@'))));
-        }
-        body.push_str("</nav><div id=\"notice\" role=\"status\" aria-live=\"polite\"></div>");
-        if roots.is_empty() {
-            body.push_str("<div class=\"planning-empty\"><svg class=\"ui-icon\" width=\"40\" height=\"40\" aria-hidden=\"true\"><use href=\"/assets/icons.svg#trash\"/></svg><h2>All clear.</h2><p>No deleted tasks on this page.</p></div>");
-        }
-        for root in roots {
-            let info = db.list_info(&actor, &root.list_id)?;
-            let mut context = Vec::new();
-            if let Some(space) = &info.workspace_id {
-                context.push(format!("@{}", db.workspace(&actor, space)?.title));
-            }
-            context.push(format!("#{}",info.list.title));
-            let mut parents = Vec::new();
-            let mut parent = root.parent_id.clone();
-            let mut blocked = false;
-            while let Some(id) = parent {
-                let ancestor = crate::core::raw_task(&db.conn, &id)?;
-                if ancestor.list_id != root.list_id { return Err(Error::Forbidden); }
-                let deleted: bool = db.conn.query_row("SELECT deleted_at IS NOT NULL FROM tasks WHERE id=?1", [&id], |r|r.get(0))?;
-                blocked |= deleted;
-                parents.push(ancestor.title);
-                parent = ancestor.parent_id;
-            }
-            parents.reverse();
-            context.extend(parents);
-            let tree = db.trash_tree(&actor, &root)?;
-            let priorities = crate::scheduling::task_priorities(&db.conn, tree.iter().map(|(task, _)| task.id.as_str()))?;
-            let count = tree.len();
-            body.push_str(&format!("<article class=\"trash-group\"><div class=\"trash-group-head\"><p class=\"trash-context\">{}</p>",esc(&context.join(" / "))));
-            if db.list_permission(&actor,&root.list_id)? >= 2 {
-                body.push_str(&format!("<button class=\"restore\" data-id=\"{}\" data-revision=\"{}\" {}>{}</button>",esc(&root.id),root.revision,if blocked { "disabled title=\"Restore the deleted parent first\"" } else { "" },if blocked { "Restore parent first" } else { "Restore" }));
-            }
-            body.push_str("</div><ul class=\"trash-tree\">");
-            for (task,depth) in tree {
-                body.push_str(&format!(r#"<li style="--depth:{}"><span aria-hidden="true">{}</span><span class="priority-title" data-priority="{}">{}</span></li>"#,depth.min(30),if depth>0 {"↳"} else {""},priorities.get(&task.id).copied().unwrap_or(3),esc(&task.title)));
-            }
-            body.push_str(&format!("</ul><p class=\"trash-summary\">{} task{} · Restores to the original location</p></article>",count,if count==1 {""} else {"s"}));
-        }
-        if page > 1 || more {
-        body.push_str("<nav class=\"trash-pagination\" aria-label=\"Trash pages\">");
-        if page>1 { body.push_str(&format!("<a href=\"/trash?page={}&amp;spaces={}\">← Previous</a>",page-1,esc(&selected))); }
-        body.push_str(&format!("<span>Page {page}</span>"));
-        if more { body.push_str(&format!("<a href=\"/trash?page={}&amp;spaces={}\">Next →</a>",page+1,esc(&selected))); }
-        body.push_str("</nav>");
-        }
-        body.push_str("<script type=\"module\" src=\"/assets/review.js\"></script>");
-        Ok(body)
-    }).await?;
-    scheduling_http::render_feature(&s, &h, "Trash", body, false).await
-}
-
 fn session_cookie(h: &HeaderMap) -> Option<&str> {
     h.get(header::COOKIE)?
         .to_str()
@@ -1944,6 +1225,19 @@ async fn response_security(
         || req.uri().path().starts_with(static_assets::PALETTE_BASE)
         || req.uri().path() == env!("TODOER_ICONS_URL")
         || req.uri().path() == env!("TODOER_ICON_URL");
+    // Only selected list reads may be stored for offline browser access.
+    // Never attach a browser scope to requests carrying agent credentials.
+    let path = req.uri().path();
+    let offline_account = if method == "GET"
+        && !req.headers().contains_key(header::AUTHORIZATION)
+        && (path == "/api/v1/session"
+            || path.starts_with("/api/v1/organization/lists/")
+            || (path.starts_with("/api/v1/lists/") && path.ends_with("/board")))
+    {
+        s.auth(req.headers(), false).ok()
+    } else {
+        None
+    };
     let public_asset =
         req.uri().path().starts_with("/assets/") || req.uri().path() == "/favicon.ico";
     let browser_page = method == "GET"
@@ -1986,6 +1280,12 @@ async fn response_security(
         "{}",
         json!({"event":"http","request_id":request_id,"method":method,"status":res.status().as_u16(),"duration_ms":started.elapsed().as_millis()})
     );
+    if let Some(account) = offline_account
+        && res.status().is_success()
+        && let Ok(value) = account.parse()
+    {
+        res.headers_mut().insert("x-todoer-account", value);
+    }
     let cacheable = res.status().is_success() || res.status() == StatusCode::NOT_MODIFIED;
     let cache_policy = if versioned_asset && cacheable {
         "public, max-age=31536000, immutable"
@@ -2158,15 +1458,6 @@ where
     }
 }
 
-#[derive(Template)]
-#[template(path = "capture.html")]
-struct CapturePage {
-    account_id: String,
-    lists: Vec<List>,
-    selected: String,
-    csrf: String,
-    key: String,
-}
 #[derive(Deserialize, Default)]
 struct CaptureContext {
     list: Option<String>,
@@ -2176,60 +1467,14 @@ async fn capture_page(
     h: HeaderMap,
     Query(q): Query<CaptureContext>,
 ) -> Result<Response, ApiError> {
-    let Ok(actor) = s.auth(&h, false) else {
+    let Ok(_) = s.auth(&h, false) else {
         let mut next = "/capture".to_owned();
         if let Some(list) = q.list {
             next.push_str(&format!("?list={}", encode_query(&list)));
         }
         return Ok(Redirect::to(&format!("/signin?next={}", encode_query(&next))).into_response());
     };
-    let account_id = actor.clone();
-    let (lists, selected) = s
-        .run(move |db| {
-            let mut lists = db.lists(&actor)?;
-            lists.retain(|l| {
-                db.list_permission(&actor, &l.id)
-                    .is_ok_and(|rank| rank >= 2)
-            });
-            let inbox = db.personal_inbox(&actor)?;
-            if !lists.iter().any(|list| list.id == inbox) {
-                lists.insert(
-                    0,
-                    List {
-                        id: inbox.clone(),
-                        title: "Inbox".into(),
-                        description: "Capture first. Plan or file when ready.".into(),
-                        revision: 0,
-                    },
-                );
-            }
-            let selected = q
-                .list
-                .map(|id| crate::defaults::resolve(&db.conn, "list", &id))
-                .transpose()?
-                .filter(|id| lists.iter().any(|list| list.id == *id))
-                .unwrap_or(inbox);
-            Ok((lists, selected))
-        })
-        .await?;
-    Ok(Html(
-        CapturePage {
-            account_id,
-            lists,
-            selected,
-            csrf: s.csrf_for(&h),
-            key: uuid::Uuid::new_v4().to_string(),
-        }
-        .render()
-        .map_err(|_| {
-            ApiError(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "template",
-                "Capture render failed".into(),
-            )
-        })?,
-    )
-    .into_response())
+    spa::shell(State(s), h).await
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2273,16 +1518,7 @@ async fn capture_form(
     Ok(Redirect::to(&format!("/lists/{list}")))
 }
 
-#[derive(Template)]
-#[template(path = "not-found.html")]
-struct NotFoundPage {
-    sidebar: Option<Sidebar>,
-}
-async fn not_found(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    req: axum::extract::Request,
-) -> Result<Response, ApiError> {
+async fn not_found(req: axum::extract::Request) -> Result<Response, ApiError> {
     if req.uri().path().starts_with("/api/") {
         return Ok((
             StatusCode::NOT_FOUND,
@@ -2290,135 +1526,9 @@ async fn not_found(
         )
             .into_response());
     }
-    let sidebar = if let Ok(actor) = s.auth(&h, false) {
-        let csrf = s.csrf_for(&h);
-        Some(s.run(move |db| build_sidebar(db, &actor, "", csrf)).await?)
-    } else {
-        None
-    };
-    let html = NotFoundPage { sidebar }
-        .render()
-        .map_err(|_| Error::Invalid("Could not render page".into()))?;
-    Ok((StatusCode::NOT_FOUND, Html(html)).into_response())
+    Ok((StatusCode::NOT_FOUND,Html(r#"<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta property="og:image" content="/og/default.png"><title>Page not found · Todoer</title><link rel="stylesheet" href="/assets/app.css"></head><body><main><h1>Page not found.</h1><a href="/">Return to Todoer</a></main></body></html>"#)).into_response())
 }
 
 #[cfg(test)]
 #[path = "ai_billing_integration_tests.rs"]
 mod ai_billing_integration_tests;
-
-#[cfg(test)]
-mod list_rows_tests {
-    use super::*;
-    use crate::core::{Change, NewTask};
-    use crate::workspace::SectionInput;
-
-    fn capture(db: &mut Store, title: &str, parent_id: Option<String>) -> Task {
-        db.capture(
-            "dev",
-            title,
-            Capture {
-                list_id: "inbox".into(),
-                tasks: vec![NewTask {
-                    title: title.into(),
-                    description: String::new(),
-                    parent_id,
-                }],
-            },
-        )
-        .unwrap()
-        .remove(0)
-    }
-
-    #[test]
-    fn list_rows_hide_descendants_but_keep_leaf_progress_and_task_data() {
-        let mut db = Store::memory().unwrap();
-        db.seed_dev().unwrap();
-        let root = capture(&mut db, "Buy milk", None);
-        let child = capture(&mut db, "Two cartons", Some(root.id.clone()));
-        let grandchild = capture(&mut db, "Whole milk", Some(child.id.clone()));
-        let other = capture(&mut db, "Bread", None);
-        let section = db
-            .create_section(
-                "dev",
-                "inbox",
-                SectionInput {
-                    title: "Shopping Today".into(),
-                    description: "Homegrown".into(),
-                },
-            )
-            .unwrap();
-        db.set_section("dev", &root.id, root.revision, Some(section.id.clone()))
-            .unwrap();
-        let grandchild_revision = crate::core::task(&db.conn, &grandchild.id)
-            .unwrap()
-            .revision;
-        db.update(
-            "dev",
-            &grandchild.id,
-            Change {
-                revision: grandchild_revision,
-                complete: Some(true),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let (groups, count) = grouped_rows(&db, "dev", "inbox", false).unwrap();
-        assert_eq!(count, 2);
-        assert_eq!(groups[0].tasks.len(), 1);
-        assert_eq!(groups[0].tasks[0].id, other.id);
-        let group = groups.iter().find(|group| group.id == section.id).unwrap();
-        assert_eq!(group.tasks.len(), 1);
-        assert_eq!(group.tasks[0].id, root.id);
-        assert_eq!(group.slug, "shopping-today");
-        assert_eq!((group.completed, group.total, group.progress), (1, 1, 100));
-        let html = TaskRows {
-            capture_html: String::new(),
-            groups,
-            can_write: true,
-        }
-        .render()
-        .unwrap();
-        assert!(html.contains(&format!("data-id=\"{}\"", root.id)));
-        assert!(!html.contains(&format!("data-id=\"{}\"", child.id)));
-        assert!(!html.contains(&format!("data-id=\"{}\"", grandchild.id)));
-        let stored = db.tasks("dev", "inbox").unwrap();
-        assert_eq!(stored.len(), 4);
-        assert_eq!(
-            stored
-                .iter()
-                .find(|task| task.id == child.id)
-                .unwrap()
-                .parent_id
-                .as_deref(),
-            Some(root.id.as_str())
-        );
-    }
-
-    #[test]
-    fn completed_preference_filters_rows_without_changing_progress() {
-        let mut db = Store::memory().unwrap();
-        db.seed_dev().unwrap();
-        let completed = capture(&mut db, "Finished item", None);
-        capture(&mut db, "Open item", None);
-        db.update(
-            "dev",
-            &completed.id,
-            Change {
-                revision: completed.revision,
-                complete: Some(true),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let (hidden, _) = grouped_rows(&db, "dev", "inbox", true).unwrap();
-        let (shown, _) = grouped_rows(&db, "dev", "inbox", false).unwrap();
-        assert_eq!(hidden[0].tasks.len(), 1);
-        assert_eq!(shown[0].tasks.len(), 2);
-        assert_eq!((hidden[0].completed, hidden[0].total), (1, 2));
-        let mut headers = HeaderMap::new();
-        assert!(hide_completed(&headers, "dev"));
-        headers.insert(header::COOKIE, "todoer_completed=646576.0".parse().unwrap());
-        assert!(!hide_completed(&headers, "dev"));
-        assert!(hide_completed(&headers, "another account"));
-    }
-}

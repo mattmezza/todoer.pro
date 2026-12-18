@@ -4,20 +4,8 @@ use crate::jobs::{JobPage, JobQuery};
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/jobs", get(api))
-        .route("/settings/jobs", get(page))
+        .route("/settings/jobs", get(super::settings_api::shell))
 }
-fn esc(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-fn instant(value: i64) -> String {
-    format!("<time data-unix-time=\"{value}\"></time>")
-}
-
 async fn load(s: &AppState, h: &HeaderMap, q: JobQuery) -> Result<JobPage, ApiError> {
     let actor = s.auth(h, false)?;
     s.run(move |db| db.job_status(&actor, q)).await
@@ -33,156 +21,6 @@ async fn api(
     )
         .into_response())
 }
-async fn page(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Query(q): Query<JobQuery>,
-) -> Result<Response, ApiError> {
-    if h.contains_key(header::AUTHORIZATION) {
-        return Err(Error::Forbidden.into());
-    }
-    let status = q.status.clone().unwrap_or_default();
-    let limit = q.limit.unwrap_or(25);
-    let paged = q.cursor.is_some();
-    let result = load(&s, &h, q).await?;
-    let mut content = String::from(
-        r#"<form method="get" class="delivery-toolbar"><label>Show<select name="status">"#,
-    );
-    for (value, label) in [
-        ("", "All deliveries"),
-        ("failed", "Needs attention"),
-        ("pending", "Waiting"),
-        ("leased", "Sending"),
-        ("dead", "Stopped"),
-        ("cancelled", "Cancelled"),
-        ("delivered", "Delivered reminders"),
-        ("sent", "Sent"),
-    ] {
-        content.push_str(&format!(
-            "<option value=\"{value}\" {}>{label}</option>",
-            if status == value { "selected" } else { "" }
-        ));
-    }
-    content.push_str(&format!(r#"</select></label><input type="hidden" name="limit" value="{limit}"><button class="secondary">Apply filter</button><button type="button" data-refresh-deliveries class="delivery-refresh" title="Refresh this view"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#repeat"/></svg>Refresh</button></form>"#));
-    if result.items.is_empty() {
-        let message = if status.is_empty() {
-            "Reminders, summaries, and invitations will appear here when there’s something to send."
-        } else {
-            "There are no deliveries matching this filter."
-        };
-        content.push_str(&format!(r#"<section class="settings-preference-card settings-empty delivery-empty"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#check"/></svg><h2>{}</h2><p>{message}</p></section>"#, if status.is_empty() { "Nothing to send yet" } else { "All clear here" }));
-    } else {
-        content.push_str(r#"<div class="delivery-list" aria-label="Delivery status">"#);
-    }
-    for row in &result.items {
-        let title = match row.kind.as_str() {
-            "daily" => "Daily summary".into(),
-            "weekly" => "Weekly summary".into(),
-            "reminder" => "Task reminder".into(),
-            "invitation" => "Sharing invitation".into(),
-            _ => row.kind.replace('_', " "),
-        };
-        let channel = match row.channel.as_str() {
-            "email" => "Email",
-            "push" => "Push notification",
-            "in_app" => "In app",
-            _ => &row.channel,
-        };
-        let (label, tone, description) = match row.status.as_str() {
-            "pending" => (
-                "Waiting",
-                "waiting",
-                if row.attempts == 0 {
-                    "Waiting for its scheduled time or quiet hours to end."
-                } else {
-                    "Waiting for another delivery attempt."
-                },
-            ),
-            "leased" => ("Sending", "waiting", "This delivery is being processed."),
-            "dead" => (
-                "Stopped",
-                "warning",
-                "Delivery has stopped. See the details below.",
-            ),
-            "cancelled" => ("Cancelled", "neutral", "This delivery was cancelled."),
-            "delivered" | "sent" => ("Sent", "success", "Accepted for delivery."),
-            _ => (row.status.as_str(), "neutral", ""),
-        };
-        content.push_str(&format!(r#"<article class="settings-preference-card delivery-entry"><header><span class="settings-card-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#{}"/></svg></span><div><h2>{}</h2><span class="muted delivery-channel">{}</span></div><span class="delivery-badge delivery-{}">{}</span></header><p class="delivery-description">{}</p>"#, if row.channel == "email" { "inbox" } else { "bell" }, esc(&title), esc(channel), tone, esc(label), esc(description)));
-        if let Some(code) = row.failure_code.as_deref() {
-            let reason = match code {
-                "subscription_expired" => {
-                    "A browser subscription expired. Enable it again in Devices."
-                }
-                "provider_temporarily_unavailable" => {
-                    "The delivery service was temporarily unavailable."
-                }
-                "provider_rejected_delivery" => "The delivery service rejected the last attempt.",
-                "retry_exhausted" => "The retry limit was reached.",
-                "device_delivery_failed" => "One or more devices could not be reached.",
-                _ => "The last attempt could not be confirmed.",
-            };
-            content.push_str(&format!(r#"<p class="delivery-reason"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#info"/></svg>{reason}</p>"#));
-        }
-        if row.status == "pending" {
-            content.push_str(&format!(
-                r#"<p class="delivery-schedule"><span>Next eligible attempt</span>{}</p>"#,
-                instant(row.available_at)
-            ));
-        }
-        if row.channel == "push" {
-            content.push_str(&format!(r#"<div class="device-delivery-counts"><span>{} waiting</span><span>{} sent</span><span>{} stopped</span></div>"#, row.devices_pending, row.devices_sent, row.devices_dead));
-        }
-        content.push_str(&format!(r#"<details class="delivery-details"><summary>Delivery details</summary><dl><div><dt>Attempts</dt><dd>{}</dd></div><div><dt>Available since</dt><dd>{}</dd></div>"#, row.attempts, instant(row.available_at)));
-        if let Some(until) = row.lease_until {
-            content.push_str(&format!(
-                "<div><dt>Processing window ends</dt><dd>{}</dd></div>",
-                instant(until)
-            ));
-        }
-        content.push_str(&format!(r#"<div><dt>Reference</dt><dd><code>{} / {}</code></dd></div></dl></details></article>"#, esc(&row.source), esc(&row.id)));
-    }
-    if !result.items.is_empty() {
-        content.push_str("</div>");
-    }
-    if paged || result.next_cursor.is_some() {
-        content.push_str(r#"<nav class="delivery-pagination" aria-label="Delivery pages">"#);
-        if paged {
-            let mut query =
-                reqwest::Url::parse("https://pagination.invalid/settings/jobs").unwrap();
-            query
-                .query_pairs_mut()
-                .append_pair("status", &status)
-                .append_pair("limit", &limit.to_string());
-            content.push_str(&format!(
-                r#"<a href="{}">Back to first page</a>"#,
-                esc(&format!("{}?{}", query.path(), query.query().unwrap()))
-            ));
-        }
-        if let Some(cursor) = result.next_cursor {
-            let mut query =
-                reqwest::Url::parse("https://pagination.invalid/settings/jobs").unwrap();
-            query
-                .query_pairs_mut()
-                .append_pair("cursor", &cursor)
-                .append_pair("status", &status)
-                .append_pair("limit", &limit.to_string());
-            content.push_str(&format!(
-                r#"<a class="secondary" href="{}">More deliveries →</a>"#,
-                esc(&format!("{}?{}", query.path(), query.query().unwrap()))
-            ));
-        }
-        content.push_str("</nav>");
-    }
-    content.push_str(r#"<div class="settings-footer-help"><a href="/settings/notifications">Manage notifications <span aria-hidden="true">→</span></a><details><summary>About delivery statuses</summary><p>This is a record of reminders, summaries, and invitations. Sent means the delivery service accepted the message; it doesn’t confirm that it was read. “Needs attention” includes deliveries with a previous failed attempt, even if a later attempt succeeded.</p><p>Deliveries are grouped by type, rather than ordered by date. Refresh checks for updates without sending anything.</p></details></div><script type="module" src="/assets/delivery-settings.js"></script>"#);
-    let mut response =
-        super::scheduling_http::render_settings(&s, &h, "Delivery", content, "jobs").await?;
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, "no-store, private".parse().unwrap());
-    Ok(response)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,8 +131,8 @@ mod tests {
         assert!(body.contains("delivery_failed_or_ambiguous"));
         let (status, html, _) = f.get("/settings/jobs", None).await;
         assert_eq!(status, StatusCode::OK);
-        assert!(html.contains("Delivery status"));
-        assert!(html.contains("aria-label=\"Settings\""));
+        assert!(html.contains("Enable JavaScript to open Todoer"));
+        assert!(!html.contains("own-job"));
         assert!(!html.contains("secret"));
         assert!(!html.contains("other-job"));
         let (status, body, _) = f.get("/api/v1/jobs", Some(&f.other.token)).await;

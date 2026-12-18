@@ -171,7 +171,7 @@ mod tests {
         ));
         for (path, status, policy) in [
             (
-                format!("{BASE}site.js"),
+                format!("{SCRIPT_BASE}site.js"),
                 StatusCode::OK,
                 "public, max-age=31536000, immutable",
             ),

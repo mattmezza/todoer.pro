@@ -4,64 +4,13 @@ use chrono::NaiveDate;
 use rusqlite::params;
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/inbox", get(inbox_page))
-        .route("/plan", get(plan_page))
+        .route("/inbox", get(spa::shell))
+        .route("/plan", get(spa::shell))
         .route("/api/v1/inbox", get(intake))
         .route("/api/v1/tasks/{id}/inbox", axum::routing::put(settle_inbox))
         .route("/api/v1/plan", get(plan))
         .route("/api/v1/tasks/{id}/placement", axum::routing::put(place))
         .route("/api/v1/triage/destinations", get(destinations))
-}
-#[derive(Template)]
-#[template(path = "planning-workbench.html")]
-struct Workbench {
-    sidebar: Sidebar,
-    title: String,
-    description: String,
-    mode: String,
-    timezone: String,
-    week_start: u32,
-}
-async fn page(s: AppState, h: HeaderMap, mode: &str) -> Result<Response, ApiError> {
-    let actor = match s.auth(&h, false) {
-        Ok(v) => v,
-        Err(_) => return Ok(Redirect::to("/signin").into_response()),
-    };
-    let a = actor.clone();
-    let csrf = s.csrf_for(&h);
-    let (sidebar, prefs) = s
-        .run(move |db| {
-            Ok((
-                build_sidebar(db, &a, "", csrf)?,
-                db.notification_preferences(&a)?,
-            ))
-        })
-        .await?;
-    let inbox = mode == "inbox";
-    Ok(Html(
-        Workbench {
-            sidebar,
-            title: if inbox { "Inbox" } else { "Plan" }.into(),
-            description: if inbox {
-                "A place for new tasks. Give each one your attention, then settle it."
-            } else {
-                "Make room for the things that matter."
-            }
-            .into(),
-            mode: mode.into(),
-            timezone: prefs.timezone,
-            week_start: prefs.week_start,
-        }
-        .render()
-        .map_err(|_| Error::Invalid("Could not render planning".into()))?,
-    )
-    .into_response())
-}
-async fn inbox_page(State(s): State<AppState>, h: HeaderMap) -> Result<Response, ApiError> {
-    page(s, h, "inbox").await
-}
-async fn plan_page(State(s): State<AppState>, h: HeaderMap) -> Result<Response, ApiError> {
-    page(s, h, "plan").await
 }
 #[derive(Deserialize, Default)]
 struct InboxPageQuery {

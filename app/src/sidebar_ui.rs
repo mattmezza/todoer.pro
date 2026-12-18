@@ -1,66 +1,8 @@
 use super::*;
 use rusqlite::OptionalExtension;
-#[derive(Clone)]
-pub(super) struct SidebarList {
-    pub id: String,
-    pub title: String,
-    pub slug: String,
-    pub color: String,
-    pub emoji: String,
-}
-#[derive(Clone)]
-pub(super) struct SidebarSpace {
-    pub writable: bool,
-    pub id: String,
-    pub title: String,
-    pub slug: String,
-}
-pub(super) struct SidebarFavorite {
-    pub kind: String,
-    pub id: String,
-    pub title: String,
-    pub slug: String,
-    pub color: String,
-    pub emoji: String,
-    pub initials: String,
-}
-pub(super) struct Sidebar {
-    pub archive_note: String,
-    pub archive_revision: i64,
-    pub can_restore_list: bool,
-    pub space_overview: bool,
-    pub font: String,
-    pub theme: String,
-    pub preferences: String,
-    pub show_favorites: bool,
-    pub swipe_left: String,
-    pub swipe_right: String,
-    pub collapsed_sections: String,
-    pub is_platform_admin: bool,
-    pub settings_section: String,
-    pub favorites: Vec<SidebarFavorite>,
-    pub favorite_ids: Vec<String>,
-    pub favorite_space_ids: Vec<String>,
-    pub list_is_favorite: bool,
-    pub account_id: String,
-    pub lists: Vec<SidebarList>,
-    pub spaces: Vec<SidebarSpace>,
-    pub menu_spaces: Vec<SidebarSpace>,
-    pub user_name: String,
-    pub user_initial: String,
-    pub avatar_url: String,
-    pub current_workspace_label: String,
-    pub current_workspace_id: String,
-    pub current_list_id: String,
-    pub csrf: String,
-}
-pub(super) fn build_sidebar(
-    db: &Store,
-    actor: &str,
-    current_list: &str,
-    csrf: String,
-) -> Result<Sidebar, Error> {
-    let (user, _) = crate::core::actor_identity(&db.conn, actor)?;
+
+pub(super) fn session(db: &Store, actor: &str) -> Result<Value, Error> {
+    let user = crate::core::actor_user(&db.conn, actor, 1)?;
     let user_name: String =
         db.conn
             .query_row("SELECT name FROM users WHERE id=?1", [&user], |r| r.get(0))?;
@@ -97,207 +39,41 @@ pub(super) fn build_sidebar(
         _ => String::new(),
     };
     let slugs = db.entity_slugs(actor)?;
-    let mut editable = std::collections::HashSet::<String>::new();
-    let mut ranks = db
-        .conn
-        .prepare("SELECT workspace_id FROM actor_workspace_access WHERE actor_id=?1 AND rank>=2")?;
-    for row in ranks.query_map([actor], |r| r.get::<_, String>(0))? {
-        editable.insert(row?);
-    }
-    let archived_spaces = db.conn.prepare("SELECT workspace_id FROM workspace_lifecycle WHERE archived=1 OR deleted_at IS NOT NULL")?
-        .query_map([], |r| r.get::<_, String>(0))?.collect::<Result<std::collections::HashSet<_>, _>>()?;
-    let active_lists = db.conn.prepare("SELECT l.id FROM lists l JOIN actor_list_access a ON a.list_id=l.id WHERE a.actor_id=?1 AND l.archived=0 AND NOT EXISTS (SELECT 1 FROM workspace_lifecycle w WHERE w.workspace_id=l.workspace_id AND (w.archived=1 OR w.deleted_at IS NOT NULL))")?
-        .query_map([actor], |r| r.get::<_, String>(0))?.collect::<Result<std::collections::HashSet<_>, _>>()?;
-    let spaces = db
-        .workspaces(actor)?
-        .into_iter()
-        .filter(|w| !archived_spaces.contains(&w.id))
-        .map(|w| SidebarSpace {
-            writable: editable.contains(&w.id),
-            id: w.id.clone(),
-            slug: slugs
-                .workspaces
-                .get(&w.id)
-                .cloned()
-                .unwrap_or_else(|| w.title.to_lowercase()),
-            title: w.title,
-        })
-        .collect::<Vec<_>>();
-    let mut colors = std::collections::HashMap::<String, String>::new();
-    let mut emojis = std::collections::HashMap::<String, String>::new();
-    let mut q=db.conn.prepare("SELECT l.id,coalesce(l.color_hex,l.color,'blue'),l.emoji FROM lists l JOIN actor_list_access a ON a.list_id=l.id WHERE a.actor_id=?1")?;
-    for row in q.query_map([actor], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-        ))
-    })? {
-        let (id, color, emoji) = row?;
-        emojis.insert(id.clone(), emoji);
-        colors.insert(id, color);
-    }
-    let workspace: Option<String> = db
-        .conn
-        .query_row(
-            "SELECT workspace_id FROM lists WHERE id=?1",
-            [current_list],
-            |r| r.get(0),
-        )
-        .optional()?
-        .flatten();
-    let current_workspace_label = spaces
-        .iter()
-        .find(|s| Some(&s.id) == workspace.as_ref())
-        .map(|s| format!("@{}", s.slug))
-        .unwrap_or(masked_email);
-    let lists = db
-        .lists(actor)?
-        .into_iter()
-        .filter(|l| active_lists.contains(&l.id))
-        .filter(|l| {
-            workspace.as_ref().is_some_and(|w| {
-                db.conn
-                    .query_row(
-                        "SELECT workspace_id=?2 FROM lists WHERE id=?1",
-                        rusqlite::params![l.id, w],
-                        |r| r.get::<_, bool>(0),
-                    )
-                    .unwrap_or(false)
-            })
-        })
-        .map(|l| SidebarList {
-            id: l.id.clone(),
-            slug: slugs
-                .lists
-                .get(&l.id)
-                .cloned()
-                .unwrap_or_else(|| l.title.to_lowercase()),
-            emoji: emojis.get(&l.id).cloned().unwrap_or_default(),
-            color: colors.remove(&l.id).unwrap_or_else(|| "blue".into()),
-            title: l.title,
-        })
-        .collect();
-    let personal_favorites = db.favorites(actor)?;
-    let favorite_ids: Vec<String> = personal_favorites
-        .iter()
-        .filter(|f| f.kind == "list" && active_lists.contains(&f.id))
-        .map(|f| f.id.clone())
-        .collect();
-    let favorite_space_ids = personal_favorites
-        .iter()
-        .filter(|f| f.kind == "workspace")
-        .map(|f| f.id.clone())
-        .collect();
-    let favorites = personal_favorites
-        .into_iter()
-        .filter(|f| {
-            (f.kind == "list" && active_lists.contains(&f.id))
-                || (f.kind == "workspace" && spaces.iter().any(|space| space.id == f.id))
-        })
-        .map(|f| {
-            let slug = if f.kind == "workspace" {
-                slugs.workspaces.get(&f.id)
-            } else {
-                slugs.lists.get(&f.id)
-            }
-            .cloned()
-            .unwrap_or_else(|| f.title.to_lowercase());
-            let initials = f
-                .title
-                .split_whitespace()
-                .filter_map(|part| part.chars().next())
-                .take(2)
-                .flat_map(char::to_uppercase)
-                .collect();
-            let color = if f.kind == "list" {
-                db.list_color(actor, &f.id)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| "blue".into())
-            } else {
-                String::new()
-            };
-            let emoji = emojis.get(&f.id).cloned().unwrap_or_default();
-            SidebarFavorite {
-                emoji,
-                kind: f.kind,
-                id: f.id,
-                title: f.title,
-                slug,
-                color,
-                initials,
-            }
-        })
-        .collect();
-    let menu_spaces = spaces
-        .iter()
-        .filter(|s| Some(&s.id) == workspace.as_ref())
-        .chain(spaces.iter().filter(|s| Some(&s.id) != workspace.as_ref()))
-        .filter(|s| !archived_spaces.contains(&s.id))
-        .take(10)
-        .cloned()
-        .collect();
-    let is_platform_admin = !actor.starts_with("credential:")
-        && crate::account_security::is_admin(&db.conn, &user).map_err(|_| Error::Forbidden)?;
-    let archive_note = if current_list.is_empty() {
-        String::new()
-    } else {
-        db.list_archive_note(actor, current_list)?
-            .unwrap_or_default()
-    };
-    let archive_revision = if archive_note.is_empty() {
-        0
-    } else {
-        db.list_info(actor, current_list)?.list.revision
-    };
-    let can_restore_list = !archive_note.is_empty()
-        && !archive_note.starts_with("Archived space")
-        && db.list_info(actor, current_list)?.archived
-        && db.list_permission(actor, current_list)? >= 2;
-    let preferences = db.notification_preferences(actor)?;
-    Ok(Sidebar {
-        archive_note,
-        archive_revision,
-        can_restore_list,
-        preferences: json!({"timezone": preferences.timezone, "week_start": preferences.week_start, "fun_animations": preferences.fun_animations, "fun_animation": preferences.fun_animation}).to_string(),
-        font: preferences.font,
-        theme: preferences.theme,
-        show_favorites: preferences.show_favorites,
-        swipe_left: preferences.swipe_left,
-        swipe_right: preferences.swipe_right,
-        collapsed_sections: serde_json::to_string(&preferences.collapsed_sections)
-            .unwrap_or_default(),
-        is_platform_admin,
-        menu_spaces,
-        space_overview: false,
-        settings_section: String::new(),
-        list_is_favorite: favorite_ids.iter().any(|id| id == current_list),
-        favorite_ids,
-        favorite_space_ids,
-        favorites,
-        account_id: user,
-        lists,
-        spaces: spaces.clone(),
-        user_initial: user_name
-            .chars()
-            .next()
-            .unwrap_or('T')
-            .to_uppercase()
-            .collect(),
-        user_name,
-        avatar_url,
-        current_workspace_id: spaces
-            .iter()
-            .find(|s| Some(&s.id) == workspace.as_ref())
-            .map(|s| s.id.clone())
-            .unwrap_or_default(),
-        current_workspace_label,
-        current_list_id: current_list.into(),
-        csrf,
-    })
-}
 
+    let mut query=db.conn.prepare("SELECT w.id,w.title,a.rank FROM workspaces w JOIN actor_workspace_access a ON a.workspace_id=w.id AND a.actor_id=?1
+        LEFT JOIN workspace_lifecycle l ON l.workspace_id=w.id WHERE coalesce(l.archived,0)=0 AND l.deleted_at IS NULL ORDER BY lower(w.title),w.id")?;
+    let spaces=query.query_map([actor],|r|{
+        let id=r.get::<_,String>(0)?;
+        Ok(json!({"id":id,"title":r.get::<_,String>(1)?,"slug":slugs.workspaces.get(&id),"writable":r.get::<_,i64>(2)? >=2}))
+    })?.collect::<Result<Vec<_>,_>>()?;
+    let mut query=db.conn.prepare("SELECT l.id,l.title,l.emoji,coalesce(l.color_hex,l.color,'blue'),w.workspace_id,a.rank,p.short_id
+        FROM lists l JOIN actor_list_access a ON a.list_id=l.id AND a.actor_id=?1
+        LEFT JOIN actor_workspace_access w ON w.workspace_id=l.workspace_id AND w.actor_id=?1
+        LEFT JOIN workspace_lifecycle x ON x.workspace_id=l.workspace_id
+        LEFT JOIN list_public_ids p ON p.list_id=l.id
+        WHERE l.archived=0 AND coalesce(x.archived,0)=0 AND x.deleted_at IS NULL ORDER BY l.position,l.id")?;
+    let lists=query.query_map([actor],|r|{
+        let id=r.get::<_,String>(0)?;
+        Ok(json!({"id":id,"title":r.get::<_,String>(1)?,"slug":slugs.lists.get(&id),"emoji":r.get::<_,String>(2)?,"color":r.get::<_,String>(3)?,"workspace_id":r.get::<_,Option<String>>(4)?,"writable":r.get::<_,i64>(5)? >=2,"reference":r.get::<_,Option<String>>(6)?}))
+    })?.collect::<Result<Vec<_>,_>>()?;
+    let visible = spaces
+        .iter()
+        .chain(&lists)
+        .filter_map(|v| v["id"].as_str())
+        .collect::<std::collections::HashSet<_>>();
+    let favorites = db
+        .favorites(actor)?
+        .into_iter()
+        .filter(|f| visible.contains(f.id.as_str()))
+        .collect::<Vec<_>>();
+    let admin = !actor.starts_with("credential:")
+        && crate::account_security::is_admin(&db.conn, &user).map_err(|_| Error::Forbidden)?;
+    Ok(
+        json!({"account_id":user,"user_name":user_name,"avatar_url":avatar_url,"account_label":masked_email,
+        "prefs":db.notification_preferences(actor)?,"spaces":spaces,"lists":lists,"favorites":favorites,
+        "is_platform_admin":admin,"inbox_id":db.personal_inbox(actor)?,"cursor":super::spa::cursor(db,actor)?}),
+    )
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,45 +88,49 @@ mod tests {
             )
             .unwrap();
         assert!(
-            build_sidebar(&db, "dev", "inbox", String::new())
+            session(&db, "dev").unwrap()["favorites"]
+                .as_array()
                 .unwrap()
-                .favorites
                 .iter()
-                .any(|l| l.id == "inbox")
+                .any(|l| l["id"] == "inbox")
         );
         db.conn
             .execute("UPDATE lists SET archived=1 WHERE id='inbox'", [])
             .unwrap();
-        let sidebar = build_sidebar(&db, "dev", "inbox", String::new()).unwrap();
-        assert!(sidebar.lists.iter().all(|l| l.id != "inbox"));
-        assert!(sidebar.favorites.is_empty());
-        assert!(sidebar.favorite_ids.is_empty());
-        assert!(!sidebar.archive_note.is_empty());
+        let sidebar = session(&db, "dev").unwrap();
+        assert!(
+            sidebar["lists"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|l| l["id"] != "inbox")
+        );
+        assert!(sidebar["favorites"] == json!([]));
     }
     #[test]
     fn platform_admin_menu_follows_the_live_account_role() {
         let mut db = Store::memory().unwrap();
         db.seed_dev().unwrap();
         assert!(
-            !build_sidebar(&db, "dev", "", String::new())
+            !session(&db, "dev").unwrap()["is_platform_admin"]
+                .as_bool()
                 .unwrap()
-                .is_platform_admin
         );
         db.conn
             .execute("INSERT INTO auth_admins(user_id) VALUES('dev')", [])
             .unwrap();
         assert!(
-            build_sidebar(&db, "dev", "", String::new())
+            session(&db, "dev").unwrap()["is_platform_admin"]
+                .as_bool()
                 .unwrap()
-                .is_platform_admin
         );
         db.conn
             .execute("DELETE FROM auth_admins WHERE user_id='dev'", [])
             .unwrap();
         assert!(
-            !build_sidebar(&db, "dev", "", String::new())
+            !session(&db, "dev").unwrap()["is_platform_admin"]
+                .as_bool()
                 .unwrap()
-                .is_platform_admin
         );
     }
     #[test]
@@ -378,16 +158,23 @@ mod tests {
                 },
             )
             .unwrap();
-        let sidebar = build_sidebar(&db, "dev", &list.id, "synthetic-csrf".into()).unwrap();
-        assert_eq!(sidebar.current_workspace_label, "@personal-work");
-        let global = build_sidebar(&db, "dev", "", String::new()).unwrap();
-        assert_eq!(global.current_workspace_label, "US***ER@EXAMPLE.INVALID");
-        assert!(global.current_workspace_id.is_empty());
+        let sidebar = session(&db, "dev").unwrap();
+        assert_eq!(sidebar["spaces"][0]["slug"], "personal-work");
+        assert!(
+            sidebar["lists"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|l| l["id"] == list.id)
+        );
+        let global = session(&db, "dev").unwrap();
+        assert_eq!(global["account_label"], "US***ER@EXAMPLE.INVALID");
+
         assert_eq!(
-            sidebar.avatar_url,
+            sidebar["avatar_url"].as_str().unwrap(),
             "https://www.gravatar.com/avatar/34657fd697457c69244beb91db2c5bc3ae65ac924fd3f7843b9816057ab9f988?s=80&d=404"
         );
-        assert!(!sidebar.avatar_url.contains("user@"));
+        assert!(!sidebar["avatar_url"].as_str().unwrap().contains("user@"));
     }
     #[test]
     fn google_profile_uses_provider_picture_and_never_gravatar() {
@@ -395,18 +182,16 @@ mod tests {
         db.seed_dev().unwrap();
         db.conn.execute("INSERT INTO auth_identities(issuer,subject,user_id,email,picture_url) VALUES('https://accounts.google.com','subject','dev','user@example.test','https://lh3.googleusercontent.com/synthetic-photo')",[]).unwrap();
         assert_eq!(
-            build_sidebar(&db, "dev", "inbox", String::new())
-                .unwrap()
-                .avatar_url,
+            session(&db, "dev").unwrap()["avatar_url"].as_str().unwrap(),
             "https://lh3.googleusercontent.com/synthetic-photo"
         );
         db.conn
             .execute("UPDATE auth_identities SET picture_url=NULL", [])
             .unwrap();
         assert!(
-            build_sidebar(&db, "dev", "inbox", String::new())
+            session(&db, "dev").unwrap()["avatar_url"]
+                .as_str()
                 .unwrap()
-                .avatar_url
                 .is_empty()
         );
     }
@@ -440,9 +225,9 @@ mod tests {
                 [&list.id],
             )
             .unwrap();
-        let sidebar = build_sidebar(&db, "other", &list.id, "synthetic-csrf".into()).unwrap();
-        assert!(sidebar.spaces.is_empty());
-        assert!(!sidebar.current_workspace_label.contains("private"));
-        assert!(sidebar.avatar_url.is_empty());
+        let sidebar = session(&db, "other").unwrap();
+        assert!(sidebar["spaces"] == json!([]));
+        assert!(!sidebar.to_string().contains("Private workspace name"));
+        assert!(sidebar["avatar_url"].as_str().unwrap().is_empty());
     }
 }

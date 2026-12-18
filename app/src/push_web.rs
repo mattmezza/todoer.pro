@@ -2,7 +2,7 @@ use super::*;
 use crate::push::{PushTransport, RegisterDevice};
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/settings/devices", get(page))
+        .route("/settings/devices", get(super::settings_api::shell))
         .route("/api/v1/push/key", get(key))
         .route("/api/v1/push/devices", get(devices).post(register))
         .route("/api/v1/push/devices/{id}", axum::routing::delete(revoke))
@@ -118,40 +118,6 @@ async fn revoke_form(
     let (a, _) = session(&s, &h, true)?;
     s.run(move |db| db.revoke_push_device(&a, &id)).await?;
     Ok(Redirect::to("/settings/devices").into_response())
-}
-#[derive(askama::Template)]
-#[template(path = "devices-content.html")]
-struct DevicesContent {
-    configured: bool,
-    csrf: String,
-    opt_in: bool,
-    devices: Vec<crate::push::Device>,
-}
-async fn page(State(s): State<AppState>, h: HeaderMap) -> Result<Response, ApiError> {
-    let actor = s.auth(&h, false)?;
-    let configured = s.production.is_some() && s.push.is_some();
-    let settings = if configured {
-        Some(s.run(move |db| db.push_devices(&actor)).await?)
-    } else {
-        None
-    };
-    use askama::Template;
-    let body = DevicesContent {
-        configured,
-        csrf: s.csrf_for(&h),
-        opt_in: settings.as_ref().is_some_and(|settings| settings.opt_in),
-        devices: settings
-            .map(|settings| settings.devices)
-            .unwrap_or_default(),
-    }
-    .render()
-    .map_err(|_| Error::Invalid("Could not render devices".into()))?;
-    let mut response =
-        super::scheduling_http::render_settings(&s, &h, "Devices", body, "devices").await?;
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
-    Ok(response)
 }
 pub(super) fn start_push_worker(
     s: AppState,
@@ -307,9 +273,8 @@ mod tests {
                 .to_vec(),
         )
         .unwrap();
-        assert!(html.contains("Synthetic browser"));
-        assert!(html.contains("data-push-settings"));
-        assert!(html.contains(&format!("/settings/devices/{id}/revoke")));
+        assert!(html.contains("Enable JavaScript to open Todoer"));
+        assert!(!html.contains("Synthetic browser"));
         assert!(!html.contains("fcm.googleapis.com"));
 
         {
@@ -370,19 +335,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = String::from_utf8(
-            response
-                .into_body()
-                .collect()
-                .await
-                .unwrap()
-                .to_bytes()
-                .to_vec(),
-        )
-        .unwrap();
-        assert!(body.contains("Development sessions do not register"));
-        assert!(!body.contains("data-push-enable"));
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
         let response = super::super::router(state)
             .oneshot(
                 Request::builder()

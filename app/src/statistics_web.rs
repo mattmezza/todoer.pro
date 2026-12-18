@@ -15,7 +15,7 @@ struct QueryRange {
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/review.css", get(review_css))
-        .route("/review", get(review_page))
+        .route("/review", get(super::spa::shell))
         .route("/api/v1/review", get(review_json))
 }
 async fn review_css() -> impl IntoResponse {
@@ -26,13 +26,6 @@ async fn review_css() -> impl IntoResponse {
         ],
         REVIEW_CSS,
     )
-}
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
 }
 async fn review(s: &AppState, h: &HeaderMap, q: QueryRange) -> Result<WeeklyReview, ApiError> {
     let actor = s.auth(h, false)?;
@@ -129,189 +122,6 @@ async fn review_json(
         Json(review(&s, &h, q).await?),
     )
         .into_response())
-}
-async fn review_page(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Query(q): Query<QueryRange>,
-) -> Result<Response, ApiError> {
-    let list = q.list.clone();
-    let workspace = q.workspace.clone();
-    let selected = q.range.clone().unwrap_or_else(|| {
-        if q.from.is_some() || q.to.is_some() {
-            "custom".into()
-        } else {
-            "last_month".into()
-        }
-    });
-    let mut shortcuts =
-        String::from("<nav class=\"review-shortcuts\" aria-label=\"Review range\">");
-    for (key, label) in [
-        ("all", "All"),
-        ("ytd", "YTD"),
-        ("last_month", "Last month"),
-        ("mtd", "MTD"),
-        ("last_week", "Last week"),
-        ("wtd", "WTD"),
-        ("yesterday", "Yesterday"),
-        ("today", "Today"),
-        ("custom", "Custom"),
-    ] {
-        let mut url = reqwest::Url::parse("https://todoer.invalid/review").unwrap();
-        url.query_pairs_mut().append_pair("range", key);
-        if let Some(id) = &list {
-            url.query_pairs_mut().append_pair("list", id);
-        }
-        if let Some(id) = &workspace {
-            url.query_pairs_mut().append_pair("workspace", id);
-        }
-        if key == "custom" {
-            let fallback = Utc::now().date_naive().to_string();
-            url.query_pairs_mut()
-                .append_pair("from", q.from.as_deref().unwrap_or(&fallback))
-                .append_pair("to", q.to.as_deref().unwrap_or(&fallback));
-        }
-        shortcuts.push_str(&format!(
-            "<a href=\"/review?{}\" {}>{label}</a>",
-            esc(url.query().unwrap_or("")),
-            if selected == key {
-                "aria-current=\"page\""
-            } else {
-                ""
-            }
-        ));
-    }
-    shortcuts.push_str("</nav>");
-    let value = review(&s, &h, q).await?;
-    let mut bars = String::new();
-    let max = value
-        .daily
-        .iter()
-        .map(|d| d.completed_leaf)
-        .max()
-        .unwrap_or(0)
-        .max(1);
-    for (n, day) in value.daily.iter().enumerate() {
-        let x = 10.0 + (n as f64 + 0.125) * (780.0 / value.daily.len().max(1) as f64);
-        let width = (780.0 / value.daily.len().max(1) as f64 * 0.75).max(0.5);
-        let height = day.completed_leaf as f64 / max as f64 * 112.0;
-        bars.push_str(&format!("<rect x=\"{x:.2}\" y=\"{:.2}\" width=\"{width:.2}\" height=\"{height:.2}\"><title>{}: {} completed leaf tasks</title></rect>",130.0-height,esc(&day.date),day.completed_leaf));
-    }
-    let axis = if value.daily.len() <= 14 {
-        value
-            .daily
-            .iter()
-            .map(|day| {
-                let parsed = chrono::NaiveDate::parse_from_str(&day.date, "%Y-%m-%d")
-                    .expect("validated review date");
-                format!(
-                    "<span><small>{}</small>{}</span>",
-                    parsed.format("%a"),
-                    parsed.format("%d")
-                )
-            })
-            .collect::<String>()
-    } else {
-        format!(
-            "<span>{}</span><span>{}</span>",
-            esc(&value.from),
-            esc(&value.to)
-        )
-    };
-    let mut history = String::new();
-    for day in &value.daily {
-        history.push_str(&format!(
-            "<tr><th scope=\"row\">{}</th><td>{}</td></tr>",
-            esc(&day.date),
-            day.completed_leaf
-        ));
-    }
-    let trend = if value.overdue_trend.is_empty() {
-        "<p class=\"muted\">No overdue observations for this range yet. Daily recording starts when this version runs; earlier days are not reconstructed.</p>".into()
-    } else {
-        let mut rows = String::new();
-        for point in &value.overdue_trend {
-            let coverage = if point.complete_coverage {
-                "full"
-            } else {
-                "partial"
-            };
-            let at = chrono::DateTime::from_timestamp(point.last_observed_at, 0);
-            let stamp = at.map(|at| at.to_rfc3339()).unwrap_or_default();
-            let label = at
-                .map(|at| at.format("%d %b %H:%M").to_string())
-                .unwrap_or_default();
-            rows.push_str(&format!("<tr><th class=\"review-observation-date\" scope=\"row\">{}<small>{}/{} lists · {coverage}</small></th><td>{}</td><td><time data-unix-time=\"{}\" datetime=\"{}\" title=\"{}\">{}</time></td></tr>",esc(&point.date),point.observed_lists,point.current_lists,point.overdue_leaf,point.last_observed_at,esc(&stamp),esc(&value.timezone),esc(&label)));
-        }
-        format!(
-            "<div class=\"review-scroll\"><table><caption>Actual first daily overdue observations per list</caption><thead><tr><th>Date</th><th>Overdue</th><th>Observed</th></tr></thead><tbody>{rows}</tbody></table></div>"
-        )
-    };
-    let commitments = if value.upcoming.is_empty() {
-        "<p class=\"muted\">No dated leaf commitments in the next seven days.</p>".into()
-    } else {
-        let mut rows = String::new();
-        for item in &value.upcoming {
-            rows.push_str(&format!(
-                r#"<li><a class="priority-title" data-priority="{}" href="/lists/{}?task={}">{}</a><span>{}</span></li>"#,
-                item.priority,
-                urlencode(&item.task.list_id),
-                urlencode(&item.task.id),
-                esc(&item.task.title),
-                esc(&item.on)
-            ));
-        }
-        format!(
-            "<ul class=\"review-commitments\">{rows}</ul><p class=\"muted\">Showing {} of {} commitments.</p>",
-            value.upcoming.len(),
-            value.upcoming_total
-        )
-    };
-    let mut notes = String::new();
-    for note in &value.notes {
-        notes.push_str(&format!("<li>{}</li>", esc(note)));
-    }
-    let hidden = match (list, workspace) {
-        (Some(id), _) => format!(
-            "<input type=\"hidden\" name=\"list\" value=\"{}\">",
-            esc(&id)
-        ),
-        (_, Some(id)) => format!(
-            "<input type=\"hidden\" name=\"workspace\" value=\"{}\">",
-            esc(&id)
-        ),
-        _ => String::new(),
-    };
-    let html = format!(
-        r##"{shortcuts}<p class="muted" title="{}">{} through {}</p><form class="review-form" method="get" {}><input type="hidden" name="range" value="custom">{hidden}<label>From<input type="date" name="from" value="{}" required></label><label>Through<input type="date" name="to" value="{}" required></label><button>Review dates</button></form><dl class="review-metrics"><div><dt>Completed leaf tasks</dt><dd>{}</dd></div><div><dt>Planned / completed</dt><dd>{} / {}</dd></div><div><dt>Overdue now</dt><dd>{}</dd></div></dl><section class="review-panel" aria-labelledby="completion-title"><h2 id="completion-title">Completed work</h2><p class="muted">Distinct recorded leaf tasks. Older history may be incomplete; repeating a completion in this range counts once.</p><svg class="review-chart" viewBox="0 0 800 150" role="img" aria-label="Completed leaf tasks by day"><title>Completed leaf tasks by day</title><line x1="10" y1="130" x2="790" y2="130" stroke="currentColor" stroke-opacity=".2"/>{bars}</svg><div class="review-chart-axis" aria-hidden="true">{axis}</div><details><summary>Daily counts</summary><div class="review-scroll"><table><thead><tr><th>Date</th><th>Completed leaf tasks</th></tr></thead><tbody>{history}</tbody></table></div></details></section><section class="review-panel" aria-labelledby="overdue-title"><h2 id="overdue-title">Overdue trend</h2><p class="muted">Daily observations keep the backlog as recorded; today’s live total may differ.</p>{trend}</section><section class="review-panel" aria-labelledby="commitment-title"><h2 id="commitment-title">Upcoming commitments</h2><p class="muted">Open leaf tasks with a planned date or due date in the next seven days.</p>{commitments}</section><details class="review-panel"><summary>How this review is counted</summary><ul>{notes}</ul></details>"##,
-        esc(&value.timezone),
-        esc(&value.from),
-        esc(&value.to),
-        if selected == "custom" { "" } else { "hidden" },
-        esc(&value.from),
-        esc(&value.to),
-        value.completed_leaf,
-        value.planned_leaf,
-        value.planned_completed_leaf,
-        value.overdue_now
-    );
-    let mut response = super::scheduling_http::render_feature(&s, &h, "Review", html, true).await?;
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, "no-store, private".parse().unwrap());
-    Ok(response)
-}
-fn urlencode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
-                (b as char).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect()
 }
 /// Always enabled independently of SMTP; no network transport or credentials.
 pub(super) fn start_statistics_worker(state: AppState) -> tokio::task::JoinHandle<()> {
@@ -421,27 +231,32 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(private.status(), StatusCode::FORBIDDEN);
-        let page = app
+        let report = app
             .clone()
             .oneshot(
                 Request::builder()
-                    .uri("/review")
+                    .uri("/api/v1/review")
                     .header("authorization", "Bearer synthetic-review-token")
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(page.status(), StatusCode::OK);
-        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store, private");
-        let bytes = to_bytes(page.into_body(), 100000).await.unwrap();
-        let html = String::from_utf8(bytes.to_vec()).unwrap();
-        assert!(html.contains("class=\"priority-title\" data-priority=\"1\""));
-        assert!(html.contains("&lt;script&gt;synthetic()&lt;/script&gt;"));
-        assert!(!html.contains("Private commitment"));
-        assert!(html.contains("/assets/review.css"));
-        assert!(!html.contains("<style>"));
-        assert!(html.contains("role=\"img\""));
+        assert_eq!(report.status(), StatusCode::OK);
+        assert_eq!(report.headers()[header::CACHE_CONTROL], "no-store, private");
+        let bytes = to_bytes(report.into_body(), 100000).await.unwrap();
+        let data: Value = serde_json::from_slice(&bytes).unwrap();
+        let upcoming = data["upcoming"].as_array().unwrap();
+        assert!(
+            upcoming
+                .iter()
+                .any(|item| item["task"]["title"] == "<script>synthetic()</script>")
+        );
+        assert!(
+            !upcoming
+                .iter()
+                .any(|item| item["task"]["title"] == "Private commitment")
+        );
         let css = app
             .oneshot(
                 Request::builder()

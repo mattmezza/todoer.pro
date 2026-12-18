@@ -5375,6 +5375,173 @@
             "browserSession": []
           }
         ]
+      },
+      "patch": {
+        "operationId": "patchNotificationPreferences",
+        "summary": "Update only supplied preferences. Use section preferences for section visibility.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browser sessions require X-CSRF-Token for this operation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "timezone": {
+                    "type": "string",
+                    "default": "UTC"
+                  },
+                  "email_opt_in": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "quiet_start": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quiet_end": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "daily_opt_in": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "daily_time": {
+                    "type": "string",
+                    "default": "08:00"
+                  },
+                  "weekly_opt_in": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "weekly_day": {
+                    "type": "integer",
+                    "format": "int64",
+                    "default": 1
+                  },
+                  "weekly_time": {
+                    "type": "string",
+                    "default": "08:00"
+                  },
+                  "list_opt_out": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "push_daily_opt_in": {
+                    "type": "boolean"
+                  },
+                  "push_weekly_opt_in": {
+                    "type": "boolean"
+                  },
+                  "week_start": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 7
+                  },
+                  "inbox_due": {
+                    "type": "boolean"
+                  },
+                  "inbox_reminders": {
+                    "type": "boolean"
+                  },
+                  "inbox_updates": {
+                    "type": "boolean"
+                  },
+                  "fun_animations": {
+                    "type": "boolean"
+                  },
+                  "show_favorites": {
+                    "type": "boolean"
+                  },
+                  "theme": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "dark",
+                      "light"
+                    ]
+                  },
+                  "font": {
+                    "type": "string",
+                    "enum": [
+                      "geist",
+                      "inter"
+                    ]
+                  },
+                  "swipe_left": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "archive",
+                      "complete"
+                    ]
+                  },
+                  "swipe_right": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "archive",
+                      "complete"
+                    ]
+                  },
+                  "fun_animation": {
+                    "type": "string",
+                    "enum": [
+                      "chase",
+                      "tasks",
+                      "cards"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "developmentCookie": []
+          }
+        ]
       }
     },
     "/api/v1/tasks/{id}/comments": {
@@ -11352,6 +11519,1451 @@
         },
         "description": "Updates title and optional description, preserves omitted schedule fields, and adds metadata tags atomically at the supplied revision."
       }
+    },
+    "/api/v1/session": {
+      "get": {
+        "operationId": "readSession",
+        "summary": "Read the current account, navigation, preferences and changes cursor. Requires account-wide access.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lists/{id}/board": {
+      "get": {
+        "operationId": "readListBoard",
+        "summary": "Read active sections and tasks in sibling order, parents before children",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/discussion": {
+      "get": {
+        "operationId": "readDiscussion",
+        "summary": "Read comments, authors, files and permissions",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discussion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after_seq",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/inbox": {
+      "get": {
+        "operationId": "readInbox",
+        "summary": "Read newest inbox items first. Pass next as before with the same limit.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanEntry"
+                      }
+                    },
+                    "list_id": {
+                      "type": "string"
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/inbox": {
+      "put": {
+        "operationId": "settleTask",
+        "summary": "Settle an inbox entry or return it to the inbox",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "settled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browser sessions require X-CSRF-Token for this operation.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "settled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "settled"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan": {
+      "get": {
+        "operationId": "readPlan",
+        "summary": "Read planned tasks within an inclusive range of up to 366 days",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanEntry"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/placement": {
+      "put": {
+        "operationId": "placeTask",
+        "summary": "Set a planned date and local time. Omit duration to preserve it or send null to clear it.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browser sessions require X-CSRF-Token for this operation.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "date": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "time": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "timezone": {
+                    "type": "string"
+                  },
+                  "priority": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "duration_minutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "revision",
+                  "timezone"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/timeline": {
+      "get": {
+        "operationId": "readTimeline",
+        "summary": "Read tasks in a named calendar range including completed tasks",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task": {
+                            "$ref": "#/components/schemas/Task"
+                          },
+                          "schedule": {
+                            "$ref": "#/components/schemas/Schedule"
+                          },
+                          "description_html": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "comment_count": {
+                            "type": "integer"
+                          },
+                          "subtask_count": {
+                            "type": "integer"
+                          },
+                          "writable": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "range": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "today": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "spaces": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "selected": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "selected": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "spaces",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "past",
+                "previous",
+                "week",
+                "wtn",
+                "yesterday",
+                "today",
+                "tomorrow",
+                "wte",
+                "next",
+                "upcoming"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/recurring": {
+      "get": {
+        "operationId": "readRecurringTasks",
+        "summary": "List recurrence series with their latest task and write access",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "series": {
+                        "$ref": "#/components/schemas/Series"
+                      },
+                      "task": {
+                        "$ref": "#/components/schemas/Task"
+                      },
+                      "writable": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/groups": {
+      "get": {
+        "operationId": "readTrashGroups",
+        "summary": "List deleted task trees grouped by deletion, 25 groups per page",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "root": {
+                            "$ref": "#/components/schemas/Task"
+                          },
+                          "tree": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "$ref": "#/components/schemas/Task"
+                                },
+                                {
+                                  "type": "integer"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "spaces",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/organization/spaces": {
+      "get": {
+        "operationId": "browseSpaces",
+        "summary": "List available spaces including ownership, archive status and permissions",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "spaces": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SpaceHeading"
+                      }
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "can_create": {
+                      "type": "boolean"
+                    },
+                    "has_next": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createSpaceWithInbox",
+        "summary": "Create a space and its default list atomically",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "space": {
+                      "$ref": "#/components/schemas/SpaceHeading"
+                    },
+                    "inbox_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browser sessions require X-CSRF-Token for this operation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organization/spaces/{id}": {
+      "get": {
+        "operationId": "readSpaceSummary",
+        "summary": "Read lists and task counts in one space",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "space": {
+                      "$ref": "#/components/schemas/SpaceHeading"
+                    },
+                    "lists": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "description_html": {
+                            "type": "string"
+                          },
+                          "color": {
+                            "type": "string"
+                          },
+                          "emoji": {
+                            "type": "string"
+                          },
+                          "archived": {
+                            "type": "boolean"
+                          },
+                          "archive_note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "restricted": {
+                            "type": "boolean"
+                          },
+                          "open": {
+                            "type": "integer"
+                          },
+                          "completed": {
+                            "type": "integer"
+                          },
+                          "p0": {
+                            "type": "integer"
+                          },
+                          "p1": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "planned_today": {
+                      "type": "integer"
+                    },
+                    "planned_week": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/organization/lists/{id}": {
+      "get": {
+        "operationId": "readListSummary",
+        "summary": "Read list details, access and optional move destinations",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceList"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "reference": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "description_html": {
+                          "type": "string"
+                        },
+                        "color": {
+                          "type": "string"
+                        },
+                        "emoji": {
+                          "type": "string"
+                        },
+                        "workspace_title": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "workspace_reference": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "archive_note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "owner": {
+                          "type": "boolean"
+                        },
+                        "can_write": {
+                          "type": "boolean"
+                        },
+                        "can_archive": {
+                          "type": "boolean"
+                        },
+                        "can_restore": {
+                          "type": "boolean"
+                        },
+                        "move_destinations": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Workspace"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "move",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/archive/{kind}/{reference}": {
+      "put": {
+        "operationId": "setArchiveState",
+        "summary": "Archive or restore a task, subtask or section",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browser sessions require X-CSRF-Token for this operation.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reference",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "archive": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "archive"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/overview/{kind}": {
+      "get": {
+        "operationId": "readOverview",
+        "summary": "List spaces, lists, tasks or sections. Supply list for tasks or sections.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived_only",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/account/settings": {
+      "get": {
+        "operationId": "readAccountSettings",
+        "summary": "Get browser sign-in preferences and available account features",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session_until_sign_out": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "account_security": {
+                      "type": "boolean"
+                    },
+                    "credential_management": {
+                      "type": "boolean"
+                    },
+                    "push_available": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "developmentCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/session-duration": {
+      "put": {
+        "operationId": "setSessionDuration",
+        "summary": "Update the duration of the current browser session",
+        "responses": {
+          "204": {
+            "description": "Success with no response body"
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browser sessions require X-CSRF-Token for this operation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "duration": {
+                    "type": "string",
+                    "enum": [
+                      "thirty_days",
+                      "until_sign_out"
+                    ]
+                  }
+                },
+                "required": [
+                  "duration"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "developmentCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "readNotifications",
+        "summary": "Read notifications for this browser account",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "priority": {
+                            "type": "integer"
+                          },
+                          "task_reference": {
+                            "type": "string"
+                          },
+                          "list_title": {
+                            "type": "string"
+                          },
+                          "actor_name": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "integer"
+                          },
+                          "unread": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "latest_id": {
+                      "type": "integer"
+                    },
+                    "unread": {
+                      "type": "integer"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unread",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "developmentCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notifications/read": {
+      "post": {
+        "operationId": "markNotificationsRead",
+        "summary": "Mark one or all visible notifications through the supplied ID as read",
+        "responses": {
+          "204": {
+            "description": "Success with no response body"
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Browser sessions require X-CSRF-Token for this operation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "through": {
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "through"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "browserSession": []
+          },
+          {
+            "developmentCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/details": {
+      "get": {
+        "operationId": "readTaskDetails",
+        "summary": "Read a consistent task revision with schedule, tags, section and write access",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "task": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Task"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "public_reference": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "schedule": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ScheduleState"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "duration_minutes": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "section_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Tag"
+                      }
+                    },
+                    "writable": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected by authorization, validation or revision checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -13522,21 +15134,75 @@
             }
           },
           "push_daily_opt_in": {
-            "type": "boolean",
-            "default": false,
-            "description": "Independent push digest opt-in; default false. Uses the corresponding daily/weekly time and existing quiet hours."
+            "type": "boolean"
           },
           "push_weekly_opt_in": {
-            "type": "boolean",
-            "default": false,
-            "description": "Independent push digest opt-in; default false. Uses the corresponding daily/weekly time and existing quiet hours."
+            "type": "boolean"
           },
           "week_start": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 7,
-            "default": 1,
-            "description": "First day of calendar week: Monday=1 through Sunday=7."
+            "maximum": 7
+          },
+          "inbox_due": {
+            "type": "boolean"
+          },
+          "inbox_reminders": {
+            "type": "boolean"
+          },
+          "inbox_updates": {
+            "type": "boolean"
+          },
+          "fun_animations": {
+            "type": "boolean"
+          },
+          "show_favorites": {
+            "type": "boolean"
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "system",
+              "dark",
+              "light"
+            ]
+          },
+          "font": {
+            "type": "string",
+            "enum": [
+              "geist",
+              "inter"
+            ]
+          },
+          "swipe_left": {
+            "type": "string",
+            "enum": [
+              "none",
+              "archive",
+              "complete"
+            ]
+          },
+          "swipe_right": {
+            "type": "string",
+            "enum": [
+              "none",
+              "archive",
+              "complete"
+            ]
+          },
+          "fun_animation": {
+            "type": "string",
+            "enum": [
+              "chase",
+              "tasks",
+              "cards"
+            ]
+          },
+          "collapsed_sections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -16201,6 +17867,9 @@
                 "type": "null"
               }
             ]
+          },
+          "priority": {
+            "type": "integer"
           }
         },
         "required": [
@@ -16334,7 +18003,7 @@
           },
           "text": {
             "type": "string",
-            "description": "Exact original UTF-8 text, 1\u201310240 bytes; one task, no semantic splitting."
+            "description": "Exact original UTF-8 text, 1–10240 bytes; one task, no semantic splitting."
           },
           "list_id": {
             "anyOf": [
@@ -16540,7 +18209,7 @@
           },
           "brief": {
             "type": "string",
-            "description": "1\u201310240 UTF-8 bytes. Only this brief is sent for drafting."
+            "description": "1–10240 UTF-8 bytes. Only this brief is sent for drafting."
           },
           "target": {
             "$ref": "#/components/schemas/AssistDraftTarget"
@@ -16618,7 +18287,7 @@
         "properties": {
           "prefix": {
             "type": "string",
-            "description": "Literal case-sensitive prefix, 1\u2013100 bytes."
+            "description": "Literal case-sensitive prefix, 1–100 bytes."
           },
           "list_id": {
             "type": "string"
@@ -16929,7 +18598,10 @@
             "type": "string"
           },
           "priority": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 0,
             "maximum": 4,
             "description": "Stored task priority when projected. Null indicates no explicit priority."
@@ -17110,6 +18782,372 @@
         "required": [
           "items",
           "next_cursor"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "account_label": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string"
+          },
+          "is_platform_admin": {
+            "type": "boolean"
+          },
+          "inbox_id": {
+            "type": "string"
+          },
+          "prefs": {
+            "$ref": "#/components/schemas/NotificationPreferences"
+          },
+          "cursor": {
+            "type": "integer"
+          },
+          "spaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "writable": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "reference": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "workspace_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "color": {
+                  "type": "string"
+                },
+                "emoji": {
+                  "type": "string"
+                },
+                "writable": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "favorites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Favorite"
+            }
+          }
+        }
+      },
+      "BoardTask": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Task"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "public_reference": {
+                "type": "string"
+              },
+              "section_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment_count": {
+                "type": "integer"
+              },
+              "subtask_count": {
+                "type": "integer"
+              },
+              "attachment_count": {
+                "type": "integer"
+              },
+              "description_html": {
+                "type": "string"
+              },
+              "priority": {
+                "type": "integer"
+              },
+              "schedule": {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "duration_minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "local_time": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Board": {
+        "type": "object",
+        "properties": {
+          "list_id": {
+            "type": "string"
+          },
+          "list_revision": {
+            "type": "integer"
+          },
+          "cursor": {
+            "type": "integer"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Section"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "reference": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "description_html": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardTask"
+            }
+          }
+        }
+      },
+      "Discussion": {
+        "type": "object",
+        "properties": {
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "record": {
+                  "$ref": "#/components/schemas/Comment"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "record": {
+                        "$ref": "#/components/schemas/Attachment"
+                      },
+                      "can_delete": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "author_name": {
+                  "type": "string"
+                },
+                "author_initial": {
+                  "type": "string"
+                },
+                "avatar_url": {
+                  "type": "string"
+                },
+                "can_edit": {
+                  "type": "boolean"
+                },
+                "body_html": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "record": {
+                  "$ref": "#/components/schemas/Attachment"
+                },
+                "can_delete": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "can_write": {
+            "type": "boolean"
+          },
+          "storage_enabled": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlanEntry": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          },
+          "comment_count": {
+            "type": "integer"
+          },
+          "subtask_count": {
+            "type": "integer"
+          },
+          "list": {
+            "type": "string"
+          },
+          "space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspace_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "local_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SpaceHeading": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Workspace"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "reference": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "description_html": {
+                "type": "string"
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "owner": {
+                "type": "boolean"
+              },
+              "writable": {
+                "type": "boolean"
+              }
+            }
+          }
         ]
       }
     }

@@ -250,7 +250,7 @@ struct SessionDurationForm {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum SessionDuration {
+pub(super) enum SessionDuration {
     ThirtyDays,
     UntilSignOut,
 }
@@ -260,24 +260,58 @@ async fn save_session_duration(
     mut h: HeaderMap,
     Form(input): Form<SessionDurationForm>,
 ) -> Result<Response, ApiError> {
-    if h.contains_key(header::AUTHORIZATION) {
-        return Err(AuthError::Forbidden.into());
-    }
     h.insert(
         "x-csrf-token",
         input.csrf.parse().map_err(|_| AuthError::Forbidden)?,
     );
-    session_user(&s, &h, false).await?;
-    let token = cookie(&h, "todoer_session").ok_or(AuthError::Unauthorized)?;
-    let until_sign_out = matches!(input.duration, SessionDuration::UntilSignOut);
+    change_session_duration(
+        &s,
+        &h,
+        input.duration,
+        Redirect::to("/settings/account").into_response(),
+    )
+    .await
+}
+#[derive(Deserialize)]
+pub(super) struct SessionDurationInput {
+    duration: SessionDuration,
+}
+pub(super) async fn update_session_duration(
+    State(s): State<AppState>,
+    h: HeaderMap,
+    Json(input): Json<SessionDurationInput>,
+) -> Result<Response, ApiError> {
+    change_session_duration(
+        &s,
+        &h,
+        input.duration,
+        StatusCode::NO_CONTENT.into_response(),
+    )
+    .await
+}
+async fn change_session_duration(
+    s: &AppState,
+    h: &HeaderMap,
+    duration: SessionDuration,
+    mut response: Response,
+) -> Result<Response, ApiError> {
+    if h.contains_key(header::AUTHORIZATION) {
+        return Err(AuthError::Forbidden.into());
+    }
+    session_user(s, h, false).await?;
+    let token = cookie(h, "todoer_session").ok_or(AuthError::Unauthorized)?;
+    let csrf = h
+        .get("x-csrf-token")
+        .and_then(|v| v.to_str().ok())
+        .ok_or(AuthError::Forbidden)?;
+    let until_sign_out = matches!(duration, SessionDuration::UntilSignOut);
     let stored_token = token.to_owned();
-    let stored_csrf = input.csrf.clone();
-    let expires_at = auth_run(&s, move |db| {
+    let stored_csrf = csrf.to_owned();
+    let expires_at = auth_run(s, move |db| {
         db.set_browser_session_duration(&stored_token, &stored_csrf, until_sign_out)
     })
     .await?;
-    let mut response = Redirect::to("/settings/account").into_response();
-    browser_auth::set_session_cookies(&mut response, &s.origin, token, &input.csrf, expires_at);
+    browser_auth::set_session_cookies(&mut response, &s.origin, token, csrf, expires_at);
     Ok(response)
 }
 pub(super) fn mfa_redirect(
@@ -913,26 +947,6 @@ async fn put_policy(
     .await
     .map(Json)
 }
-async fn security_page(State(s): State<AppState>, h: HeaderMap) -> Result<Response, ApiError> {
-    let user = match s.auth(&h, false) {
-        Ok(u) if !u.starts_with("credential:") => u,
-        _ => return Ok(Redirect::to("/signin?next=%2Fsettings%2Fsecurity").into_response()),
-    };
-    let production = s.production.is_some();
-    let admin = if production {
-        auth_run(&s, move |db| account_security::is_admin(&db.conn, &user)).await?
-    } else {
-        false
-    };
-    let mut body = include_str!("../templates/account-security.html").to_string();
-    if !admin {
-        body = body.replace("data-auth-policy-panel", "data-auth-policy-panel hidden");
-    }
-    if !production {
-        body = "<p>Account security is available on the real authentication instance.</p>".into();
-    }
-    scheduling_http::render_settings(&s, &h, "Security", body, "security").await
-}
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/auth/local/register", post(register))
@@ -954,5 +968,5 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/auth/passkey/finish", post(key_auth_finish))
         .route("/api/v1/admin/auth-policy", get(get_policy).put(put_policy))
         .route("/settings/account/sign-in", post(save_session_duration))
-        .route("/settings/security", get(security_page))
+        .route("/settings/security", get(super::settings_api::shell))
 }

@@ -12,7 +12,10 @@ pub(super) fn routes() -> Router<AppState> {
             "/workspaces",
             get(legacy_overview).post(workspace_create_form),
         )
-        .route("/spaces", get(overview).post(workspace_create_form))
+        .route(
+            "/spaces",
+            get(super::spa::shell).post(workspace_create_form),
+        )
         .route(
             "/workspaces/{id}",
             get(space_redirect).post(workspace_edit_form),
@@ -22,14 +25,14 @@ pub(super) fn routes() -> Router<AppState> {
             post(workspace_lifecycle),
         )
         .route("/space/{id}", get(space_page))
-        .route("/workspaces/{id}/settings", get(workspace_page))
+        .route("/workspaces/{id}/settings", get(super::spa::shell))
         .route("/workspaces/{id}/lists", post(list_create_form))
         .route("/workspaces/{id}/members", post(member_form))
         .route("/workspaces/{id}/members/revoke", post(member_revoke_form))
         .route("/workspaces/{id}/lists/order", post(list_order_form))
         .route(
             "/lists/{id}/sharing",
-            get(sharing_page).post(list_edit_form),
+            get(super::spa::shell).post(list_edit_form),
         )
         .route("/lists/{id}/sharing/access", post(access_form))
         .route("/lists/{id}/sharing/grants", post(grant_form))
@@ -567,59 +570,6 @@ async fn api_sharing(
     Ok(Json(s.run(move|db|Ok(json!({"list":db.list_info(&actor,&id)?,"direct_grants":direct_grants(db,&actor,&id)?}))).await?))
 }
 
-#[derive(Template)]
-#[template(path = "workspaces.html")]
-struct Overview {
-    sidebar: super::Sidebar,
-    slugs: crate::slugs::EntitySlugs,
-    csrf: String,
-    workspaces: Vec<Workspace>,
-    descriptions: std::collections::HashMap<String, String>,
-    archived: std::collections::HashSet<String>,
-    owners: std::collections::HashSet<String>,
-    page: usize,
-    has_next: bool,
-    can_create: bool,
-    show_archived: bool,
-}
-#[derive(Template)]
-#[template(path = "workspace.html")]
-struct WorkspacePage {
-    sidebar: super::Sidebar,
-    slugs: crate::slugs::EntitySlugs,
-    csrf: String,
-    workspace: Workspace,
-    description_html: String,
-    list_descriptions: std::collections::HashMap<String, String>,
-    lists: Vec<WorkspaceList>,
-    members: Vec<GrantView>,
-    can_edit: bool,
-    owner: bool,
-}
-#[derive(Template)]
-#[template(path = "sharing.html")]
-struct SharingPage {
-    color: String,
-    emoji: String,
-    csrf: String,
-    info: WorkspaceList,
-    sections: Vec<Section>,
-    description_html: String,
-    section_descriptions: std::collections::HashMap<String, String>,
-    grants: Vec<GrantView>,
-    can_edit: bool,
-    owner: bool,
-}
-fn html<T: Template>(template: T) -> Result<Response, ApiError> {
-    let rendered = template.render().map_err(|_| {
-        ApiError(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "template",
-            "Render failed".into(),
-        )
-    })?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], Html(rendered)).into_response())
-}
 #[derive(Deserialize)]
 struct WorkspacePageQuery {
     page: Option<usize>,
@@ -628,106 +578,10 @@ struct WorkspacePageQuery {
 }
 async fn legacy_overview(Query(q): Query<WorkspacePageQuery>) -> Redirect {
     Redirect::to(&format!(
-        "/spaces?page={}",
-        q.page.unwrap_or(1).clamp(1, 10000)
+        "/spaces?page={}&archived={}",
+        q.page.unwrap_or(1).clamp(1, 10000),
+        q.archived
     ))
-}
-async fn overview(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Query(q): Query<WorkspacePageQuery>,
-) -> Result<Response, ApiError> {
-    let Ok(actor) = s.auth(&h, false) else {
-        return Ok(Redirect::to("/signin").into_response());
-    };
-    let csrf = s.csrf_for(&h);
-    let (sidebar, slugs, workspaces, _lists, can_create) = s
-        .run(move |db| {
-            Ok((
-                super::build_sidebar(db, &actor, "", csrf)?,
-                db.entity_slugs(&actor)?,
-                db.workspaces(&actor)?,
-                db.lists(&actor)?,
-                crate::core::actor_user(&db.conn, &actor, 3).is_ok(),
-            ))
-        })
-        .await?;
-    let mut archived = std::collections::HashSet::new();
-    let mut owners = std::collections::HashSet::new();
-    let actor = s.auth(&h, false)?;
-    let states = s
-        .run(move |db| {
-            let mut q = db
-                .conn
-                .prepare("SELECT workspace_id,archived,deleted_at FROM workspace_lifecycle")?;
-            let states = q
-                .query_map([], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, bool>(1)?,
-                        r.get::<_, Option<String>>(2)?,
-                    ))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            let owners = db
-                .workspaces(&actor)?
-                .into_iter()
-                .filter(|w| db.workspace_permission(&actor, &w.id).unwrap_or(0) >= 3)
-                .map(|w| w.id)
-                .collect::<std::collections::HashSet<_>>();
-            Ok((states, owners))
-        })
-        .await?;
-    owners.extend(states.1);
-    let deleted = states
-        .0
-        .iter()
-        .filter(|x| x.2.is_some())
-        .map(|x| x.0.clone())
-        .collect::<std::collections::HashSet<_>>();
-    for (id, a, _) in states.0 {
-        if a {
-            archived.insert(id);
-        }
-    }
-    let visible = workspaces
-        .into_iter()
-        .filter(|w| !deleted.contains(&w.id) && (q.archived || !archived.contains(&w.id)))
-        .collect::<Vec<_>>();
-    let page = q.page.unwrap_or(1).clamp(1, 10000);
-    let has_next = visible.len() > page * 20;
-    let workspaces: Vec<_> = visible.into_iter().skip((page - 1) * 20).take(20).collect();
-    let actor = s.auth(&h, false)?;
-    let (workspaces, descriptions) = s
-        .run(move |db| {
-            let descriptions = workspaces
-                .iter()
-                .map(|space| {
-                    Ok((
-                        space.id.clone(),
-                        crate::taxonomy::render_description(&db.conn, &actor, &space.description)?,
-                    ))
-                })
-                .collect::<Result<_, Error>>()?;
-            Ok((workspaces, descriptions))
-        })
-        .await?;
-    let mut sidebar = sidebar;
-    sidebar.lists.clear();
-    sidebar.space_overview = true;
-    html(Overview {
-        sidebar,
-        slugs,
-        csrf: s.csrf_for(&h),
-        workspaces,
-        descriptions,
-        archived,
-        owners,
-        page,
-        has_next,
-        can_create,
-        show_archived: q.archived,
-    })
 }
 async fn space_redirect(
     State(s): State<AppState>,
@@ -749,39 +603,6 @@ async fn space_redirect(
         .await?;
     Ok(Redirect::to(&format!("/space/{target}")).into_response())
 }
-#[derive(Template)]
-#[template(path = "space-overview.html")]
-struct SpaceOverview {
-    archived: bool,
-    can_restore: bool,
-    sidebar: super::Sidebar,
-    workspace: Workspace,
-    description_html: String,
-    reference: String,
-    lists: Vec<SpaceListCard>,
-    archived_lists: Vec<SpaceListCard>,
-    open: i64,
-    completed: i64,
-    total: i64,
-    planned_today: usize,
-    planned_week: usize,
-    can_edit: bool,
-    can_create: bool,
-}
-struct SpaceListCard {
-    emoji: String,
-    archive_note: String,
-    id: String,
-    title: String,
-    description_html: String,
-    color: String,
-    open: i64,
-    completed: i64,
-    total: i64,
-    p0: i64,
-    p1: i64,
-    favorite: bool,
-}
 async fn space_page(
     State(s): State<AppState>,
     h: HeaderMap,
@@ -790,212 +611,7 @@ async fn space_page(
     if super::public_http::requested(&s, &h, "space", &id).await? {
         return super::public_http::show(&s, "space", &id, 1).await;
     }
-    let Ok(actor) = s.auth(&h, false) else {
-        return Ok(Redirect::to("/signin").into_response());
-    };
-    let requested = id.clone();
-    let csrf = s.csrf_for(&h);
-    let overview = s.run(move |db| {
-        let id = crate::defaults::resolve(&db.conn, "workspace", &id)?;
-        let workspace = db.workspace(&actor, &id)?;
-        let description_html = crate::taxonomy::render_description(&db.conn, &actor, &workspace.description)?;
-        let rank = db.workspace_permission(&actor, &id)?;
-        let archived = db.conn.query_row("SELECT coalesce((SELECT archived FROM workspace_lifecycle WHERE workspace_id=?1),0)", [&id], |r| r.get::<_,bool>(0))?;
-        let reference = crate::defaults::public_id(&db.conn, "workspace", &id)?;
-        // Aggregate only lists visible through the live actor view. Hidden lists
-        // and their task totals never contribute to this overview.
-        let mut query = db.conn.prepare("SELECT l.id,l.title,l.description,coalesce(l.color_hex,l.color,'blue'),sum(CASE WHEN t.complete=0 THEN 1 ELSE 0 END),sum(CASE WHEN t.complete=1 THEN 1 ELSE 0 END),sum(CASE WHEN t.complete=0 AND json_extract(s.document,'$.priority')=0 THEN 1 ELSE 0 END),sum(CASE WHEN t.complete=0 AND json_extract(s.document,'$.priority')=1 THEN 1 ELSE 0 END),l.emoji FROM lists l JOIN actor_list_access a ON a.list_id=l.id AND a.actor_id=?1 AND a.rank>=1 LEFT JOIN tasks t ON t.list_id=l.id AND t.deleted_at IS NULL LEFT JOIN task_schedule s ON s.task_id=t.id WHERE l.workspace_id=?2 GROUP BY l.id ORDER BY l.archived,l.position,l.id")?;
-        let lists = query.query_map(rusqlite::params![actor,id], |r| {
-            let description: String = r.get(2)?;
-            let open: i64 = r.get(4)?; let completed: i64 = r.get(5)?;
-            Ok((SpaceListCard { emoji:r.get(8)?, archive_note:String::new(), id:r.get(0)?, title:r.get(1)?, description_html:String::new(),color:r.get(3)?,open,completed,total:open+completed,p0:r.get(6)?,p1:r.get(7)?,favorite:false }, description))
-        })?.collect::<Result<Vec<_>,_>>()?;
-        let mut archived_lists = Vec::new();
-        let mut active_lists = Vec::new();
-        for (mut card, description) in lists {
-            let mut characters = description.chars();
-            let mut preview = characters.by_ref().take(160).collect::<String>();
-            if characters.next().is_some() { preview.push('…'); }
-            card.description_html = crate::taxonomy::render_description(&db.conn, &actor, &preview)?;
-            if db.list_info(&actor, &card.id)?.archived { card.archive_note = db.list_archive_note(&actor, &card.id)?.unwrap_or_default(); archived_lists.push(card); }
-            else { active_lists.push(card); }
-        }
-        let mut lists = active_lists;
-        let mut sidebar = super::build_sidebar(db,&actor,lists.first().map(|l|l.id.as_str()).unwrap_or(""),csrf)?;
-        sidebar.current_list_id.clear();
-        sidebar.current_workspace_id = id;
-        sidebar.current_workspace_label = format!("@{}", db.entity_slugs(&actor)?.workspaces.get(&workspace.id).unwrap_or(&workspace.title));
-        for card in &mut lists { card.favorite = sidebar.favorite_ids.contains(&card.id); }
-        let open = lists.iter().map(|l|l.open).sum();
-        let completed = lists.iter().map(|l|l.completed).sum();
-        let prefs = db.notification_preferences(&actor)?;
-        let tz: chrono_tz::Tz = prefs.timezone.parse().map_err(|_| Error::Invalid("Invalid timezone".into()))?;
-        let today = chrono::Utc::now().with_timezone(&tz).date_naive();
-        let week = today - chrono::Duration::days(((chrono::Datelike::weekday(&today).number_from_monday()+7-prefs.week_start)%7).into());
-        let tasks = db.planning_timeline(&actor, &week.to_string(), &(week+chrono::Duration::days(6)).to_string())?;
-        let tasks = tasks.iter().filter(|row| lists.iter().any(|list| list.id == row.task.list_id)).collect::<Vec<_>>();
-        let planned_today = tasks.iter().filter(|row| row.dates.iter().any(|date| date == &today.to_string())).count();
-        let planned_week = tasks.len();
-        Ok(SpaceOverview { archived, can_restore: archived && rank>=3, sidebar, workspace, description_html, reference, lists, archived_lists, open, completed, total:open+completed, planned_today, planned_week, can_edit:rank>=3 && !archived, can_create:rank>=2 && !archived })
-    }).await?;
-    if requested != overview.reference {
-        return Ok(Redirect::to(&format!("/space/{}", overview.reference)).into_response());
-    }
-    html(overview)
-}
-async fn workspace_page(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Response, ApiError> {
-    let Ok(actor) = s.auth(&h, false) else {
-        return Ok(Redirect::to("/signin").into_response());
-    };
-    let csrf = s.csrf_for(&h);
-    let (sidebar, slugs, workspace, lists, members, rank, description_html, list_descriptions) = s
-        .run(move |db| {
-            let workspace = db.workspace(&actor, &id)?;
-            let rank = db.workspace_permission(&actor, &id)?;
-            let mut lists = Vec::new();
-            for list in db.lists(&actor)? {
-                let info = db.list_info(&actor, &list.id)?;
-                if info.workspace_id.as_deref() == Some(&id) {
-                    lists.push(info);
-                }
-            }
-            lists.sort_by(|a, b| (a.position, &a.list.id).cmp(&(b.position, &b.list.id)));
-            let members = if rank >= 3 {
-                db.workspace_members(&actor, &id)?
-                    .into_iter()
-                    .map(|m| GrantView {
-                        user_id: m.user_id,
-                        role: match m.role {
-                            WorkspaceRole::Owner => "owner",
-                            WorkspaceRole::Editor => "editor",
-                            WorkspaceRole::Viewer => "viewer",
-                        }
-                        .into(),
-                    })
-                    .collect()
-            } else {
-                vec![]
-            };
-            let slugs = db.entity_slugs(&actor)?;
-            let mut sidebar = super::build_sidebar(
-                db,
-                &actor,
-                lists.first().map(|l| l.list.id.as_str()).unwrap_or(""),
-                csrf,
-            )?;
-            sidebar.current_workspace_label = format!(
-                "@{}",
-                slugs
-                    .workspaces
-                    .get(&workspace.id)
-                    .unwrap_or(&workspace.title)
-            );
-            let description_html =
-                crate::taxonomy::render_description(&db.conn, &actor, &workspace.description)?;
-            let list_descriptions = lists
-                .iter()
-                .map(|info| {
-                    Ok((
-                        info.list.id.clone(),
-                        crate::taxonomy::render_description(
-                            &db.conn,
-                            &actor,
-                            &info.list.description,
-                        )?,
-                    ))
-                })
-                .collect::<Result<_, Error>>()?;
-            Ok((
-                sidebar,
-                slugs,
-                workspace,
-                lists,
-                members,
-                rank,
-                description_html,
-                list_descriptions,
-            ))
-        })
-        .await?;
-    html(WorkspacePage {
-        sidebar,
-        slugs,
-        csrf: s.csrf_for(&h),
-        workspace,
-        description_html,
-        lists,
-        list_descriptions,
-        members,
-        can_edit: rank >= 2,
-        owner: rank >= 3,
-    })
-}
-async fn sharing_page(
-    State(s): State<AppState>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Response, ApiError> {
-    let Ok(actor) = s.auth(&h, false) else {
-        return Ok(Redirect::to("/signin").into_response());
-    };
-    let (info, sections, grants, rank, owner, color, emoji, description_html, section_descriptions) =
-        s.run(move |db| {
-            let info = db.list_info(&actor, &id)?;
-            let rank = db.list_permission(&actor, &id)?;
-            let owner = match &info.workspace_id {
-                Some(w) => db.workspace_permission(&actor, w)? >= 3,
-                None => false,
-            };
-            let grants = if owner {
-                direct_grants(db, &actor, &id)?
-            } else {
-                vec![]
-            };
-            let description_html =
-                crate::taxonomy::render_description(&db.conn, &actor, &info.list.description)?;
-            let sections = db.sections(&actor, &id)?;
-            let section_descriptions = sections
-                .iter()
-                .map(|section| {
-                    Ok((
-                        section.id.clone(),
-                        crate::taxonomy::render_description(
-                            &db.conn,
-                            &actor,
-                            &section.description,
-                        )?,
-                    ))
-                })
-                .collect::<Result<_, Error>>()?;
-            Ok((
-                info,
-                sections,
-                grants,
-                rank,
-                owner,
-                db.list_color(&actor, &id)?.unwrap_or_default(),
-                db.list_emoji(&actor, &id)?,
-                description_html,
-                section_descriptions,
-            ))
-        })
-        .await?;
-    html(SharingPage {
-        color,
-        emoji,
-        csrf: s.csrf_for(&h),
-        info,
-        sections,
-        description_html,
-        section_descriptions,
-        grants,
-        can_edit: rank >= 2,
-        owner,
-    })
+    super::spa::shell(State(s), h).await
 }
 
 struct FormError(ApiError);
@@ -1419,7 +1035,13 @@ mod tests {
             TOKEN.into(),
             "http://127.0.0.1:8092".into(),
         );
-        (routes().with_state(state.clone()), state)
+        (
+            Router::new()
+                .merge(routes())
+                .merge(super::super::organization_api::routes())
+                .with_state(state.clone()),
+            state,
+        )
     }
     async fn json_request(
         app: &Router,
@@ -1444,31 +1066,6 @@ mod tests {
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, serde_json::from_slice(&body).unwrap())
     }
-    async fn page(app: &Router, path: &str) -> String {
-        let response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(path)
-                    .header("authorization", format!("Bearer {TOKEN}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        String::from_utf8(
-            response
-                .into_body()
-                .collect()
-                .await
-                .unwrap()
-                .to_bytes()
-                .to_vec(),
-        )
-        .unwrap()
-    }
-
     #[tokio::test]
     async fn list_overview_references_work_for_get_tasks_and_capture() {
         let (_, state) = app();
@@ -1767,12 +1364,24 @@ mod tests {
             .0,
             StatusCode::CONFLICT
         );
-        let html = page(&app, &format!("/lists/{list_id}/sharing")).await;
-        assert!(html.contains("guest"));
-        assert!(html.contains("acknowledge_access_change"));
+        let (_, sharing) = json_request(
+            &app,
+            "GET",
+            &format!("/api/v1/lists/{list_id}/sharing"),
+            json!({}),
+            true,
+        )
+        .await;
+        assert!(
+            sharing["direct_grants"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|grant| grant["user_id"] == "guest")
+        );
     }
     #[tokio::test]
-    async fn native_forms_require_csrf_and_origin_and_work_without_javascript() {
+    async fn native_mutation_requires_csrf_and_origin() {
         let (app, state) = app();
         let send = |origin: &str, csrf: &str| {
             Request::builder()
@@ -1814,14 +1423,11 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::SEE_OTHER);
         let location = response.headers()[header::LOCATION].to_str().unwrap();
-        let html = page(&app, &format!("{location}/settings")).await;
-        assert!(html.contains("Native workspace"));
-        assert!(html.contains("Saved without JavaScript"));
-        assert!(html.contains("method=\"post\""));
-        assert!(html.contains("Create a list"));
-        assert!(html.contains("method=\"post\"")); // Native forms remain usable without JavaScript.
-        let overview = page(&app, "/spaces").await;
-        assert!(overview.contains("Native workspace"));
+        let (status, value) =
+            json_request(&app, "GET", &format!("/api/v1{location}"), json!({}), true).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(value["title"], "Native workspace");
+        assert_eq!(value["description"], "Saved without JavaScript");
     }
     #[tokio::test]
     async fn viewer_routes_hide_mutations_and_reject_writes() {
@@ -1860,13 +1466,26 @@ mod tests {
                 .unwrap();
             (w, list)
         };
-        let html = page(&app, &format!("/workspaces/{}/settings", workspace.id)).await;
-        assert!(!html.contains(&format!("action=\"/workspaces/{}/lists\"", workspace.id)));
-        assert!(!html.contains("Save member role"));
-        let html = page(&app, &format!("/lists/{}/sharing", list.id)).await;
-        assert!(html.contains("read-only access"));
-        assert!(!html.contains("Save list details"));
-        assert!(!html.contains("Save direct share"));
+        let (_, view) = json_request(
+            &app,
+            "GET",
+            &format!("/api/v1/organization/spaces/{}", workspace.id),
+            json!({}),
+            true,
+        )
+        .await;
+        assert_eq!(view["space"]["owner"], false);
+        assert_eq!(view["space"]["writable"], false);
+        let (_, view) = json_request(
+            &app,
+            "GET",
+            &format!("/api/v1/organization/lists/{}", list.id),
+            json!({}),
+            true,
+        )
+        .await;
+        assert_eq!(view["owner"], false);
+        assert_eq!(view["can_write"], false);
         assert_eq!(
             json_request(
                 &app,

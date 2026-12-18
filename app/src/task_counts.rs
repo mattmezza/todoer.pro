@@ -37,24 +37,3 @@ impl Store {
             .collect::<Result<_, _>>()?)
     }
 }
-
-impl TaskCounts {
-    pub(crate) fn html(self) -> String {
-        let mut body = String::new();
-        for (count, kind, icon) in [
-            (self.subtasks, "subtask", "subtasks"),
-            (self.comments, "comment", "comment"),
-        ] {
-            if count == 0 {
-                continue;
-            }
-            let plural = if count == 1 { "" } else { "s" };
-            body.push_str(&format!(r#"<span class="task-row-count task-{kind}-count" role="img" aria-label="{count} {kind}{plural}" title="{count} {kind}{plural}"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#{icon}"/></svg><span aria-hidden="true">{count}</span></span>"#));
-        }
-        if body.is_empty() {
-            body
-        } else {
-            format!("<span class=\"task-indicators\">{body}</span>")
-        }
-    }
-}

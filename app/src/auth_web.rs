@@ -713,7 +713,23 @@ mod tests {
             Err(AuthError::ReauthenticationRequired)
         ));
         let html = renewed.into_body().collect().await.unwrap().to_bytes();
-        assert!(String::from_utf8_lossy(&html).contains("value=\"until_sign_out\" selected"));
+        assert!(String::from_utf8_lossy(&html).contains("site.js"));
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get("/api/v1/account/settings")
+                    .header(header::COOKIE, &current)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let settings = response.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&settings).unwrap()["session_until_sign_out"],
+            true
+        );
 
         let events = app
             .clone()

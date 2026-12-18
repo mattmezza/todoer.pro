@@ -22,8 +22,7 @@ pub struct CompletionDay {
 #[derive(Clone, Debug, Serialize)]
 pub struct Commitment {
     pub task: Task,
-    #[serde(skip)]
-    pub(crate) priority: u8,
+    pub priority: u8,
     pub on: String,
     pub planned: Option<String>,
     pub due: Option<String>,
