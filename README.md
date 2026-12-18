@@ -18,7 +18,7 @@ Todoer Pro is an open-source task manager for people who want to capture a thoug
 turn a project into doable steps, and get on with their day. Use the web app yourself,
 or let your AI agent work with your tasks through **MCP, CLI, or REST**.
 
-Built in Rust with Axum, Askama and SQLite. Self-host it, inspect it, make it yours.
+Built with Rust, Axum, SQLite and Svelte. Self-host it, inspect it, make it yours.
 If that sounds like your kind of software, **[give it a star](https://github.com/mattmezza/todoer.pro)**
 and share it with someone whose todos live in six different places.
 

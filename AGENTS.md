@@ -1,6 +1,6 @@
 # Todoer Pro monorepo
 
-- `app/`: current Rust/Axum/Askama application, REST API, MCP, CLI and migrations.
+- `app/`: Rust/Axum backend, Svelte SPA, REST API, MCP, CLI and migrations.
 - `www/`: static public website for todoer.pro (Cloudflare Pages).
 - `docs/`: public documentation for docs.todoer.pro (GitHub Pages).
 - `deploy/`: production Docker image, Compose, nginx examples and runbooks.
