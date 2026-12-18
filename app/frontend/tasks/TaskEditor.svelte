@@ -7,7 +7,7 @@
   import { autosize, formKeys, revealComposer } from '../forms.js';
   import Icon from '../Icon.svelte';
   import MarkdownTools from './MarkdownTools.svelte';
-  import { spanLabel } from './structured-edit.js';
+  import Notation from './Notation.svelte';
 
   let {
     title = $bindable(),
@@ -26,10 +26,13 @@
     ondiscard,
     error = '',
   } = $props();
-  let nameInput, tools;
+  const uid = $props.id();
+  let nameInput = $state();
+  let tools;
   let descriptionInput = $state();
   let interpretation = $derived(
     !section &&
+      !!title.trim() &&
       title !== originalTitle &&
       parseCapture(title, { now: captureToday(appState.session?.prefs?.timezone) }),
   );
@@ -71,6 +74,7 @@
     <textarea
       class="composer-title"
       name="title"
+      aria-describedby={section ? undefined : `${uid}-interpretation`}
       aria-label={section ? 'Section name' : 'Task title'}
       placeholder={section ? 'Section name' : 'Task name'}
       rows="1"
@@ -80,35 +84,26 @@
       bind:this={nameInput}
       bind:value={title}
       use:autosize={title}></textarea>
-    {#if interpretation && (interpretation.spans.length || interpretation.warnings.length)}
-      <div class="editor-preview" aria-live="polite">
-        {#if !literal}{#each interpretation.spans as span}<span class="inbox-tag">
-              {spanLabel(span)}
-            </span>{/each}
-          {#each interpretation.warnings as warning}<span role="alert">
-              {warning}
-            </span>{/each}{/if}
-        <button
-          type="button"
-          class="quiet"
-          disabled={busy}
-          onclick={() => (literal = !literal)}
-        >
-          {literal ? 'Interpret notation' : 'Use literal text'}
-        </button>
-      </div>
-    {/if}
     <textarea
       class="composer-description"
       name="description"
       aria-label={section ? 'Section description' : 'Task description'}
       placeholder="Description (optional)"
-      rows="2"
+      rows={section ? 2 : 1}
       maxlength="100000"
       readonly={busy}
       bind:this={descriptionInput}
       bind:value={description}
       use:autosize={description}></textarea>
+    {#if !section}
+      <Notation
+        id={`${uid}-interpretation`}
+        input={nameInput}
+        parsed={interpretation}
+        bind:literal
+        {busy}
+      />
+    {/if}
   </div>
   <MarkdownTools
     bind:this={tools}

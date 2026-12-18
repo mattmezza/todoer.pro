@@ -2380,8 +2380,7 @@ textarea {
   display: none;
 }
 /* Match the compact fields and actions used by task-row inline editing. */
-.settings-content .tag-pill,
-.capture-tags .tag-pill {
+.settings-content .tag-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -5952,32 +5951,6 @@ main.auth-shell {
   }
 }
 
-/* Readable preview for metadata inferred during capture. */
-.smart-capture {
-  display: grid;
-  gap: 0.45rem;
-  margin-block: 0.5rem;
-  font-size: 0.875rem;
-}
-.smart-capture > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-.smart-capture label {
-  display: inline-flex;
-  gap: 0.35rem;
-  align-items: center;
-}
-.smart-capture button {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-.smart-capture input,
-.smart-capture select {
-  max-width: 16rem;
-}
 .breakdown-dialog {
   overflow-y: auto;
   border: 0;
@@ -6044,17 +6017,6 @@ main.auth-shell {
   background: var(--hover);
   color: var(--text);
 }
-.capture-result {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.65rem;
-  align-items: baseline;
-  color: var(--muted);
-}
-.capture-result strong {
-  color: var(--text);
-}
-
 /* Settings choices keep their controls and explanations together. */
 .settings-page label:has(> input[type='checkbox']) {
   display: flex;
@@ -6706,44 +6668,8 @@ form[data-load-failed],
 .section-heading-copy .section-description br {
   display: none;
 }
-.capture-tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  max-width: 100%;
-}
-.capture-tags .tag-pill {
-  padding-right: 12px;
-  overflow-wrap: anywhere;
-}
-.smart-capture[hidden],
-.capture-priority[hidden],
-.capture-result[hidden] {
-  display: none;
-}
-
 .search-omnibar #omnibar-results > :is(.loading-skeleton, .loading-error) {
   inset-inline: var(--omnibar-inline);
-}
-
-.smart-capture-input > textarea.capture-title {
-  width: 100%;
-  min-height: 0;
-  resize: none;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.capture-date {
-  flex: 0 0 100%;
-  color: var(--muted);
-  font: 12px/1.5 var(--font-sans);
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.capture-date[data-date-kind='due'] {
-  color: light-dark(#b91c1c, #ff3b3b);
 }
 
 .section-heading > .section-reference {
@@ -8443,7 +8369,6 @@ body:has(#main.navigation-pending)
 .priority-option[data-priority='4'] .ui-icon,
 .planning-priority-filters button[data-priority='4'],
 .calendar-priority[data-priority='4'],
-.capture-priority[data-priority='4'],
 .inbox-priority[data-priority='4'],
 .planning-reprio button[data-priority='4'],
 .panel-priority-picker summary[data-priority='4'] {

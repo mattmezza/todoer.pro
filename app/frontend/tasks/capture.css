@@ -13,10 +13,6 @@
   font-weight: 650;
 }
 
-.capture-composer .composer-description {
-  min-height: 44px;
-}
-
 .capture-composer .capture-suggestions {
   padding: 4px;
   margin: 0;
@@ -28,36 +24,6 @@
   width: 100%;
   border-radius: 5px;
   text-align: left;
-}
-
-.capture-composer .smart-capture:empty {
-  display: none;
-}
-
-.capture-composer .capture-result {
-  display: grid;
-  justify-items: start;
-  margin-block: 4px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.capture-composer .capture-result p {
-  margin: 0;
-}
-
-.capture-composer .capture-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.capture-composer .capture-tags > span {
-  flex: none;
-  max-width: 100%;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: var(--hover);
 }
 
 .capture-tools,
@@ -224,5 +190,76 @@
 @container (max-width: 390px) {
   .capture-formatting .markdown-format-hint {
     display: none;
+  }
+}
+
+/* Leave the controls in place when the first shortcut is recognised. */
+body .composer-body:has(.notation) .composer-description {
+  min-height: 1.55em;
+}
+.notation,
+.notation-values,
+.notation button,
+.notation-warning {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.notation {
+  min-height: 34px;
+  font: 500 12px/1.35 var(--font-sans);
+  color: var(--muted);
+  justify-content: space-between;
+  container-type: inline-size;
+}
+.notation-values {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.notation .ui-icon {
+  flex: none;
+}
+.notation button {
+  padding: 6px 9px;
+  border-radius: 8px;
+  max-width: 100%;
+  text-align: left;
+}
+.notation-token {
+  color: var(--accent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.notation-token:is([data-kind='due'], [data-priority='0']) {
+  color: light-dark(#aa3040, #ff8593);
+}
+.notation-warning,
+.notation-token[data-priority='1'] {
+  color: light-dark(#854300, #f6bb58);
+}
+.notation-token:is([data-priority='3'], [data-priority='4']) {
+  color: var(--muted);
+}
+.notation .notation-toggle {
+  flex: none;
+  min-height: 34px;
+  color: var(--muted);
+}
+.notation button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+@container (max-width:400px) {
+  .notation .notation-toggle {
+    min-width: 36px;
+    justify-content: center;
+  }
+  .notation-toggle span {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .notation,
+  .notation button {
+    min-height: 40px;
   }
 }

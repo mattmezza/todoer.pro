@@ -1,5 +1,6 @@
 <script>
-  import { captureMetadata, spanLabel } from './structured-edit.js';
+  import Notation from './Notation.svelte';
+  import { captureMetadata } from './structured-edit.js';
   import { tick, untrack } from 'svelte';
   import { api } from '../api.js';
   import FormActions from '../FormActions.svelte';
@@ -399,40 +400,14 @@
           {busy}
         />
       </div>{/if}
-    <div id={`${uid}-interpretation`} class="smart-capture" aria-live="polite">
-      {#if title.trim() && (parsed.spans.length || parsed.warnings.length || literal)}
-        <div class="capture-result">
-          {#if parsed.spans.length}<strong>{parsed.title}</strong>{/if}
-          <div class="capture-tags">
-            {#each parsed.spans as span (span.start)}
-              {#if !(span.kind === 'priority' && priority) && !(span.kind === 'planned' && planned) && !(span.kind === 'due' && due)}
-                <span
-                  class="inbox-tag"
-                  class:tag-pill={span.kind === 'tag'}
-                  class:capture-date={span.kind === 'due' || span.kind === 'planned'}
-                  data-date-kind={span.kind}
-                >
-                  {spanLabel(span)}
-                </span>
-              {/if}
-            {/each}
-          </div>
-          {#each parsed.warnings as warning}
-            <p>{warning}</p>
-          {/each}
-          <button
-            type="button"
-            class="quiet"
-            onclick={() => {
-              literal = !literal;
-            }}
-          >
-            {literal ? 'Interpret notation' : 'Use literal text'}
-          </button>
-        </div>
-      {/if}
-    </div>
-
+    <Notation
+      id={`${uid}-interpretation`}
+      input={titleInput}
+      parsed={title.trim() && parsed}
+      bind:literal
+      {busy}
+      overrides={{ priority, due, planned }}
+    />
     <div class="capture-tools">
       {#if canChooseDestination}
         <label class="capture-select">

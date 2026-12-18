@@ -93,3 +93,41 @@ test('saving a description preserves a literal title with date or priority notat
   await page.reload();
   await expect(button(page, title)).toBeVisible();
 });
+
+test('smart notation stays in place and selects the source shortcut in both task editors', async ({
+  page,
+}) => {
+  await login(page);
+  const task = await createTask(page);
+  await page.goto('/tasks/' + task.id);
+  for (const [trigger, selector] of [
+    ['[data-child-composer]', '[data-child-form]'],
+    ['[data-edit-title]', '[data-brief-form]'],
+  ]) {
+    await page.locator(trigger).click();
+    const form = page.locator(selector);
+    const title = form.locator('[name="title"]');
+    await title.fill('a');
+    await page.evaluate(() => document.fonts.ready);
+    const before = await form.evaluate((el) => el.offsetHeight);
+    await title.fill('a !!');
+    const token = button(form, 'P1 · High');
+    await expect(token).toBeVisible();
+    expect(await form.evaluate((el) => el.offsetHeight)).toBe(before);
+    await expect(form.locator('.notation')).not.toHaveText(/^a\s/);
+    await token.click();
+    await expect(title).toBeFocused();
+    expect(
+      await title.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
+    ).toBe('!!');
+    await page.keyboard.insertText('!!!');
+    await expect(button(form, 'P0 · Highest')).toBeVisible();
+    await button(form, 'Use literal text').click();
+    await expect(title).toHaveValue('a !!!');
+    await expect(form.locator('.notation-token')).toHaveCount(0);
+    await button(form, 'Interpret notation').click();
+    await expect(button(form, 'P0 · Highest')).toBeVisible();
+    await title.press('Escape');
+    await expect(form).toHaveCount(0);
+  }
+});
