@@ -40,11 +40,11 @@ pub(super) fn session(db: &Store, actor: &str) -> Result<Value, Error> {
     };
     let slugs = db.entity_slugs(actor)?;
 
-    let mut query=db.conn.prepare("SELECT w.id,w.title,a.rank FROM workspaces w JOIN actor_workspace_access a ON a.workspace_id=w.id AND a.actor_id=?1
+    let mut query=db.conn.prepare("SELECT w.id,w.title,a.rank,p.short_id FROM workspaces w LEFT JOIN workspace_public_ids p ON p.workspace_id=w.id JOIN actor_workspace_access a ON a.workspace_id=w.id AND a.actor_id=?1
         LEFT JOIN workspace_lifecycle l ON l.workspace_id=w.id WHERE coalesce(l.archived,0)=0 AND l.deleted_at IS NULL ORDER BY lower(w.title),w.id")?;
     let spaces=query.query_map([actor],|r|{
         let id=r.get::<_,String>(0)?;
-        Ok(json!({"id":id,"title":r.get::<_,String>(1)?,"slug":slugs.workspaces.get(&id),"writable":r.get::<_,i64>(2)? >=2}))
+        Ok(json!({"id":id,"title":r.get::<_,String>(1)?,"slug":slugs.workspaces.get(&id),"reference":r.get::<_,Option<String>>(3)?,"writable":r.get::<_,i64>(2)? >=2}))
     })?.collect::<Result<Vec<_>,_>>()?;
     let mut query=db.conn.prepare("SELECT l.id,l.title,l.emoji,coalesce(l.color_hex,l.color,'blue'),w.workspace_id,a.rank,p.short_id
         FROM lists l JOIN actor_list_access a ON a.list_id=l.id AND a.actor_id=?1

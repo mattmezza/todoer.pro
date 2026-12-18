@@ -11891,6 +11891,11 @@
                       "null"
                     ]
                   },
+                  "clear_priority": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Clear a previous priority. Cannot be combined with a numeric priority. Omitted or null priority otherwise preserves the existing value."
+                  },
                   "duration_minutes": {
                     "type": [
                       "integer",
@@ -12066,6 +12071,11 @@
                       "task": {
                         "$ref": "#/components/schemas/Task"
                       },
+                      "priority": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4
+                      },
                       "writable": {
                         "type": "boolean"
                       }
@@ -12107,6 +12117,34 @@
                         "properties": {
                           "root": {
                             "$ref": "#/components/schemas/Task"
+                          },
+                          "writable": {
+                            "type": "boolean"
+                          },
+                          "blocked": {
+                            "type": "boolean",
+                            "description": "An ancestor must be restored first."
+                          },
+                          "space": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "list": {
+                            "type": "string"
+                          },
+                          "ancestors": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "priorities": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer"
+                            }
                           },
                           "tree": {
                             "type": "array",

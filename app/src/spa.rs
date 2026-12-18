@@ -208,12 +208,52 @@ async fn trash(
                 db.trash_roots_in_spaces(&actor, page, filter.spaces.as_deref().unwrap_or(""))?;
             let groups = roots
                 .into_iter()
-                .map(|root| Ok(json!({"root":root,"tree":db.trash_tree(&actor,&root)?})))
+                .map(|root| trash_group(db, &actor, root))
                 .collect::<Result<Vec<_>, Error>>()?;
             Ok(json!({"groups":groups,"page":page,"more":more}))
         })
         .await?,
     ))
+}
+
+fn trash_group(db: &Store, actor: &str, root: Task) -> Result<Value, Error> {
+    let tree = db.trash_tree(actor, &root)?;
+    let mut query = db.conn.prepare_cached(
+        "WITH RECURSIVE ancestors(id, parent_id, title, deleted, depth) AS (
+          SELECT id,parent_id,title,deleted_at IS NOT NULL,0 FROM tasks WHERE id=?1 AND list_id=?2
+          UNION ALL
+          SELECT t.id,t.parent_id,t.title,t.deleted_at IS NOT NULL,a.depth+1
+          FROM tasks t JOIN ancestors a ON a.parent_id=t.id WHERE t.list_id=?2
+        ) SELECT title, deleted FROM ancestors ORDER BY depth DESC",
+    )?;
+    let mut blocked = false;
+    let mut ancestors = Vec::new();
+    let mut rows = query.query(rusqlite::params![root.parent_id, root.list_id])?;
+    while let Some(row) = rows.next()? {
+        ancestors.push(row.get::<_, String>(0)?);
+        blocked |= row.get::<_, bool>(1)?;
+    }
+    let ids = tree.iter().map(|(task, _)| &task.id).collect::<Vec<_>>();
+    let mut ranks = db.conn.prepare_cached(
+        "SELECT s.task_id,json_extract(s.document,'$.priority')
+         FROM json_each(?1) ids JOIN task_schedule s ON s.task_id=ids.value
+         WHERE json_extract(s.document,'$.priority') IS NOT NULL",
+    )?;
+    let priorities = ranks
+        .query_map([json!(ids).to_string()], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, u8>(1)?))
+        })?
+        .collect::<Result<std::collections::HashMap<_, _>, _>>()?;
+    let list = db.list_info(actor, &root.list_id)?;
+    let space = list
+        .workspace_id
+        .map(|id| db.workspace(actor, &id).map(|w| w.title))
+        .transpose()?;
+    let writable = db.list_permission(actor, &root.list_id)? >= 2;
+    Ok(
+        json!({"root":root,"tree":tree,"writable":writable,"blocked":blocked,
+        "space":space,"list":list.list.title,"ancestors":ancestors,"priorities":priorities}),
+    )
 }
 
 async fn recurring(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Vec<Value>>, ApiError> {
@@ -227,7 +267,24 @@ async fn recurring(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Vec<V
                     crate::core::access_rank(&db.conn, &actor, &latest.list_id, 1)?;
                     let writable =
                         crate::core::access_rank(&db.conn, &actor, &latest.list_id, 2).is_ok();
-                    Ok(json!({"series":series,"task":latest,"writable":writable}))
+                    // An occurrence can be deleted, or moved between lists. Show the
+                    // latest visible task while management follows the series ACL.
+                    let (id, priority): (String, u8) = db.conn.query_row(
+                        "SELECT t.id,coalesce(json_extract(s.document,'$.priority'),3)
+                         FROM recurrence_occurrences o JOIN tasks t ON t.id=o.task_id
+                         JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?2
+                         LEFT JOIN task_schedule s ON s.task_id=t.id
+                         WHERE o.series_id=?1 AND t.deleted_at IS NULL AND a.rank>=1
+                         ORDER BY o.ordinal DESC LIMIT 1",
+                        rusqlite::params![series.id, actor],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )?;
+                    let task = if id == latest.id {
+                        latest
+                    } else {
+                        crate::core::task(&db.conn, &id)?
+                    };
+                    Ok(json!({"series":series,"task":task,"priority":priority,"writable":writable}))
                 })
                 .collect()
         })
@@ -256,6 +313,23 @@ mod list_rows_tests {
         )
         .unwrap()
         .remove(0)
+    }
+
+    #[test]
+    fn deleted_children_identify_their_parent_and_restore_order() {
+        let mut db = Store::memory().unwrap();
+        db.seed_dev().unwrap();
+        let parent = capture(&mut db, "Parent", None);
+        let child = capture(&mut db, "Child", Some(parent.id.clone()));
+        let deleted = db.trash("dev", &child.id, child.revision).unwrap();
+        assert!(trash_group(&db, "other", deleted.clone()).is_err());
+        let group = trash_group(&db, "dev", deleted.clone()).unwrap();
+        assert_eq!(group["ancestors"], json!(["Parent"]));
+        assert_eq!(group["writable"], true);
+        assert_eq!(group["blocked"], false);
+        let rev = crate::core::task(&db.conn, &parent.id).unwrap().revision;
+        db.trash("dev", &parent.id, rev).unwrap();
+        assert_eq!(trash_group(&db, "dev", deleted).unwrap()["blocked"], true);
     }
 
     #[test]

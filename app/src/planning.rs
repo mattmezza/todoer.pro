@@ -29,6 +29,8 @@ pub struct Placement {
     pub time: Option<String>,
     pub timezone: String,
     pub priority: Option<u8>,
+    #[serde(default)]
+    pub clear_priority: bool,
     #[serde(default, deserialize_with = "present_duration")]
     pub duration_minutes: Option<Option<u32>>,
 }
@@ -341,8 +343,11 @@ impl Store {
             .timezone
             .parse()
             .map_err(|_| Error::Invalid("Choose a valid timezone".into()))?;
-        if let Some(priority) = placement.priority {
-            schedule.priority = Some(priority);
+        if placement.clear_priority && placement.priority.is_some() {
+            return Err(Error::Invalid("Choose a priority or clear it".into()));
+        }
+        if placement.clear_priority || placement.priority.is_some() {
+            schedule.priority = placement.priority;
         }
         schedule.planned = if let Some(date) = placement.date.as_ref() {
             let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")
@@ -490,6 +495,26 @@ mod tests {
         assert!(s.inbox_page("dev", None, 0).is_err());
     }
     #[test]
+    fn placements_preserve_priority_unless_explicitly_cleared() {
+        let mut db = setup();
+        let task = capture(&mut db);
+        let mut revision = task.revision;
+        for (priority, clear, expected) in [
+            (Some(1), false, Some(1)),
+            (None, false, Some(1)),
+            (None, true, None),
+        ] {
+            let input = serde_json::from_value(serde_json::json!({
+                "revision": revision, "timezone": "UTC", "date":"2026-10-28",
+                "priority": priority,"clear_priority":clear
+            }))
+            .unwrap();
+            let result = db.place_task("dev", &task.id, input).unwrap();
+            assert_eq!(result.schedule.priority, expected);
+            revision = result.task_revision;
+        }
+    }
+    #[test]
     fn personal_intake_is_isolated_and_requires_explicit_settling() {
         let mut s = setup();
         let inbox = s.personal_inbox("dev").unwrap();
@@ -514,6 +539,7 @@ mod tests {
                 Placement {
                     duration_minutes: None,
                     priority: None,
+                    clear_priority: false,
                     revision: t.revision,
                     date: Some("2026-10-28".into()),
                     time: None,
@@ -529,6 +555,7 @@ mod tests {
                 Placement {
                     duration_minutes: None,
                     priority: None,
+                    clear_priority: false,
                     revision: t.revision,
                     date: Some("2026-10-28".into()),
                     time: Some("10:30".into()),
@@ -554,6 +581,7 @@ mod tests {
                 Placement {
                     duration_minutes: None,
                     priority: None,
+                    clear_priority: false,
                     revision: t.revision,
                     date: None,
                     time: None,
@@ -568,6 +596,7 @@ mod tests {
             Placement {
                 duration_minutes: None,
                 priority: None,
+                clear_priority: false,
                 revision: saved.task_revision,
                 date: None,
                 time: None,
@@ -773,6 +802,7 @@ mod tests {
                     Placement {
                         duration_minutes: None,
                         priority: None,
+                        clear_priority: false,
                         revision: t.revision,
                         date: Some(date.into()),
                         time: Some(time.into()),
