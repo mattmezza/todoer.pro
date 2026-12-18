@@ -7,7 +7,7 @@
 
   const { status, run } = settingsAction();
   let available = $state();
-  let settings = $state({ devices: [], opt_in: false });
+  let settings = $state({ devices: [], opt_in: false, show_task_details: false });
   let registration = $state.raw();
   let subscription = $state.raw();
   let connected = $state();
@@ -132,15 +132,15 @@
       }
     }, 'Device disabled.');
   }
-  function opted(event) {
+  function savePreference(event, key) {
     const input = event.currentTarget;
-    const opt_in = input.checked;
+    const checked = input.checked;
     run(async () => {
       try {
-        await api('/push/preferences', 'PUT', { opt_in });
-        settings.opt_in = opt_in;
+        await api('/push/preferences', 'PUT', { [key]: checked });
+        settings[key] = checked;
       } finally {
-        input.checked = settings.opt_in;
+        input.checked = settings[key];
       }
     }, 'Push preference saved.');
   }
@@ -207,11 +207,24 @@
       <input
         type="checkbox"
         checked={settings.opt_in}
-        onchange={opted}
+        onchange={(event) => savePreference(event, 'opt_in')}
         disabled={status.busy}
       /><span>
         Allow push notifications on my devices<small>
           Turn off to pause push delivery everywhere.
+        </small>
+      </span>
+    </label>
+    <label class="settings-check device-account-toggle">
+      <input
+        type="checkbox"
+        checked={settings.show_task_details}
+        onchange={(event) => savePreference(event, 'show_task_details')}
+        disabled={status.busy}
+      /><span>
+        Show task details in push notifications<small>
+          Task names, planned dates and deadlines may appear on the lock screen of any
+          enabled device.
         </small>
       </span>
     </label>
@@ -258,8 +271,8 @@
   <details>
     <summary>How device notifications work</summary>
     <p>
-      Notifications use generic text. Open Todoer to see the details. Signing out stops
-      new deliveries for devices linked to that sign-in.
+      Signing out stops new deliveries for devices linked to that sign-in. Your browser
+      and system settings control how previews are displayed.
     </p>
   </details>
 </div>

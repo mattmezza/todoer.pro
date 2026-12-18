@@ -33,32 +33,54 @@ async function push(payload) {
   handlers.get('push')({ data: { json: () => payload }, waitUntil: value => { work = value; } });
   await work;
 }
-async function click(url) {
+async function click(data, action = '') {
   let work;
-  handlers.get('notificationclick')({ notification: { close() {}, data: { url } }, waitUntil: value => { work = value; } });
+  handlers.get('notificationclick')({ action, notification: { close() {}, data }, waitUntil: value => { work = value; } });
   await work;
 }
-await push({ url: '/review', title: 'Private title must not display', body: 'Private body', intent_id: 'digest-intent' });
+const account = scope;
+await push({ scope, url: '/review', title: 'Private title must not display', body: 'Private body', intent_id: 'digest-intent' });
 assert.equal(notices.length, 1);
 assert.equal(notices[0].title, 'Todoer summary');
 assert.equal(notices[0].body, 'Open Todoer for your review.');
 assert.equal(notices[0].tag, 'digest-intent');
-await push({ url: '/tasks/abcdef-1234', intent_id: 'reminder-intent' });
+await push({ scope, url: '/tasks/jv28xwj', intent_id: 'reminder-intent' });
 assert.equal(notices[1].title, 'Todoer reminder');
-for (const url of ['https://evil.invalid/review', '//evil.invalid', '/review?secret=yes', '/tasks/../settings', '/settings', null]) {
-  await push({ url });
-  await click(url);
+for (const url of ['https://evil.invalid/review', '//evil.invalid', '/review?secret=yes', '/tasks/../settings', '/tasks/jv28xwj\n', '/settings', null]) {
+  await push({ scope, url });
+  await click({ scope, url });
 }
 assert.equal(notices.length, 2);
 assert.equal(opened.length, 0);
-await click('/review');
-assert.equal(opened[0], 'https://tasks.example.invalid/review');
+const task = { scope, url: '/tasks/jv28xwj', details: { title: 'Pay invoice', body: 'Due 2026-12-19' } };
+await push(task);
+assert.equal(notices[2].title, task.details.title);
+assert.equal(notices[2].body, task.details.body);
+await click(notices[2].data);
+assert.equal(opened[0], 'https://tasks.example.invalid/tasks/jv28xwj');
+await push({ scope, url: '/review', details: {
+  title: 'Daily task summary', body: 'Buy milk · Planned 2026-12-18',
+  actions: [{ title: 'Buy milk', url: '/tasks/ab234cd' }, { title: 'Bad path', url: '//evil.invalid' }],
+} });
+assert.equal(notices[3].actions.length, 1);
+assert.equal(notices[3].actions[0].title, 'Buy milk');
+await click(notices[3].data, 'task-0');
+await click(notices[3].data, 'invalid');
+await click(notices[3].data);
+assert.deepEqual(opened.slice(1), ['https://tasks.example.invalid/tasks/ab234cd', 'https://tasks.example.invalid/review']);
+
+scope = 'another-account';
+await push(task);
+await click(notices[2].data);
 scope = null;
+await push(task);
+await click(notices[2].data);
+scope = account;
 await push({ url: '/review' });
-await click('/review');
-assert.equal(notices.length, 2);
-assert.equal(opened.length, 1);
-console.log('Actual service-worker handlers: generic summaries/reminders, strict routes and logged-out suppression passed');
+await click({ url: '/review' });
+assert.equal(notices.length, 4);
+assert.equal(opened.length, 3);
+console.log('Actual service-worker handlers: push previews, task actions, strict routes and account boundaries passed');
 
 // Browser documents and authorized JSON snapshots share an account boundary.
 const pageHandlers = new Map();
@@ -130,7 +152,7 @@ const pageContext = vm.createContext({
   self: {
     location: { origin: 'https://tasks.example.invalid' },
     addEventListener: (name, fn) => pageHandlers.set(name, fn),
-    registration: { active: {} },
+    registration: { active: {}, getNotifications: async () => [] },
     skipWaiting: async () => { automaticActivations++; },
     clients: {
       claim: async () => { claims++; },

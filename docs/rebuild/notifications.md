@@ -43,7 +43,7 @@ Quiet hours defer an intent without consuming its retry allowance. Equal start
 and end mute all hours. Overnight intervals work in the selected IANA timezone;
 a nonexistent quiet-end time moves forward to the next valid minute. Explicit
 email opt-out, missing verified recipient, muted lists, stale schedules and
-unavailable email delivery cancel the affected email intent. Push reminders and daily/weekly push summaries are implemented separately; see [push](push.md) for session-bound devices, generic encrypted payloads and delivery limits.
+unavailable email delivery cancel the affected email intent. See [Browser push reminders](push.md) for session-bound devices, optional task previews and delivery limits.
 
 The worker claims one reminder at a time, with a 60-second ownership lease.
 Transport operations time out after at most 20 seconds. Failures retry with

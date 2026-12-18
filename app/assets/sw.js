@@ -33,6 +33,12 @@ async function notifyOtherTabs(id, scope) {
   for (const client of await self.clients.matchAll({ type: 'window' }))
     if (client.id !== id) client.postMessage({ type: 'ACCOUNT_CLEARED', scope });
 }
+async function closeAccountNotifications(scope) {
+  if (!scope) return;
+  for (const notification of await self.registration.getNotifications()) {
+    if (notification.data?.scope === scope) notification.close();
+  }
+}
 // Cache features on demand. Installing must not download every settings/admin
 // screen and compete with the page the user is currently opening.
 const STATIC = ['__TODOER_STYLE__', '__TODOER_NUMERIC__', '/assets/manifest.webmanifest'];
@@ -167,6 +173,7 @@ self.addEventListener('message', (event) => {
       const cache = await caches.open(META_CACHE);
       await cache.put(SCOPE_KEY, new Response(scope));
       await notifyOtherTabs(id, previous);
+      await closeAccountNotifications(previous);
     });
     event.waitUntil(
       ready
@@ -196,6 +203,7 @@ self.addEventListener('message', (event) => {
         await caches.delete(META_CACHE);
         await clearPages();
         await notifyOtherTabs(id, previous || event.data.scope);
+        await closeAccountNotifications(previous || event.data.scope);
       }),
     );
   }
@@ -284,46 +292,83 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   event.waitUntil(
-    (async () => {
-      // Payloads deliberately contain no task title or brief. A session-scoped
-      // subscription is disabled server-side at logout; stale local accounts
-      // must not display notifications received after an account switch.
-      if (!(await persistedScope())) return;
+    enqueue(async () => {
       let payload;
       try {
         payload = event.data?.json();
       } catch {
         return;
       }
-      if (!payload || !notificationPath(payload.url)) return;
-      const summary = payload.url === '/review';
+      if (!payload?.scope || !(await notificationAccount(payload.scope))) return;
+      if (!notificationPath(payload.url)) return;
+      const summary = payload.title === 'Todoer summary' || payload.url === '/review';
       const inbox = payload.url === '/notifications';
+      const details = payload.details;
+      const rich =
+        !inbox &&
+        typeof details?.title === 'string' &&
+        details.title &&
+        typeof details.body === 'string';
+      const tasks =
+        rich && summary && Array.isArray(details.actions)
+          ? details.actions
+              .slice(0, 2)
+              .filter(
+                (item) =>
+                  item &&
+                  taskNotificationPath(item.url) &&
+                  typeof item.title === 'string' &&
+                  item.title,
+              )
+          : [];
       await self.registration.showNotification(
-        inbox ? 'Todoer notification' : summary ? 'Todoer summary' : 'Todoer reminder',
-        {
-          body: inbox
-            ? 'Open Todoer for your notifications.'
+        rich
+          ? details.title.slice(0, 202)
+          : inbox
+            ? 'Todoer notification'
             : summary
-              ? 'Open Todoer for your review.'
-              : 'Open Todoer to review your reminder.',
+              ? 'Todoer summary'
+              : 'Todoer reminder',
+        {
+          body: rich
+            ? details.body.slice(0, 1600)
+            : inbox
+              ? 'Open Todoer for your notifications.'
+              : summary
+                ? 'Open Todoer for your review.'
+                : 'Open Todoer to review your reminder.',
           icon: '/assets/icon192-v2.png',
           badge: '/assets/notification-badge-v2.png',
           tag:
             typeof payload.intent_id === 'string'
               ? payload.intent_id.slice(0, 150)
               : undefined,
-          data: { url: payload.url },
+          actions: tasks.map((item, index) => ({
+            action: `task-${index}`,
+            title: item.title.slice(0, 202),
+          })),
+          data: {
+            url: payload.url,
+            scope: payload.scope,
+            tasks: tasks.map((item) => item.url),
+          },
         },
       );
-    })(),
+    }),
   );
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
-      const path = event.notification.data?.url;
-      if (!notificationPath(path) || !(await persistedScope())) return;
+      await writes;
+      const data = event.notification.data;
+      if (!data?.scope || !(await notificationAccount(data.scope))) return;
+      if (event.action && !['task-0', 'task-1'].includes(event.action)) return;
+      const path = event.action
+        ? data.tasks?.[event.action === 'task-0' ? 0 : 1]
+        : data.url;
+      if (!notificationPath(path)) return;
       const url = new URL(path, self.location.origin).href;
       for (const client of await self.clients.matchAll({
         type: 'window',
@@ -339,10 +384,18 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-function notificationPath(path) {
+async function notificationAccount(scope) {
+  return typeof scope === 'string' && scope === (await persistedScope());
+}
+
+function taskNotificationPath(path) {
   return (
-    path === '/notifications' ||
-    path === '/review' ||
-    (typeof path === 'string' && /^\/tasks\/[a-zA-Z0-9-]+$/.test(path))
+    typeof path === 'string' &&
+    path === path.trim() &&
+    /^\/tasks\/[a-zA-Z0-9-]{1,64}$/.test(path)
   );
+}
+
+function notificationPath(path) {
+  return path === '/notifications' || path === '/review' || taskNotificationPath(path);
 }

@@ -84,6 +84,10 @@ pub struct Notice {
     pub actor_name: String,
     pub created_at: i64,
     pub unread: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned: Option<Moment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<Moment>,
 }
 #[derive(Debug, Serialize)]
 pub struct Inbox {
@@ -110,9 +114,22 @@ impl Store {
             [&user],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        let mut q = self.conn.prepare(&format!("SELECT n.id,n.kind,t.title,COALESCE((SELECT short_id FROM task_public_ids WHERE task_id=t.id),t.id),l.title,n.created_at,n.read_at IS NULL,COALESCE((SELECT name FROM users WHERE id=n.source AND n.kind='update'),''),COALESCE(json_extract(s.document,'$.priority'),3) {VISIBLE} AND (?2 IS NULL OR n.id<?2) AND (?3=0 OR n.read_at IS NULL) ORDER BY n.id DESC LIMIT ?4"))?;
+        let mut q = self.conn.prepare(&format!("SELECT n.id,n.kind,t.title,COALESCE((SELECT short_id FROM task_public_ids WHERE task_id=t.id),t.id),l.title,n.created_at,n.read_at IS NULL,COALESCE((SELECT name FROM users WHERE id=n.source AND n.kind='update'),''),COALESCE(json_extract(s.document,'$.priority'),3),CASE WHEN n.kind IN ('due','reminder') THEN s.document END {VISIBLE} AND (?2 IS NULL OR n.id<?2) AND (?3=0 OR n.read_at IS NULL) ORDER BY n.id DESC LIMIT ?4"))?;
         let mut items = q
             .query_map(params![user, before, unread_only, limit as i64 + 1], |r| {
+                let schedule: Schedule = r
+                    .get::<_, Option<String>>(9)?
+                    .map(|document| {
+                        serde_json::from_str(&document).map_err(|error| {
+                            rusqlite::Error::FromSqlConversionFailure(
+                                9,
+                                rusqlite::types::Type::Text,
+                                Box::new(error),
+                            )
+                        })
+                    })
+                    .transpose()?
+                    .unwrap_or_default();
                 Ok(Notice {
                     id: r.get(0)?,
                     kind: r.get(1)?,
@@ -123,6 +140,8 @@ impl Store {
                     unread: r.get(6)?,
                     actor_name: r.get(7)?,
                     priority: r.get(8)?,
+                    planned: schedule.planned,
+                    due: schedule.due,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -286,6 +305,7 @@ mod tests {
         let inbox = s.notification_inbox("dev", None, false, 25).unwrap();
         assert_eq!(inbox.unread, 1);
         assert_eq!(inbox.items[0].kind, "due");
+        assert_eq!(inbox.items[0].due, Some(due.clone()));
         s.read_notifications("dev", inbox.latest_id, None).unwrap();
         let t = crate::core::task(&s.conn, &t.id).unwrap();
         s.set_schedule(

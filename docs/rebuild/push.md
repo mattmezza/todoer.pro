@@ -18,13 +18,13 @@ Each registration references the exact `auth_sessions.id` that registered it. Ex
 
 The shared reminder outbox is claimed by channel: the email worker never consumes push jobs. `push_deliveries` has a unique `(reminder_id,device_id)` row, a bounded-attempt lease, retry availability and terminal sent/dead state. Successful devices are not replayed when another device fails. Subscription revisions fence late responses from an older registration, so an expired response cannot disable a newly re-enabled device. `404`/`410` disables the expired subscription. `429` and server failures retry with bounded `Retry-After` (1–3600 seconds, numeric or HTTP date); other provider rejections become terminal. Network errors use redacted diagnostics. Five attempts per device bound retries, including abandoned leases. Ten devices per account and bounded per-job claim windows keep work within the common 60-second parent lease; unfinished devices resume in another tick. SQLite work runs on a blocking worker, and no database mutex remains held across HTTP I/O.
 
-Payloads use RFC8188 `aes128gcm` encryption and signed VAPID authentication through pinned `web-push 0.11.0`, with existing `reqwest` transport. The payload has exactly these fields:
+Payloads use RFC8188 `aes128gcm` encryption and signed VAPID authentication through pinned `web-push 0.11.0`, with existing `reqwest` transport. By default, individual reminders and overdue alerts carry generic text and the task's canonical public-reference link. The service worker checks that the encrypted recipient scope matches the browser's active Todoer account before displaying or opening a notification.
 
 ```json
-{"title":"Todoer reminder","url":"/tasks/<task UUID>","intent_id":"<reminder UUID>:<device UUID>"}
+{"title":"Todoer reminder","url":"/tasks/<public reference>","scope":"<recipient ID>","intent_id":"<reminder UUID>:<device UUID>"}
 ```
 
-There is no task title, description, comment, workspace name or list name. The canonical task URL checks current authorization again when opened. Deterministic per-device intent IDs and provider topics allow notification replacement. `TTL: 0` deliberately prevents a provider retaining an offline reminder that could become stale after logout; offline devices can miss reminders. This is a privacy/delivery tradeoff, not guaranteed delivery. An in-flight push accepted before logout and an already displayed notification cannot be recalled. As with email, a crash after provider acceptance but before the SQLite success commit can cause duplicate transport delivery; the stable notification tag reduces duplicate display, and does not establish exactly-once delivery.
+Enable **Show task details in push notifications** in **Settings → Notifications → Manage push devices** to include task titles, planned dates and deadlines on all enabled devices. Device and OS settings control whether previews appear on the lock screen. Descriptions, comments, workspace names and list names stay in Todoer. Shared updates use a generic link to the notification center. The task URL checks current authorization again when opened. Deterministic per-device intent IDs and provider topics allow notification replacement. `TTL: 0` deliberately prevents a provider retaining an offline reminder that could become stale after logout. Offline devices can miss reminders, and an in-flight push accepted before logout may already have appeared on a device. As with email, a crash after provider acceptance but before the SQLite success commit can cause duplicate transport delivery. The stable notification tag reduces duplicate display.
 
 Daily and weekly push digests use independent `push_daily_opt_in` and
 `push_weekly_opt_in` notification preferences, both false by default. The native
@@ -44,10 +44,12 @@ later tick. Fresh opt-outs, timing changes, list permissions and sessions are
 checked before transport; muted/all-inaccessible accounts receive no digest.
 Missed old daily periods are cancelled rather than delivered as catch-up spam.
 
-Digest payloads have the same three-field shape as reminders, with generic title
-`Todoer summary` and URL `/review`. They contain no task details or counts. The
-review page rechecks current authorization. Device permission,
-foreground/background behavior and OS settings remain browser-controlled.
+With task details off, digest notifications use the title `Todoer summary` and
+open Review. With previews enabled, each digest shows up to three open tasks
+with their planned dates and deadlines and a count of further tasks in Review.
+A one-task digest opens that task directly. Other digests open Review and offer
+direct links to the first two tasks on browsers that display notification
+actions. The destination checks current authorization.
 
 ## Browser behavior
 

@@ -356,7 +356,7 @@
     </section>
     <section class="security-card">
       <h2>Push notifications</h2>
-      <p>Receive reminders, overdue alerts and shared updates on your devices.</p>
+      <p>Manage devices and choose whether task details can appear in push previews.</p>
       <a class="secondary" href="/settings/devices">Manage push devices…</a>
     </section>
     <section class="security-card">

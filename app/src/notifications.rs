@@ -95,21 +95,24 @@ fn zone(value: &str) -> Result<Tz, Error> {
 fn day(value: &str) -> Result<NaiveDate, Error> {
     NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| invalid("date must be YYYY-MM-DD"))
 }
+pub(crate) fn moment_date(moment: &Moment, tz: Tz) -> Result<String, Error> {
+    match moment {
+        Moment::Date { date } => Ok(date.clone()),
+        Moment::Timed { local, timezone } => {
+            let value = chrono::NaiveDateTime::parse_from_str(local, "%Y-%m-%dT%H:%M:%S")
+                .map_err(|_| invalid("invalid stored local time"))?;
+            let aware = zone(timezone)?
+                .from_local_datetime(&value)
+                .earliest()
+                .ok_or_else(|| invalid("stored schedule is in a DST gap"))?;
+            Ok(aware.with_timezone(&tz).date_naive().to_string())
+        }
+    }
+}
 fn dates(schedule: &Schedule, tz: Tz) -> Result<Vec<String>, Error> {
     let mut dates = Vec::new();
     for moment in [&schedule.planned, &schedule.due].into_iter().flatten() {
-        let value = match moment {
-            Moment::Date { date } => date.clone(),
-            Moment::Timed { local, timezone } => {
-                let value = chrono::NaiveDateTime::parse_from_str(local, "%Y-%m-%dT%H:%M:%S")
-                    .map_err(|_| invalid("invalid stored local time"))?;
-                let aware = zone(timezone)?
-                    .from_local_datetime(&value)
-                    .earliest()
-                    .ok_or_else(|| invalid("stored schedule is in a DST gap"))?;
-                aware.with_timezone(&tz).date_naive().to_string()
-            }
-        };
+        let value = moment_date(moment, tz)?;
         if !dates.contains(&value) {
             dates.push(value)
         }
@@ -117,10 +120,18 @@ fn dates(schedule: &Schedule, tz: Tz) -> Result<Vec<String>, Error> {
     dates.sort();
     Ok(dates)
 }
-fn moment_description(moment: &Moment) -> String {
+pub(crate) fn moment_description(moment: &Moment) -> String {
     match moment {
         Moment::Date { date } => date.clone(),
         Moment::Timed { local, timezone } => format!("{} ({timezone})", local.replace('T', " ")),
+    }
+}
+pub(crate) fn digest_window(kind: &str, today: NaiveDate) -> (NaiveDate, NaiveDate) {
+    // Keep a bounded overdue window and a planning range of at most 366 days.
+    if kind == "weekly" {
+        (today - Duration::days(359), today + Duration::days(7))
+    } else {
+        (today - Duration::days(365), today + Duration::days(1))
     }
 }
 impl Store {
@@ -1094,18 +1105,7 @@ impl Store {
         let Some(to) = destination(&self.conn, &job.user, test)? else {
             return Ok(Decision::Cancel);
         };
-        let from = today - Duration::days(365);
-        let to_date = today + Duration::days(1);
-        let end = if job.kind == "weekly" {
-            today + Duration::days(7)
-        } else {
-            to_date
-        }; // Range stays <=366 below by using a bounded overdue window.
-        let start = if job.kind == "weekly" {
-            today - Duration::days(359)
-        } else {
-            from
-        };
+        let (start, end) = digest_window(&job.kind, today);
         let mut rows = self
             .planning_tasks(&job.user, &start.to_string(), &end.to_string())?
             .into_iter()

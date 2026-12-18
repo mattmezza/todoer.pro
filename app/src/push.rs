@@ -1,6 +1,7 @@
-//! Session-bound Web Push. Payloads contain only generic text and an opaque link.
+//! Session-bound Web Push with optional task details in notification previews.
 use crate::core::{Error, Store, actor_user, task};
-use crate::scheduling::{Channel, ReminderJob};
+use crate::notifications::{digest_window, moment_date, moment_description};
+use crate::scheduling::{Channel, ReminderJob, Schedule};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::Utc;
 use rusqlite::{OptionalExtension, params};
@@ -55,7 +56,29 @@ pub struct Device {
 #[derive(Debug, Serialize)]
 pub struct DeviceSettings {
     pub opt_in: bool,
+    pub show_task_details: bool,
     pub devices: Vec<Device>,
+}
+#[derive(Serialize)]
+struct PushPayload {
+    title: &'static str,
+    url: String,
+    scope: String,
+    intent_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<PushDetails>,
+}
+#[derive(Serialize)]
+struct PushDetails {
+    title: String,
+    body: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    actions: Vec<PushAction>,
+}
+#[derive(Serialize)]
+struct PushAction {
+    title: String,
+    url: String,
 }
 struct Delivery {
     device_id: String,
@@ -232,7 +255,7 @@ impl PushTransport {
     fn encrypted(
         &self,
         d: &Delivery,
-        job: &ReminderJob,
+        payload: &PushPayload,
     ) -> Result<web_push::WebPushMessage, PushError> {
         let sub = SubscriptionInfo::new(d.endpoint.clone(), d.p256dh.clone(), d.auth.clone());
         let mut signature = VapidSignatureBuilder::from_base64(&self.private_key, &sub)
@@ -246,23 +269,21 @@ impl PushTransport {
                 .ascii_serialization(),
         );
         let sig = signature.build().map_err(|_| PushError::Invalid)?;
-        let payload=serde_json::to_vec(&serde_json::json!({"title":if inbox_job(job) {"Todoer notification"} else if digest_job(job) {"Todoer summary"} else {"Todoer reminder"},"url":if inbox_job(job) {"/notifications".into()} else if digest_job(job) {"/review".into()} else {format!("/tasks/{}",job.task_id)},"intent_id":format!("{}:{}",job.id,d.device_id)})).map_err(|_|PushError::Invalid)?;
+        let plaintext = serde_json::to_vec(payload).map_err(|_| PushError::Invalid)?;
         let mut builder = WebPushMessageBuilder::new(&sub);
-        builder.set_payload(ContentEncoding::Aes128Gcm, &payload);
+        builder.set_payload(ContentEncoding::Aes128Gcm, &plaintext);
         builder.set_vapid_signature(sig);
         // Zero TTL prevents a provider from retaining a stale reminder after logout.
         builder.set_ttl(0);
-        builder.set_topic(
-            URL_SAFE_NO_PAD
-                .encode(&Sha256::digest(format!("{}:{}", job.id, d.device_id).as_bytes())[..24]),
-        );
+        builder
+            .set_topic(URL_SAFE_NO_PAD.encode(&Sha256::digest(payload.intent_id.as_bytes())[..24]));
         builder.build().map_err(|_| PushError::Invalid)
     }
     async fn send(
         &self,
         d: &Delivery,
         job: &ReminderJob,
-        store: Option<&Arc<Mutex<Store>>>,
+        store: &Arc<Mutex<Store>>,
     ) -> Result<SendResult, PushError> {
         #[cfg(test)]
         let local = self.local_test;
@@ -294,7 +315,10 @@ impl PushTransport {
             .resolve_to_addrs(host, &addresses)
             .build()
             .map_err(|_| PushError::Unavailable)?;
-        let message = self.encrypted(d, job)?;
+        let preview = locked(store, |s| s.push_payload(job, d, Utc::now().timestamp()))
+            .map_err(|_| PushError::Unavailable)?
+            .ok_or(PushError::Unavailable)?;
+        let message = self.encrypted(d, &preview)?;
         let payload = message.payload.ok_or(PushError::Invalid)?;
         let mut request = client
             .post(u)
@@ -307,11 +331,11 @@ impl PushTransport {
         for (name, value) in payload.crypto_headers {
             request = request.header(name, value);
         }
-        if let Some(store) = store
-            && !locked(store, |s| {
-                s.push_delivery_live(job, d, Utc::now().timestamp())
-            })
-            .map_err(|_| PushError::Unavailable)?
+        if !locked(store, |s| {
+            Ok(s.push_delivery_live(job, d, Utc::now().timestamp())?
+                && (preview.details.is_none() || s.push_details_enabled(&job.recipient)?))
+        })
+        .map_err(|_| PushError::Unavailable)?
         {
             return Err(PushError::Unavailable);
         }
@@ -348,15 +372,15 @@ impl Store {
     pub fn push_devices(&self, actor: &str) -> Result<DeviceSettings, Error> {
         let user = human(&self.conn, actor)?;
         let now = Utc::now().timestamp();
-        let opt_in = self
+        let (opt_in, show_task_details) = self
             .conn
             .query_row(
-                "SELECT opt_in FROM push_preferences WHERE user_id=?1",
+                "SELECT opt_in,show_task_details FROM push_preferences WHERE user_id=?1",
                 [&user],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
-            .unwrap_or(false);
+            .unwrap_or_default();
         let mut q=self.conn.prepare("SELECT d.id,d.label,d.active,COALESCE(s.revoked=0 AND s.expires_at>?2,0),d.created_at,d.endpoint FROM push_devices d LEFT JOIN auth_sessions s ON s.id=d.session_id WHERE d.user_id=?1 ORDER BY d.created_at,d.id")?;
         let devices = q
             .query_map(params![user, now], |r| {
@@ -373,7 +397,11 @@ impl Store {
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(DeviceSettings { opt_in, devices })
+        Ok(DeviceSettings {
+            opt_in,
+            show_task_details,
+            devices,
+        })
     }
     pub fn register_push_device(
         &mut self,
@@ -452,9 +480,21 @@ impl Store {
         }
         Ok(())
     }
-    pub fn set_push_opt_in(&mut self, actor: &str, opt_in: bool) -> Result<(), Error> {
+    pub fn set_push_preferences(
+        &mut self,
+        actor: &str,
+        opt_in: Option<bool>,
+        show_task_details: Option<bool>,
+    ) -> Result<(), Error> {
         let user = human(&self.conn, actor)?;
-        self.conn.execute("INSERT INTO push_preferences(user_id,opt_in) VALUES(?1,?2) ON CONFLICT(user_id) DO UPDATE SET opt_in=excluded.opt_in",params![user,opt_in])?;
+        if opt_in.is_none() && show_task_details.is_none() {
+            return Err(invalid("At least one push preference is required"));
+        }
+        self.conn.execute(
+            "INSERT INTO push_preferences(user_id,opt_in,show_task_details) VALUES(?1,COALESCE(?2,0),COALESCE(?3,0))
+             ON CONFLICT(user_id) DO UPDATE SET opt_in=COALESCE(?2,opt_in),show_task_details=COALESCE(?3,show_task_details)",
+            params![user, opt_in, show_task_details],
+        )?;
         Ok(())
     }
     fn push_allowed(&self, job: &ReminderJob, now: i64) -> Result<bool, Error> {
@@ -480,11 +520,11 @@ impl Store {
             [&job.recipient],
             |r| r.get(0),
         )?;
+        let list = task(&self.conn, &job.task_id)?.list_id;
         let prefs = self.notification_preferences(&job.recipient)?;
         Ok(opted
-            && !prefs
-                .list_opt_out
-                .contains(&task(&self.conn, &job.task_id)?.list_id))
+            && !prefs.list_opt_out.contains(&list)
+            && self.list_archive_note(&job.recipient, &list)?.is_none())
     }
     fn claim_push_delivery(
         &mut self,
@@ -516,7 +556,159 @@ impl Store {
         Ok(result)
     }
     fn push_delivery_live(&self, job: &ReminderJob, d: &Delivery, now: i64) -> Result<bool, Error> {
-        Ok(crate::notifications::quiet_until(&self.notification_preferences(&job.recipient)?,now)?.is_none() && self.push_allowed(job,now)? && self.conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {} p JOIN push_devices d ON d.id=p.device_id JOIN auth_sessions s ON s.id=d.session_id WHERE p.reminder_id=?1 AND p.device_id=?2 AND p.lease_token=?3 AND p.status='leased' AND p.lease_until>?4 AND d.active=1 AND d.revision=?5 AND s.revoked=0 AND s.expires_at>?4)", delivery_table(job)),params![job.id,d.device_id,d.token,now,d.device_revision],|r|r.get(0))?)
+        Ok(crate::notifications::quiet_until(&self.notification_preferences(&job.recipient)?,now)?.is_none() && self.push_allowed(job,now)? && self.conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {} p JOIN push_devices d ON d.id=p.device_id JOIN auth_sessions s ON s.id=d.session_id AND s.user_id=d.user_id WHERE p.reminder_id=?1 AND p.device_id=?2 AND p.lease_token=?3 AND p.status='leased' AND p.lease_until>?4 AND d.active=1 AND d.revision=?5 AND d.user_id=?6 AND s.revoked=0 AND s.expires_at>?4)", delivery_table(job)),params![job.id,d.device_id,d.token,now,d.device_revision,job.recipient],|r|r.get(0))?)
+    }
+    fn push_payload(
+        &self,
+        job: &ReminderJob,
+        device: &Delivery,
+        now: i64,
+    ) -> Result<Option<PushPayload>, Error> {
+        if !self.push_delivery_live(job, device, now)? {
+            return Ok(None);
+        }
+        let show_task_details = self.push_details_enabled(&job.recipient)?;
+        let mut payload = PushPayload {
+            title: "Todoer reminder",
+            url: String::new(),
+            scope: job.recipient.clone(),
+            intent_id: format!("{}:{}", job.id, device.device_id),
+            details: None,
+        };
+        if digest_job(job) {
+            payload.title = "Todoer summary";
+            payload.url = "/review".into();
+            if show_task_details {
+                self.add_digest_details(job, now, &mut payload)?;
+            }
+            return Ok(Some(payload));
+        }
+        if inbox_job(job) {
+            let due: bool = self.conn.query_row(
+                "SELECT n.kind='due' FROM notification_push_outbox o JOIN notification_inbox n ON n.id=o.notification_id WHERE o.id=?1",
+                [&job.id],
+                |r| r.get(0),
+            )?;
+            if !due {
+                payload.title = "Todoer notification";
+                payload.url = "/notifications".into();
+                return Ok(Some(payload));
+            }
+        }
+        payload.url = task_path(&self.conn, &job.task_id)?;
+        if show_task_details {
+            let task = task(&self.conn, &job.task_id)?;
+            let schedule = self.get_schedule(&job.recipient, &job.task_id)?.schedule;
+            let timing = schedule_timing(&schedule);
+            payload.details = Some(PushDetails {
+                title: preview_title(&task.title),
+                body: if timing.is_empty() {
+                    "Scheduled reminder".into()
+                } else {
+                    timing
+                },
+                actions: Vec::new(),
+            });
+        }
+        Ok(Some(payload))
+    }
+    fn push_details_enabled(&self, user: &str) -> Result<bool, Error> {
+        Ok(self.conn.query_row(
+            "SELECT show_task_details FROM push_preferences WHERE user_id=?1",
+            [user],
+            |r| r.get(0),
+        )?)
+    }
+    fn add_digest_details(
+        &self,
+        job: &ReminderJob,
+        now: i64,
+        payload: &mut PushPayload,
+    ) -> Result<(), Error> {
+        let kind: String = self.conn.query_row(
+            "SELECT kind FROM push_digest_outbox WHERE id=?1",
+            [&job.id],
+            |r| r.get(0),
+        )?;
+        let prefs = self.notification_preferences(&job.recipient)?;
+        let timezone: chrono_tz::Tz = prefs
+            .timezone
+            .parse()
+            .map_err(|_| invalid("unknown IANA timezone"))?;
+        let today = chrono::DateTime::from_timestamp(now, 0)
+            .ok_or_else(|| invalid("invalid worker time"))?
+            .with_timezone(&timezone)
+            .date_naive();
+        let (start, end) = digest_window(&kind, today);
+        let (start, today, end) = (start.to_string(), today.to_string(), end.to_string());
+        let mut excluded = prefs
+            .list_opt_out
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>();
+        let mut archived = self.conn.prepare(
+            "SELECT l.id FROM lists l JOIN workspace_lifecycle w ON w.workspace_id=l.workspace_id
+             JOIN actor_list_access a ON a.list_id=l.id WHERE a.actor_id=?1 AND w.archived=1",
+        )?;
+        for list in archived.query_map([&job.recipient], |r| r.get::<_, String>(0))? {
+            excluded.insert(list?);
+        }
+        let mut rows = Vec::new();
+        for row in self.planning_tasks(&job.recipient, &start, &end)? {
+            if excluded.contains(&row.task.list_id) {
+                continue;
+            }
+            let schedule = &row.schedule.schedule;
+            let planned = schedule
+                .planned
+                .as_ref()
+                .map(|at| moment_date(at, timezone))
+                .transpose()?;
+            let due = schedule
+                .due
+                .as_ref()
+                .map(|at| moment_date(at, timezone))
+                .transpose()?;
+            if planned.is_some_and(|date| today <= date && date <= end)
+                || due.is_some_and(|date| start <= date && date <= end)
+            {
+                rows.push(row);
+            }
+        }
+        // Give today's dates space in the preview even when the review has a backlog.
+        rows.sort_by_key(|row| !row.dates.contains(&today));
+        let mut lines = Vec::new();
+        let mut actions = Vec::new();
+        for (index, row) in rows.iter().take(3).enumerate() {
+            let title = preview_title(&row.task.title);
+            lines.push(format!(
+                "{title} · {}",
+                schedule_timing(&row.schedule.schedule)
+            ));
+            if rows.len() == 1 {
+                payload.url = task_path(&self.conn, &row.task.id)?;
+            } else if index < 2 {
+                actions.push(PushAction {
+                    title,
+                    url: task_path(&self.conn, &row.task.id)?,
+                });
+            }
+        }
+        if rows.is_empty() {
+            lines.push("No open tasks with planned dates or deadlines in this summary.".into());
+        } else if rows.len() > 3 {
+            lines.push(format!("{} more in Review", rows.len() - 3));
+        }
+        payload.details = Some(PushDetails {
+            title: if kind == "weekly" {
+                "Weekly task summary"
+            } else {
+                "Daily task summary"
+            }
+            .into(),
+            body: lines.join("\n"),
+            actions,
+        });
+        Ok(())
     }
     fn finish_push(
         &mut self,
@@ -563,6 +755,31 @@ impl Store {
         self.conn.execute(&format!("UPDATE {} SET status=?4,available_at=?5,attempts=MAX(0,attempts-1),lease_owner=NULL,lease_token=NULL,lease_until=NULL WHERE id=?1 AND status='leased' AND lease_owner=?2 AND lease_token=?3 AND lease_until>?6", parent_table(job)),params![job.id,job.lease_owner,job.lease_token,if at.is_some(){"pending"}else{"cancelled"},at.unwrap_or(now),now])?;
         Ok(())
     }
+}
+fn task_path(conn: &rusqlite::Connection, id: &str) -> Result<String, Error> {
+    Ok(format!(
+        "/tasks/{}",
+        crate::defaults::public_id(conn, "task", id)?
+    ))
+}
+fn preview_title(title: &str) -> String {
+    let mut chars = title.chars();
+    let mut excerpt: String = chars.by_ref().take(100).collect();
+    if chars.next().is_some() {
+        excerpt.push('…');
+    }
+    excerpt
+}
+fn schedule_timing(schedule: &Schedule) -> String {
+    [("Planned", &schedule.planned), ("Due", &schedule.due)]
+        .into_iter()
+        .filter_map(|(label, moment)| {
+            moment
+                .as_ref()
+                .map(|at| format!("{label} {}", moment_description(at)))
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 // Digest jobs use the existing private transport envelope, with a namespaced
 // outbox ID and no task ID. No reminder row or synthetic task is persisted.
@@ -650,7 +867,7 @@ impl Store {
         {
             return Ok(false);
         }
-        Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM push_preferences WHERE user_id=?1 AND opt_in=1) AND EXISTS(SELECT 1 FROM push_devices d JOIN auth_sessions s ON s.id=d.session_id WHERE d.user_id=?1 AND d.active=1 AND s.revoked=0 AND s.expires_at>?3) AND EXISTS(SELECT 1 FROM actor_list_access a JOIN lists l ON l.id=a.list_id WHERE a.actor_id=?1 AND a.rank>=1 AND l.archived=0 AND l.id NOT IN(SELECT value FROM json_each(?2)))",params![job.recipient,serde_json::to_string(&prefs.list_opt_out).unwrap(),now],|r|r.get(0))?)
+        Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM push_preferences WHERE user_id=?1 AND opt_in=1) AND EXISTS(SELECT 1 FROM push_devices d JOIN auth_sessions s ON s.id=d.session_id WHERE d.user_id=?1 AND d.active=1 AND s.revoked=0 AND s.expires_at>?3) AND EXISTS(SELECT 1 FROM actor_list_access a JOIN lists l ON l.id=a.list_id WHERE a.actor_id=?1 AND a.rank>=1 AND l.archived=0 AND l.id NOT IN(SELECT value FROM json_each(?2)) AND NOT EXISTS(SELECT 1 FROM workspace_lifecycle w WHERE w.workspace_id=l.workspace_id AND w.archived=1))",params![job.recipient,serde_json::to_string(&prefs.list_opt_out).unwrap(),now],|r|r.get(0))?)
     }
     fn claim_push_digest(&mut self, owner: &str, now: i64) -> Result<Option<ReminderJob>, Error> {
         Ok(self
@@ -748,7 +965,7 @@ async fn worker_tick_inner(
                 break;
             }
             let result = transport
-                .send(&d, &job, Some(store))
+                .send(&d, &job, store)
                 .await
                 .unwrap_or(SendResult::Retry(60));
             match &result {
@@ -856,6 +1073,12 @@ mod tests {
             &t.id,
             t.revision,
             Schedule {
+                planned: Some(Moment::Date {
+                    date: Utc::now().date_naive().to_string(),
+                }),
+                due: Some(Moment::Date {
+                    date: (Utc::now().date_naive() + chrono::Duration::days(1)).to_string(),
+                }),
                 reminders: vec![Reminder {
                     channel: Channel::Push,
                     at: Moment::Timed {
@@ -921,9 +1144,18 @@ mod tests {
             .unwrap();
         let delivery = s.claim_push_delivery(&job, now).unwrap().unwrap();
         assert!(s.push_delivery_live(&job, &delivery, now).unwrap());
+        let url = task_path(&s.conn, &job.task_id).unwrap();
+        let generic = s.push_payload(&job, &delivery, now).unwrap().unwrap();
+        assert_eq!(generic.url, url);
+        assert!(generic.details.is_none());
+        s.set_push_preferences("dev", None, Some(true)).unwrap();
+        let rich = s.push_payload(&job, &delivery, now).unwrap().unwrap();
+        assert_eq!(rich.url, url);
+        assert!(rich.details.unwrap().body.starts_with("Due "));
         let inbox = s.notification_inbox("dev", None, false, 25).unwrap();
         s.read_notifications("dev", inbox.latest_id, None).unwrap();
         assert!(!s.push_delivery_live(&job, &delivery, now).unwrap());
+        assert!(s.push_payload(&job, &delivery, now).unwrap().is_none());
         s.conn
             .execute("UPDATE notification_inbox SET read_at=NULL", [])
             .unwrap();
@@ -1015,9 +1247,9 @@ mod tests {
         s.conn
             .execute("UPDATE auth_sessions SET revoked=0", [])
             .unwrap();
-        s.set_push_opt_in("dev", false).unwrap();
+        s.set_push_preferences("dev", Some(false), None).unwrap();
         assert!(!s.push_delivery_live(&job, &d, now).unwrap());
-        s.set_push_opt_in("dev", true).unwrap();
+        s.set_push_preferences("dev", Some(true), None).unwrap();
         s.revoke_push_device("dev", &id).unwrap();
         assert!(!s.push_delivery_live(&job, &d, now).unwrap());
         assert!(matches!(
@@ -1092,6 +1324,56 @@ mod tests {
         assert!(s.push_allowed(&job, now).unwrap());
         let delivery = s.claim_push_delivery(&job, now).unwrap().unwrap();
         assert!(s.push_delivery_live(&job, &delivery, now).unwrap());
+        s.set_push_preferences("dev", None, Some(true)).unwrap();
+        for index in 0..3 {
+            let captured = s
+                .capture(
+                    "dev",
+                    &format!("digest-planned-{index}"),
+                    Capture {
+                        list_id: "groceries".into(),
+                        tasks: vec![NewTask {
+                            title: format!("Shopping task {index}"),
+                            description: String::new(),
+                            parent_id: None,
+                        }],
+                    },
+                )
+                .unwrap()
+                .remove(0);
+            s.set_schedule(
+                "dev",
+                &captured.id,
+                captured.revision,
+                Schedule {
+                    planned: Some(Moment::Date {
+                        date: Utc::now().date_naive().to_string(),
+                    }),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+        let payload = s.push_payload(&job, &delivery, now).unwrap().unwrap();
+        assert_eq!(payload.url, "/review");
+        let details = payload.details.unwrap();
+        assert!(details.body.ends_with("1 more in Review"));
+        assert_eq!(details.actions.len(), 2);
+        assert!(
+            details
+                .actions
+                .iter()
+                .all(|action| action.url.len() == "/tasks/".len() + 7)
+        );
+        let mut groceries_muted = prefs.clone();
+        groceries_muted.list_opt_out = vec!["groceries".into()];
+        s.set_notification_preferences("dev", groceries_muted)
+            .unwrap();
+        let payload = s.push_payload(&job, &delivery, now).unwrap().unwrap();
+        assert!(payload.url.starts_with("/tasks/"));
+        assert!(!payload.details.unwrap().body.contains("Shopping task"));
+        s.set_notification_preferences("dev", prefs.clone())
+            .unwrap();
         s.revoke_push_device("dev", &device).unwrap();
         assert!(!s.push_delivery_live(&job, &delivery, now).unwrap());
         s.register_push_device(
@@ -1313,17 +1595,24 @@ mod tests {
         let url = format!("http://{}/push", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let (key, auth) = ece::generate_keypair_and_auth_secret().unwrap();
-        let (_, job, _) = fixture();
-        let d = Delivery {
-            device_id: Uuid::new_v4().to_string(),
-            device_revision: 1,
-            token: "synthetic".into(),
-            endpoint: url,
-            p256dh: URL_SAFE_NO_PAD.encode(key.pub_as_raw().unwrap()),
-            auth: URL_SAFE_NO_PAD.encode(auth),
-        };
+        let (mut s, job, device) = fixture();
+        s.conn
+            .execute(
+                "UPDATE push_devices SET endpoint=?1,p256dh=?2,auth_secret=?3 WHERE id=?4",
+                params![
+                    url,
+                    URL_SAFE_NO_PAD.encode(key.pub_as_raw().unwrap()),
+                    URL_SAFE_NO_PAD.encode(auth),
+                    device
+                ],
+            )
+            .unwrap();
+        let now = Utc::now().timestamp();
+        let task_url = task_path(&s.conn, &job.task_id).unwrap();
+        let d = s.claim_push_delivery(&job, now).unwrap().unwrap();
+        let store = Arc::new(Mutex::new(s));
         assert!(matches!(
-            config().send(&d, &job, None).await.unwrap(),
+            config().send(&d, &job, &store).await.unwrap(),
             SendResult::Sent
         ));
         let (headers, bytes) = rx.recv().await.unwrap();
@@ -1354,14 +1643,29 @@ mod tests {
         let plain = ece::decrypt(&key.raw_components().unwrap(), &auth, &bytes).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&plain).unwrap();
         assert_eq!(value["title"], "Todoer reminder");
-        assert_eq!(value["url"], format!("/tasks/{}", job.task_id));
-        assert_eq!(value.as_object().unwrap().len(), 3);
+        assert_eq!(value["url"], task_url);
+        assert_eq!(value["scope"], "dev");
+        assert!(value.get("details").is_none());
         assert!(!String::from_utf8(plain).unwrap().contains("Private"));
-        let mut digest = job.clone();
-        digest.id = format!("push-digest:{}", Uuid::new_v4());
-        digest.task_id.clear();
+
+        let (digest, delivery) = {
+            let mut s = store.lock().unwrap();
+            s.set_notification_preferences(
+                "dev",
+                crate::notifications::Preferences {
+                    push_daily_opt_in: true,
+                    daily_time: "00:00".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            s.queue_push_digests(now).unwrap();
+            let digest = s.claim_push_digest("fixture", now).unwrap().unwrap();
+            let delivery = s.claim_push_delivery(&digest, now).unwrap().unwrap();
+            (digest, delivery)
+        };
         assert!(matches!(
-            config().send(&d, &digest, None).await.unwrap(),
+            config().send(&delivery, &digest, &store).await.unwrap(),
             SendResult::Sent
         ));
         let (_, bytes) = rx.recv().await.unwrap();
@@ -1369,7 +1673,26 @@ mod tests {
         let value: serde_json::Value = serde_json::from_slice(&plain).unwrap();
         assert_eq!(value["title"], "Todoer summary");
         assert_eq!(value["url"], "/review");
-        assert_eq!(value.as_object().unwrap().len(), 3);
+        assert!(value.get("details").is_none());
+
+        store
+            .lock()
+            .unwrap()
+            .set_push_preferences("dev", None, Some(true))
+            .unwrap();
+        assert!(matches!(
+            config().send(&delivery, &digest, &store).await.unwrap(),
+            SendResult::Sent
+        ));
+        let (_, bytes) = rx.recv().await.unwrap();
+        let plain = ece::decrypt(&key.raw_components().unwrap(), &auth, &bytes).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&plain).unwrap();
+        assert_eq!(value["url"], task_url);
+        let body = value["details"]["body"].as_str().unwrap();
+        assert!(body.contains("Private title must not enter payload"));
+        assert!(body.contains("Planned "));
+        assert!(body.contains("Due "));
+        assert!(!body.contains("Private body"));
         server.abort();
     }
 }

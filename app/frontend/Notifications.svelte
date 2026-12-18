@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import Loading from './Loading.svelte';
   import EmptyState from './EmptyState.svelte';
+  import { momentLabel } from './tasks/task-actions.js';
 
   let { compact = false } = $props();
   let unread = $state(false),
@@ -113,6 +114,15 @@
             <strong class="priority-title" data-priority={item.priority}>
               {item.title}
             </strong>
+            {#if item.planned || item.due}
+              <span class="notification-meta">
+                {#if item.planned}Planned {momentLabel(item.planned)}{/if}
+                {#if item.planned && item.due}
+                  ·
+                {/if}
+                {#if item.due}Due {momentLabel(item.due)}{/if}
+              </span>
+            {/if}
             <span class="notification-meta">
               {item.list_title} · {new Date(item.created_at * 1000).toLocaleString()}
             </span>

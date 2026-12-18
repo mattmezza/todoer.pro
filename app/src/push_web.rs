@@ -86,7 +86,8 @@ async fn revoke(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Preference {
-    opt_in: bool,
+    opt_in: Option<bool>,
+    show_task_details: Option<bool>,
 }
 async fn preferences(
     State(s): State<AppState>,
@@ -94,7 +95,7 @@ async fn preferences(
     Json(input): Json<Preference>,
 ) -> Result<Response, ApiError> {
     let (a, _) = session(&s, &h, true)?;
-    s.run(move |db| db.set_push_opt_in(&a, input.opt_in))
+    s.run(move |db| db.set_push_preferences(&a, input.opt_in, input.show_task_details))
         .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -253,6 +254,42 @@ mod tests {
             .request("GET", "/api/v1/push/devices", Value::Null, false, false)
             .await;
         assert_eq!(settings["devices"][0]["session_live"], true);
+        assert_eq!(settings["show_task_details"], false);
+        for (csrf, bearer, expected) in [
+            (false, false, StatusCode::FORBIDDEN),
+            (true, true, StatusCode::FORBIDDEN),
+            (true, false, StatusCode::NO_CONTENT),
+        ] {
+            assert_eq!(
+                f.request(
+                    "PUT",
+                    "/api/v1/push/preferences",
+                    json!({"show_task_details":true}),
+                    csrf,
+                    bearer
+                )
+                .await
+                .0,
+                expected
+            );
+        }
+        assert_eq!(
+            f.request(
+                "PUT",
+                "/api/v1/push/preferences",
+                json!({"opt_in":false}),
+                true,
+                false
+            )
+            .await
+            .0,
+            StatusCode::NO_CONTENT
+        );
+        let (_, settings) = f
+            .request("GET", "/api/v1/push/devices", Value::Null, false, false)
+            .await;
+        assert_eq!(settings["opt_in"], false);
+        assert_eq!(settings["show_task_details"], true);
         let page = super::super::router(f.state.clone())
             .oneshot(
                 Request::builder()
