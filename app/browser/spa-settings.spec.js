@@ -65,3 +65,27 @@ test('AI settings preserve a capture draft after a failed save on mobile', async
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
 });
+
+test('mobile preference switches keep the handle inside the track', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await openSettings(page, '/settings/general');
+  for (const path of ['general', 'notifications', 'appearance']) {
+    if (path !== 'general') await page.goto('/settings/' + path);
+    const controls = page.locator('main input.toggle');
+    await expect(controls.first()).toBeVisible();
+    for (const control of await controls.all()) {
+      const dimensions = await control.evaluate((input) => {
+        const knob = getComputedStyle(input, '::before');
+        const style = getComputedStyle(input);
+        return {
+          track:
+            input.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight),
+          knob: parseFloat(knob.width),
+        };
+      });
+      expect(dimensions.track).toBeGreaterThanOrEqual(dimensions.knob * 2);
+    }
+  }
+});

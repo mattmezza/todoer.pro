@@ -219,7 +219,7 @@
             id={id + '-emoji'}
             class="entity-emoji-input"
             bind:value={emoji}
-            placeholder="Custom"
+            placeholder="Other"
             maxlength="32"
             disabled={busy}
           />

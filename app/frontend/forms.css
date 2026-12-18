@@ -169,7 +169,9 @@ body input:is([type='checkbox'], [type='radio']) {
 body input[type='checkbox'].toggle {
   appearance: none;
   width: 38px;
+  min-width: 38px;
   height: 22px;
+  min-height: 22px;
   padding: 3px;
   border: 0;
   border-radius: 100px;
@@ -469,7 +471,7 @@ body .app-dialog .task-schedule-fields {
   gap: 4px 16px;
 }
 @media (max-width: 640px) {
-  .markdown-format-hint {
+  body .markdown-format-hint {
     display: none;
   }
   .task-schedule-dialog .task-schedule-fields,

@@ -524,7 +524,7 @@
     width: 100%;
     height: 40px;
   }
-  .entity-choices input.entity-emoji-input {
+  body .entity-form .entity-choices input.entity-emoji-input:not([type='checkbox']) {
     padding-inline: 6px;
   }
   .space-card-footer {
