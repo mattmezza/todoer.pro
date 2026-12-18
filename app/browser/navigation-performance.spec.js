@@ -1,97 +1,57 @@
 import { test, expect } from '@playwright/test';
+import { login, button, navigate, pauseRequest } from './spa-support.js';
 
-// Deterministic network stalls; worker behavior is tested separately against the
-// actual handlers, so interception here must not be bypassed by a worker.
+// Hold each network stage separately. A fast response must not hide a gap
+// between route selection, module loading and the first screen data.
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
 
-async function login(page) {
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
-}
-function gate() {
-  let release;
-  const promise = new Promise((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
-
-test('a mobile tap shows a spinner before any destination HTML arrives', async ({
+test('mobile navigation gives feedback during module and data loads', async ({
   page,
 }) => {
-  await login(page);
-  const delayed = gate();
-  await page.route('**/today', async (route) => {
-    await delayed.promise;
-    await route.continue().catch(() => {});
-  });
-  await page.getByRole('button', { name: 'Toggle navigation' }).click();
-  const feedback = await page.evaluate(() => {
-    const started = performance.now();
-    document.querySelector('#navigation a[href="/today"]').click();
-    const main = document.querySelector('#main');
-    const spinner = main.querySelector('.loading-spinner');
-    return {
-      milliseconds: performance.now() - started,
-      pending: main.classList.contains('navigation-pending'),
-      spinner: !!spinner && spinner.getBoundingClientRect().width > 0,
-      oldContentHidden: [...main.children]
-        .filter((el) => !el.classList.contains('loading-skeleton'))
-        .every((el) => getComputedStyle(el).display === 'none'),
-    };
-  });
-  expect(feedback.pending).toBe(true);
-  expect(feedback.spinner).toBe(true);
-  expect(feedback.oldContentHidden).toBe(true);
-  console.log(
-    `Mobile navigation feedback: ${feedback.milliseconds.toFixed(1)}ms, before response`,
-  );
-  await expect(page.locator('#main .loading-spinner')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Toggle navigation' })).toHaveAttribute(
-    'aria-expanded',
-    'false',
-  );
-  await page.screenshot({
-    path: `.local/rebuild/snappy-navigation-${test.info().project.name}.png`,
-  });
-  await page.evaluate(async () => {
-    const base = document.querySelector('meta[name="asset-base"]').content;
-    await (await import(base + 'page-navigation.js')).refreshPage();
-  });
-  await expect(page.locator('#main')).toHaveClass(/navigation-pending/);
-  delayed.release();
-  await expect(page).toHaveURL(/\/today$/);
-  await expect(page.locator('#main')).not.toHaveClass(/navigation-pending/);
-  await expect(page.locator('h1')).toHaveText('Today');
+  await login(page, '/spaces');
+  await expect(page.getByRole('heading', { name: 'Spaces', exact: true })).toBeVisible();
+  const module = await pauseRequest(page, '**/assets/bundles/Planning-*.js');
+  const data = await pauseRequest(page, '**/api/v1/timeline?*');
+  const toggle = button(page, 'Toggle navigation');
+  const main = page.getByRole('main');
+  await toggle.click();
+  await navigate(page, '/today');
+  await module.started;
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(main.locator('.loading-spinner')).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Spaces' })).toHaveCount(0);
+  module.release();
+  await data.started;
+  await expect(main.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(main.locator('.skeleton-row').first()).toBeVisible();
+  await expect(main.locator('[data-workbench-content]')).toHaveCount(0);
+  data.release();
+  await expect(main.locator('[data-workbench-content]')).toBeVisible();
+  await expect(main.locator('.loading-placeholder')).toHaveCount(0);
 });
 
-test('new-release HTML triggers a full navigation before new controllers mount', async ({
+test('an unavailable screen module offers a fresh document at the selected URL', async ({
   page,
 }) => {
   await login(page);
-  await page.evaluate(() => {
-    window.previousDocument = document;
-  });
-  let fullNavigation = false;
-  await page.route('**/today', async (route) => {
-    if (route.request().isNavigationRequest()) {
-      fullNavigation = true;
-      await route.continue();
-      return;
-    }
-    const response = await route.fetch();
-    const html = (await response.text()).replace(
-      /name="asset-base" content="[^"]+"/,
-      'name="asset-base" content="/static/next-release/"',
-    );
-    await route.fulfill({ response, body: html });
-  });
-  await page.evaluate(() =>
-    document.querySelector('#navigation a[href="/today"]').click(),
+  await expect(page.locator('[data-workbench-content]')).toBeVisible();
+  // An open tab may request a module from a release that has been retired.
+  await page.route(
+    '**/assets/bundles/Calendar-*.js',
+    (route) => route.fulfill({ status: 404 }),
+    { times: 1 },
   );
-  await expect(page).toHaveURL(/\/today$/);
-  await expect(page.locator('h1')).toHaveText('Today');
-  expect(fullNavigation).toBe(true);
-  expect(await page.evaluate(() => !!window.previousDocument)).toBe(false);
+  await button(page, 'Toggle navigation').click();
+  await navigate(page, '/plan');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('alert')).toBeVisible();
+  await expect(main.locator('[data-workbench-content]')).toHaveCount(0);
+  const document = page.waitForRequest(
+    (request) =>
+      request.isNavigationRequest() && new URL(request.url()).pathname === '/plan',
+  );
+  await button(main, 'Reload').click();
+  await document;
+  await expect(main.locator('.calendar-time-board')).toBeVisible();
+  await expect(main.getByRole('alert')).toHaveCount(0);
 });

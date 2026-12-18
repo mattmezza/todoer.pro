@@ -1,22 +1,16 @@
 import { test, expect } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { login, unique, write } from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
 test('cold space requests stay bounded and app icons reuse immutable HTTP cache', async ({
   page,
   browser,
+  baseURL,
 }) => {
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  const csrf = await page.locator('meta[name=csrf-token]').getAttribute('content');
-  const response = await page.request.post('/api/v1/workspaces', {
-    headers: { 'X-CSRF-Token': csrf },
-    data: { title: `Asset budget ${randomUUID()}` },
-  });
-  expect(response.ok()).toBe(true);
-  const space = await response.json();
-  const context = await browser.newContext({ serviceWorkers: 'block' });
+  await login(page);
+  const { space } = await write(page, 'organization/spaces', { title: unique() });
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'block' });
   await context.addCookies(await page.context().cookies());
   const cold = await context.newPage();
   try {
@@ -26,9 +20,13 @@ test('cold space requests stay bounded and app icons reuse immutable HTTP cache'
     cold.on('response', (response) => {
       if (/\/assets\/images\//.test(response.url())) images.push(response);
     });
-    await cold.goto(`/space/${space.id}`);
-    await cold.waitForLoadState('networkidle');
+    await cold.goto(`/space/${space.reference}`);
+    const heading = cold.getByRole('heading', { name: '@' + space.title });
+    await expect(heading).toBeVisible();
     await cold.evaluate(() => document.fonts.ready);
+    await expect
+      .poll(() => new Set(images.map((r) => r.url())).size)
+      .toBeGreaterThanOrEqual(2);
     expect(
       requests.filter(
         (request) => new URL(request.url()).origin !== new URL(cold.url()).origin,
@@ -43,7 +41,6 @@ test('cold space requests stay bounded and app icons reuse immutable HTTP cache'
         /\/assets\/(?:icons\.svg|icon192-v2\.png)$/.test(request.url()),
       ),
     ).toBe(false);
-    expect(images.length).toBeGreaterThanOrEqual(2);
     for (const image of images)
       expect(image.headers()['cache-control']).toBe(
         'public, max-age=31536000, immutable',
@@ -52,7 +49,8 @@ test('cold space requests stay bounded and app icons reuse immutable HTTP cache'
       `Cold space: ${requests.length} requests, ${requests.filter((request) => request.resourceType() === 'script').length} scripts, no third-party font requests`,
     );
     await cold.reload();
-    await cold.waitForLoadState('networkidle');
+    await expect(heading).toBeVisible();
+    await cold.evaluate(() => document.fonts.ready);
     const icons = await cold.evaluate(() =>
       performance
         .getEntriesByType('resource')

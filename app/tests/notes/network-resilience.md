@@ -142,7 +142,10 @@ bytes. With the worker enabled, applying the update removed the old private
 snapshots and retained the previous public asset cache for open tabs.
 
 `spa-performance.spec.js` checks cold module selection, HTTP cache reuse
-and sign-out across tabs. `app-navigation.spec.js` checks offline list reload.
+and sign-out across tabs. `asset-budget.spec.js` covers space requests and
+cached icons. `navigation-performance.spec.js` holds the screen module and
+the API response separately, then exercises recovery from an unavailable
+module. `app-navigation.spec.js` checks offline list reload.
 `scripts/rebuild-sw-check.mjs` exercises the worker handlers with synthetic
 responses, including changed builds, denied access, stale tabs and requests
 that finish after logout. A denied or missing list invalidates the account's
