@@ -1,7 +1,11 @@
 <script>
+  import EmptyState from '../EmptyState.svelte';
   import { tick, untrack } from 'svelte';
   import { api } from '../api.js';
+  import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
+  import Loading from '../Loading.svelte';
+  import Menu from '../Menu.svelte';
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
   import Capture from './Capture.svelte';
   import MoveDialog from './MoveDialog.svelte';
@@ -25,7 +29,7 @@
   let sectionError = $state('');
   let move = $state(null);
   let archived = $state(null);
-  let archiveDialog = $state();
+  let sectionMenus = {};
   let archiveError = $state('');
   let dragTask = $state(null);
   let dropTask = $state(null);
@@ -59,10 +63,6 @@
         if (!controller.signal.aborted) loading = false;
       });
     return () => controller.abort();
-  });
-
-  $effect(() => {
-    if (archiveDialog && !archiveDialog.open) archiveDialog.showModal();
   });
 
   let focusedSection = '';
@@ -358,11 +358,6 @@
       busy = false;
     }
   }
-
-  function menuAction(event, callback) {
-    event.currentTarget.closest('details').open = false;
-    callback();
-  }
 </script>
 
 <svelte:window
@@ -380,6 +375,7 @@
     <label for={`${uid}-section-title`} class="sr-only">Section name</label>
     <input
       id={`${uid}-section-title`}
+      name="title"
       placeholder="Section name"
       bind:value={sectionTitle}
       required
@@ -388,6 +384,7 @@
     <label for={`${uid}-section-description`} class="sr-only">Section description</label>
     <textarea
       id={`${uid}-section-description`}
+      name="description"
       placeholder="Description"
       bind:value={sectionDescription}
       rows="2"
@@ -422,6 +419,8 @@
               : 'task-drop-before'
             : ''}
           reorderable
+          openInPanel
+          showMetadata={false}
           onorder={orderTask}
           onmove={(item, mode) => {
             move = { task: item, mode };
@@ -484,16 +483,23 @@
   {/if}
 {/snippet}
 
-<div id="task-list" aria-label="Tasks" aria-busy={loading}>
+<div id="task-list" class="list-board" aria-label="Tasks" aria-busy={loading}>
   {#if error}<p role="alert">
       {error} <button type="button" onclick={refresh}>Retry</button>
     </p>{/if}
   {#if actionError}<p role="alert">{actionError}</p>{/if}
   {#if loading && !board}
-    <div class="loading-skeleton" role="status" aria-label="Loading tasks">
-      <span class="loading-spinner"></span>
-    </div>
+    <Loading kind="rows" label="Loading tasks" />
   {:else if board}
+    {#if !sections.length && !tasks.some((task) => showCompleted || !task.complete) && captureSection === null}
+      <EmptyState
+        icon="check"
+        title={tasks.length ? 'All tasks complete.' : 'No tasks yet.'}
+        description={canWrite
+          ? 'Add a task to this list whenever you’re ready.'
+          : undefined}
+      />
+    {/if}
     <section class="task-section" data-section-id="">
       {@render tasksInSection(null)}
     </section>
@@ -510,6 +516,15 @@
         <div
           class="section-heading"
           data-progress={percent(counts)}
+          style:--progress={`${percent(counts)}%`}
+          oncontextmenu={(event) => {
+            if (!event.target.closest('.menu-items'))
+              sectionMenus[section.id]?.showAt(event);
+          }}
+          onkeydown={(event) => {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
+              sectionMenus[section.id]?.showAt(event);
+          }}
           ondragover={(event) => {
             if (dragSection && dragSection !== section.id) event.preventDefault();
           }}
@@ -594,72 +609,48 @@
           >
             {percent(counts)}%
           </span>
-          <details class="entity-menu">
-            <summary aria-label={`Actions for section ${section.title}`}>
-              <Icon name="more" />
-            </summary>
-            <div class="menu-items">
-              {#if canWrite}
-                <button
-                  type="button"
-                  onclick={(event) => menuAction(event, () => editSection(section))}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onclick={(event) =>
-                    menuAction(event, () => {
-                      move = { section, mode: 'section' };
-                    })}
-                >
-                  Move to list…
-                </button>
-                <button
-                  type="button"
-                  onclick={(event) =>
-                    menuAction(event, () => {
-                      move = { section, mode: 'section-tasks' };
-                    })}
-                >
-                  Move all tasks to…
-                </button>
-                <button
-                  type="button"
-                  onclick={(event) => menuAction(event, () => completeScope(section))}
-                >
-                  Mark all tasks complete…
-                </button>
-                <button
-                  type="button"
-                  onclick={(event) => menuAction(event, () => archiveSection(section))}
-                >
-                  Archive section…
-                </button>
-                <button
-                  type="button"
-                  onclick={(event) => menuAction(event, () => orderSection(section, -1))}
-                >
-                  Move section up
-                </button>
-                <button
-                  type="button"
-                  onclick={(event) => menuAction(event, () => orderSection(section, 1))}
-                >
-                  Move section down
-                </button>
-              {/if}
-              <a
-                href={sectionLink(section)}
-                onclick={(event) => {
-                  event.preventDefault();
-                  navigate(sectionLink(section));
-                }}
+          <Menu
+            label={`Actions for section ${section.title}`}
+            bind:this={sectionMenus[section.id]}
+          >
+            {#if canWrite}
+              <button type="button" onclick={() => editSection(section)}>
+                <Icon name="edit" /> Edit
+              </button>
+              <button type="button" onclick={() => (move = { section, mode: 'section' })}>
+                <Icon name="move" /> Move to list…
+              </button>
+              <button
+                type="button"
+                onclick={() => (move = { section, mode: 'section-tasks' })}
               >
-                Permalink
-              </a>
-            </div>
-          </details>
+                <Icon name="move" /> Move all tasks to…
+              </button>
+              <button type="button" onclick={() => completeScope(section)}>
+                <Icon name="check" /> Mark all tasks complete…
+              </button>
+              <button type="button" onclick={() => archiveSection(section)}>
+                <Icon name="archive-box" /> Archive section…
+              </button>
+              <button type="button" onclick={() => orderSection(section, -1)}>
+                <Icon name="arrow-up" /> Move section up
+              </button>
+              <button type="button" onclick={() => orderSection(section, 1)}>
+                <Icon name="arrow-down" /> Move section down
+              </button>
+            {/if}
+            <a
+              href={sectionLink(section)}
+              onclick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                  return;
+                event.preventDefault();
+                navigate(sectionLink(section));
+              }}
+            >
+              <Icon name="link" /> Permalink
+            </a>
+          </Menu>
         </div>
         {#if !isCollapsed}
           {#if editing?.id === section.id}{@render sectionEditor()}{/if}
@@ -695,16 +686,11 @@
 {/if}
 
 {#if archived}
-  <dialog
-    class="archived-sections-dialog"
-    bind:this={archiveDialog}
-    aria-label="Archived sections"
-    oncancel={(event) => {
-      event.preventDefault();
-      archived = null;
-    }}
+  <Dialog
+    title="Archived sections"
+    variant="archived-sections-dialog"
+    onclose={() => (archived = null)}
   >
-    <h2>Archived sections</h2>
     {#each archived as section (section.id)}
       <div class="archived-section-row">
         <div>
@@ -716,7 +702,7 @@
         </button>
       </div>
     {:else}
-      <p>No archived sections in this list.</p>
+      <EmptyState compact icon="archive-box" title="No archived sections in this list." />
     {/each}
     {#if archiveError}<p role="alert">{archiveError}</p>{/if}
     <button
@@ -728,5 +714,5 @@
     >
       Close
     </button>
-  </dialog>
+  </Dialog>
 {/if}

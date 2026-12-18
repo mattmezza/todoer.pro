@@ -1,21 +1,17 @@
 <script>
   import { api } from '../api.js';
+  import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
   import { refresh } from '../state.svelte.js';
   import { confirmAction } from './confirmation.svelte.js';
 
   let { taskId, onclose } = $props();
-  let dialog = $state();
   let suggestions = $state([]);
   let review = $state(null);
   let reviewed = $state(null);
   let busy = $state(false);
   let error = $state('');
   let key = $state(null);
-
-  $effect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  });
 
   async function generate() {
     if (busy) return;
@@ -107,12 +103,11 @@
   }
 </script>
 
-<dialog
-  bind:this={dialog}
-  class="breakdown-dialog"
-  aria-label="Break down task"
-  oncancel={(event) => {
-    event.preventDefault();
+<Dialog
+  title="Break down task"
+  variant="breakdown-dialog"
+  customHeader
+  onclose={() => {
     if (!busy) onclose();
   }}
 >
@@ -154,4 +149,4 @@
     </form>
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
-</dialog>
+</Dialog>

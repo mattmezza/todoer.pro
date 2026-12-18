@@ -3,7 +3,9 @@
   import { appState, refresh, refreshSession, toast } from '../state.svelte.js';
   import { confirmAction } from '../tasks/confirmation.svelte.js';
   import TaskList from '../tasks/TaskList.svelte';
-  import ActionMenu from './ActionMenu.svelte';
+  import Loading from '../Loading.svelte';
+  import Icon from '../Icon.svelte';
+  import Menu from '../Menu.svelte';
   import EntityForm from './EntityForm.svelte';
   import Export from './Export.svelte';
   import Modal from '../Dialog.svelte';
@@ -17,6 +19,7 @@
   let modal = $state('');
   let busy = $state(false);
   let taskList;
+  let listMenu;
   let destination = $state('');
   let preview = $state(null);
   let acknowledge = $state(false);
@@ -178,15 +181,25 @@
         </button>{/if}
     </div>
   {/if}
-  <div class="breadcrumbs">
+  <nav class="breadcrumbs" aria-label="List location">
     {#if list.workspace_reference}<a href={'/space/' + list.workspace_reference}>
         @{list.workspace_title}
-      </a>{/if}
+      </a><span aria-hidden="true">/</span>{/if}
     {#if view}<a href={'/lists/' + list.reference}>#{list.slug}</a>{:else}<span>
         #{list.slug}
       </span>{/if}
-  </div>
-  <div class="page-heading">
+  </nav>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="page-heading"
+    oncontextmenu={(event) => {
+      if (!event.target.closest('.menu-items')) listMenu?.showAt(event);
+    }}
+    onkeydown={(event) => {
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
+        listMenu?.showAt(event);
+    }}
+  >
     <span class="heading-list-color-slot">
       <span
         class="entity-color"
@@ -218,7 +231,7 @@
       >
         #{list.reference}
       </button>
-      <ActionMenu label="List actions">
+      <Menu label="List actions" bind:this={listMenu}>
         {#snippet children(done)}
           {#if list.can_write}<button
               type="button"
@@ -227,7 +240,7 @@
                 modal = 'edit';
               }}
             >
-              Rename &amp; description…
+              <Icon name="edit" /> Rename &amp; description…
             </button>{/if}
           <button
             type="button"
@@ -236,6 +249,7 @@
               toggleCompleted();
             }}
           >
+            <Icon name="check" />
             {showCompleted ? 'Hide completed' : 'Show completed'}
           </button>
           <button
@@ -245,7 +259,7 @@
               modal = 'export';
             }}
           >
-            Export…
+            <Icon name="download" /> Export…
           </button>
           <button
             type="button"
@@ -257,12 +271,12 @@
               );
             }}
           >
-            Copy permalink
+            <Icon name="link" /> Copy permalink
           </button>
           {#if list.owner && list.can_write}<a
               href={'/lists/' + list.reference + '/move'}
             >
-              Move to space…
+              <Icon name="move" /> Move to space…
             </a>{/if}
           {#if !list.archive_note}<button
               type="button"
@@ -272,10 +286,13 @@
                 toggleFavorite();
               }}
             >
+              <Icon name="star" />
               {favorite ? 'Remove from favorites' : 'Add to favorites'}
             </button>{/if}
-          <a href={'/lists/' + list.reference + '/sharing'}>List settings…</a>
-          <a href={'/review?list=' + list.reference}>Review</a>
+          <a href={'/lists/' + list.reference + '/sharing'}>
+            <Icon name="settings" /> List settings…
+          </a>
+          <a href={'/review?list=' + list.reference}><Icon name="chart-bars" /> Review</a>
           {#if list.can_write}
             <button
               type="button"
@@ -284,7 +301,7 @@
                 taskList?.completeList();
               }}
             >
-              Mark all tasks complete…
+              <Icon name="check" /> Mark all tasks complete…
             </button>
             <button
               type="button"
@@ -293,7 +310,7 @@
                 taskList?.openArchivedSections();
               }}
             >
-              Archived sections…
+              <Icon name="archive-box" /> Archived sections…
             </button>
           {/if}
           {#if list.can_archive}<button
@@ -304,10 +321,10 @@
                 archive(true);
               }}
             >
-              Archive list…
+              <Icon name="archive-box" /> Archive list…
             </button>{/if}
         {/snippet}
-      </ActionMenu>
+      </Menu>
     {/if}
   </div>
   {#if list.description_html}<div class="list-description markdown">
@@ -380,7 +397,7 @@
     />
   {/if}
 {:else if !error}
-  <p role="status">Loading list…</p>
+  <Loading kind="rows" label="Loading list" />
 {/if}
 
 {#if modal === 'edit' && list}

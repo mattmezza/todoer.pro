@@ -2,7 +2,10 @@
   import { api } from '../api.js';
   import { appState, refresh, refreshSession, navigate, toast } from '../state.svelte.js';
   import Icon from '../Icon.svelte';
-  import ActionMenu from './ActionMenu.svelte';
+  import ActionMenu from '../Menu.svelte';
+  import EmptyState from '../EmptyState.svelte';
+  import Loading from '../Loading.svelte';
+  let spaceMenu = $state();
   import EntityForm from './EntityForm.svelte';
   import Export from './Export.svelte';
   import Modal from '../Dialog.svelte';
@@ -129,7 +132,7 @@
   }
 </script>
 
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p role="alert">{error} <button onclick={refresh}>Retry</button></p>{/if}
 {#if actionError}<p role="alert">{actionError}</p>{/if}
 
 {#if !id}
@@ -204,7 +207,11 @@
           </div>
         </article>
       {:else}
-        {#if data}<p class="muted">No spaces to show.</p>{/if}
+        {#if data}<EmptyState
+            icon="spaces"
+            title="No spaces to show."
+            description="Spaces bring related lists together."
+          />{:else if !error}<Loading kind="rows" label="Loading spaces" />{/if}
       {/each}
     </section>
     {#if data && (data.page > 1 || data.has_next)}
@@ -229,7 +236,11 @@
         @{space.slug}
       </a>{/if}
   </div>
-  <div class="page-heading space-overview-heading">
+  <!-- svelte-ignore a11y_no_static_element_interactions (visible menu trigger also supports keyboard use) -->
+  <div
+    class="page-heading space-overview-heading"
+    oncontextmenu={(event) => spaceMenu?.showAt(event)}
+  >
     <h1>{settings ? 'Space settings' : '@' + space.title}</h1>
     {#if !settings}
       <button
@@ -240,7 +251,7 @@
       >
         @{space.reference}
       </button>
-      <ActionMenu label="Space actions">
+      <ActionMenu label="Space actions" bind:this={spaceMenu}>
         {#snippet children(done)}
           {#if space.owner && space.writable}
             <button
@@ -250,7 +261,7 @@
                 modal = 'edit';
               }}
             >
-              Rename &amp; description…
+              <Icon name="edit" /> Rename &amp; description…
             </button>
             <button
               type="button"
@@ -259,7 +270,7 @@
                 lifecycle(space, 'archive');
               }}
             >
-              Archive space…
+              <Icon name="archive-box" /> Archive space…
             </button>
           {/if}
           <button
@@ -269,7 +280,7 @@
               modal = 'export';
             }}
           >
-            Export…
+            <Icon name="download" /> Export…
           </button>
           <button
             type="button"
@@ -281,7 +292,7 @@
               );
             }}
           >
-            Copy permalink
+            <Icon name="link" /> Copy permalink
           </button>
           {#if !space.archived}
             <button
@@ -291,9 +302,12 @@
                 toggleFavorite();
               }}
             >
+              <Icon name="star" />
               {favorite ? 'Remove from favorites' : 'Add to favorites'}
             </button>
-            <a href={'/workspaces/' + space.id + '/settings'}>Space settings…</a>
+            <a href={'/workspaces/' + space.id + '/settings'}>
+              <Icon name="settings" /> Space settings…
+            </a>
           {/if}
         {/snippet}
       </ActionMenu>
@@ -444,9 +458,10 @@
         {/if}
       </article>
     {:else}
-      {#if !space.writable}<p class="muted">
-          No lists are available to you in this space.
-        </p>{/if}
+      {#if !space.writable}<EmptyState
+          icon="inbox"
+          title="No lists are available to you in this space."
+        />{/if}
     {/each}
     {#if space.writable}
       <button
@@ -474,12 +489,12 @@
           <p class="archive-card-note">{list.archive_note}</p>
         </article>
       {:else}
-        <p class="muted">No archived lists in this space.</p>
+        <EmptyState compact icon="archive-box" title="No archived lists in this space." />
       {/each}
     </section>
   {/if}
 {:else if !error}
-  <p role="status">Loading space…</p>
+  <Loading label="Loading space" />
 {/if}
 
 {#if modal === 'space' && data?.can_create}

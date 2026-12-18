@@ -413,9 +413,13 @@
       </div>
     {/if}
   </div>
-  <div class="inline-actions" class:quick-capture-actions={!inline}>
+  <div
+    class="inline-actions"
+    class:composer-actions={parentId}
+    class:quick-capture-actions={!inline}
+  >
     <details class="capture-help">
-      <summary class="min-h-11">Notation</summary>
+      <summary class="min-h-11">Shortcuts</summary>
       <p><code>+tag</code> · <code>!!</code> priority · <code>:30m</code> duration</p>
       <p><code>.tomorrow</code> planned · <code>-friday</code> due</p>
       {#if canChooseDestination}<p><code>@space#list</code> destination</p>{/if}
@@ -432,7 +436,13 @@
         /> Keep adding
       </label>
     {/if}
-    {#if onclose}<button type="button" onclick={onclose}>Cancel</button>{/if}
+    {#if onclose}<button
+        type="button"
+        data-child-cancel={parentId || undefined}
+        onclick={onclose}
+      >
+        Cancel
+      </button>{/if}
     <button type="submit" class="primary" disabled={busy}>
       {busy ? 'Adding…' : parentId ? 'Add sub-task' : 'Add task'}
     </button>

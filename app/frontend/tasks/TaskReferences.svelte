@@ -1,10 +1,12 @@
 <script>
+  import EmptyState from '../EmptyState.svelte';
+  import Loading from '../Loading.svelte';
   import { api } from '../api.js';
   import { refresh } from '../state.svelte.js';
   import { taskPath } from './task-actions.js';
 
   let { task, canWrite, onclose } = $props();
-  let unresolved = $state([]);
+  let unresolved = $state(null);
   let backlinks = $state([]);
   let error = $state('');
   let busy = $state(false);
@@ -12,6 +14,8 @@
 
   $effect(() => {
     const path = base;
+    error = '';
+    unresolved = null;
     task.revision;
     const controller = new AbortController();
     Promise.all([
@@ -55,33 +59,41 @@
     <button type="button" class="min-h-11" onclick={onclose}>Close references</button>
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
-  <h3>Unresolved references</h3>
-  <ul data-unresolved-references>
-    {#each unresolved as item (item.occurrence)}
-      <li>
-        <p>{item.token} · occurrence {item.occurrence + 1}</p>
-        {#each item.choices as choice (choice.id)}
-          {#if canWrite}<button
-              type="button"
-              class="min-h-11"
-              disabled={busy}
-              onclick={() => bindReference(item, choice)}
-            >
-              Bind {choice.label} ({choice.context || choice.kind})
-            </button>{/if}
-        {:else}<p class="muted">No accessible match.</p>{/each}
-      </li>
-    {:else}<li class="muted">No unresolved references.</li>{/each}
-  </ul>
-  <h3>Backlinks</h3>
-  <ul>
-    {#each backlinks as link (`${link.source_kind}:${link.source_id}`)}
-      <li>
-        <a class="nav-link" href={taskPath(link.source_task_id || link.source_id)}>
-          {link.source_kind === 'comment' ? 'Comment' : 'Task'}
-          {link.source_id}
-        </a>
-      </li>
-    {:else}<li class="muted">No accessible backlinks.</li>{/each}
-  </ul>
+  {#if unresolved === null}
+    {#if !error}<Loading kind="rows" count={2} label="Loading references" />{/if}
+  {:else}
+    <h3>Unresolved references</h3>
+    <ul data-unresolved-references>
+      {#each unresolved as item (item.occurrence)}
+        <li>
+          <p>{item.token} · occurrence {item.occurrence + 1}</p>
+          {#each item.choices as choice (choice.id)}
+            {#if canWrite}<button
+                type="button"
+                class="min-h-11"
+                disabled={busy}
+                onclick={() => bindReference(item, choice)}
+              >
+                Bind {choice.label} ({choice.context || choice.kind})
+              </button>{/if}
+          {:else}<p class="muted">No accessible match.</p>{/each}
+        </li>
+      {:else}<li>
+          <EmptyState inline icon="link" title="No unresolved references." />
+        </li>{/each}
+    </ul>
+    <h3>Backlinks</h3>
+    <ul>
+      {#each backlinks as link (`${link.source_kind}:${link.source_id}`)}
+        <li>
+          <a class="nav-link" href={taskPath(link.source_task_id || link.source_id)}>
+            {link.source_kind === 'comment' ? 'Comment' : 'Task'}
+            {link.source_id}
+          </a>
+        </li>
+      {:else}<li>
+          <EmptyState inline icon="link" title="No accessible backlinks." />
+        </li>{/each}
+    </ul>
+  {/if}
 </section>

@@ -1,6 +1,8 @@
 <script>
   import { tick, onDestroy } from 'svelte';
   import Icon from '../Icon.svelte';
+  import TaskMenu from './TaskMenu.svelte';
+  import TaskIndicators from '../TaskIndicators.svelte';
   import { openTask, refresh, appState, toast } from '../state.svelte.js';
   import { confirmAction } from './confirmation.svelte.js';
   import {
@@ -10,7 +12,6 @@
     structuredEdit,
     taskHref,
     taskReference,
-    trashTask,
   } from './task-actions.js';
 
   let {
@@ -31,6 +32,8 @@
     draggable = false,
     compact = false,
     rowClass = '',
+    openInPanel = false,
+    showMetadata = true,
   } = $props();
 
   const uid = $props.id();
@@ -47,7 +50,11 @@
   let description = $state('');
   let error = $state('');
   let menu = $state();
-  let menuOpen = $state(false);
+  let selected = $derived(
+    [task?.public_reference, task?.reference, task?.id]
+      .filter(Boolean)
+      .includes(appState.url.searchParams.get('task')),
+  );
   let gesture;
   let swallowClick = false;
   let activation;
@@ -56,11 +63,6 @@
   function open() {
     if (onopen) onopen(task);
     else openTask(task.public_reference || task.id);
-  }
-
-  function action(callback) {
-    if (menu) menu.open = false;
-    return callback();
   }
 
   async function perform(callback) {
@@ -150,16 +152,14 @@
       return;
     }
     const title = event.target.closest('a.task-title');
-    if (!title && event.target.closest('a,button,summary,form,.menu-items')) return;
-    if (
-      !canWrite ||
-      !event.detail ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.shiftKey
-    ) {
-      if (!title) open();
+    if (!title && event.target.closest('a,button,summary,form,.menu-items,dialog'))
+      return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (!canWrite || !event.detail) {
+      if (!title || openInPanel) {
+        event.preventDefault();
+        open();
+      }
       return;
     }
     event.preventDefault();
@@ -171,30 +171,10 @@
     }
     activation = setTimeout(() => {
       activation = null;
-      if (title) title.click();
+      if (title && !openInPanel) title.click();
       else open();
     }, 275);
   }
-
-  $effect(() => {
-    if (!menuOpen || !menu) return;
-    const controller = new AbortController();
-    window.addEventListener(
-      'pointerdown',
-      (event) => {
-        if (!menu.contains(event.target)) menu.open = false;
-      },
-      { signal: controller.signal },
-    );
-    window.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key === 'Escape') menu.open = false;
-      },
-      { signal: controller.signal },
-    );
-    return () => controller.abort();
-  });
 </script>
 
 {#if task}
@@ -203,6 +183,7 @@
     class={`task ${rowClass}`}
     class:is-complete={task.complete}
     class:is-child={task.parent_id}
+    class:is-selected={selected}
     class:task-row-compact={compact}
     data-id={task.id}
     data-revision={task.revision}
@@ -212,10 +193,22 @@
     draggable={(draggable || reorderable) && canWrite && !editing}
     onclick={rowClick}
     oncontextmenu={(event) => {
-      if (canWrite && event.target.closest('.task-content')) {
+      if (editing || event.target.closest('.menu-items')) return;
+      clearTimeout(activation);
+      activation = null;
+      if (
+        canWrite &&
+        event.target.closest('.task-content') &&
+        !event.target.closest('a:not(.task-title)')
+      ) {
         event.preventDefault();
         edit();
+      } else {
+        menu?.showAt(event);
       }
+    }}
+    onkeydown={(event) => {
+      if (!editing) menu?.keyboard(event);
     }}
     onpointerdown={pointerdown}
     onpointerup={pointerup}
@@ -233,6 +226,7 @@
         onsubmit={save}
         onkeydown={(event) => {
           if (event.key === 'Escape') {
+            event.stopPropagation();
             editing = false;
             error = '';
           }
@@ -314,7 +308,7 @@
             {[entry.space, entry.list].filter(Boolean).join(' / ')}
           </span>
         {/if}
-        {#if !compact && (tags.length || schedule?.planned || schedule?.due)}
+        {#if showMetadata && !compact && (tags.length || schedule?.planned || schedule?.due)}
           <div class="task-row-meta">
             {#each tags as tag}
               <span class="inbox-tag">+{typeof tag === 'string' ? tag : tag.name}</span>
@@ -339,107 +333,50 @@
           ⋮⋮
         </button>
       {/if}
-      {#if subtasks || comments || task.attachment_count}
-        <span class="task-indicators">
-          {#each [[subtasks, 'subtask', 'subtasks'], [comments, 'comment', 'comment'], [task.attachment_count, 'attachment', 'upload']] as [count, label, icon] (label)}
-            {#if count}
-              <span
-                class={`task-row-count task-${label}-count`}
-                role="img"
-                aria-label={`${count} ${label}${count === 1 ? '' : 's'}`}
-              >
-                <Icon name={icon} size={16} /><span aria-hidden="true">{count}</span>
-              </span>
-            {/if}
-          {/each}
-        </span>
-      {/if}
-      <details
+      <TaskIndicators {subtasks} {comments} attachments={task.attachment_count} />
+      <TaskMenu
         class="task-actions"
+        triggerClass="task-menu"
         bind:this={menu}
-        ontoggle={(event) => {
-          menuOpen = event.currentTarget.open;
-        }}
+        {task}
+        {canWrite}
+        {busy}
+        {onmove}
+        {onremove}
+        {perform}
+        onopen={open}
       >
-        <summary class="task-menu" aria-label={`Actions for ${task.title}`}>
-          <Icon name="more" />
-        </summary>
-        <div class="menu-items">
-          <button type="button" data-action="edit" onclick={() => action(open)}>
-            <Icon name="open" /> Open details
-          </button>
-          <a
-            href={`/api/v1/reports/export?kind=task&id=${encodeURIComponent(task.id)}&format=pdf`}
-            onclick={() => {
-              menu.open = false;
-            }}
+        <button type="button" data-action="rename" onclick={edit}>
+          <Icon name="edit" /> Rename inline
+        </button>
+        {#if onorder}
+          <button
+            type="button"
+            data-order-up
+            aria-label={`Move ${task.title} up`}
+            onclick={() => onorder(task, -1)}
           >
-            <Icon name="download" /> Export PDF
-          </a>
-          {#if canWrite}
-            <button type="button" data-action="rename" onclick={() => action(edit)}>
-              Rename inline
-            </button>
-            {#if onorder}
-              <button
-                type="button"
-                data-order-up
-                aria-label={`Move ${task.title} up`}
-                onclick={() => action(() => onorder(task, -1))}
-              >
-                Move up
-              </button>
-              <button
-                type="button"
-                data-order-down
-                aria-label={`Move ${task.title} down`}
-                onclick={() => action(() => onorder(task, 1))}
-              >
-                Move down
-              </button>
-            {/if}
-            {#if onmove}
-              <button
-                type="button"
-                data-task-move-open={task.id}
-                onclick={() => action(() => onmove(task))}
-              >
-                Move to list or section…
-              </button>
-              {#if task.parent_id}<button
-                  type="button"
-                  onclick={() => action(() => onmove(task, 'parent'))}
-                >
-                  Move to parent…
-                </button>{/if}
-            {/if}
-            {#if subtasks}<button
-                type="button"
-                onclick={() => action(() => complete(true, true))}
-              >
-                Complete sub-tasks
-              </button>{/if}
-            <button
-              type="button"
-              onclick={() => action(() => perform(() => archiveTask(task)))}
-            >
-              Archive task
-            </button>
-            <button
-              type="button"
-              data-trash
-              onclick={() =>
-                action(() =>
-                  perform(() =>
-                    onremove ? onremove(task) : trashTask(task, confirmAction),
-                  ),
-                )}
-            >
-              <Icon name="trash" /> Move to trash…
-            </button>
-          {/if}
-        </div>
-      </details>
+            <Icon name="arrow-up" /> Move up
+          </button>
+          <button
+            type="button"
+            data-order-down
+            aria-label={`Move ${task.title} down`}
+            onclick={() => onorder(task, 1)}
+          >
+            <Icon name="arrow-down" /> Move down
+          </button>
+        {/if}
+        {#if task.parent_id && onmove}<button
+            type="button"
+            onclick={() => onmove(task, 'parent')}
+          >
+            <Icon name="subtasks" /> Move to parent…
+          </button>{/if}
+        {#if subtasks}<button type="button" onclick={() => complete(true, true)}>
+            <Icon name="check" /> Complete sub-tasks
+          </button>{/if}
+      </TaskMenu>
     {/if}
     {#if error}<p class="task-row-error" role="alert">{error}</p>{/if}
   </article>

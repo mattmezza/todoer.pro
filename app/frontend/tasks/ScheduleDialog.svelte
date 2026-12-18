@@ -2,12 +2,11 @@
   import { untrack } from 'svelte';
   import { api } from '../api.js';
   import { refresh, appState, toast } from '../state.svelte.js';
+  import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
   import { taskPath, priorityNames } from './task-actions.js';
 
-  let { task, initial, canWrite = true, onclose } = $props();
-  const uid = $props.id();
-  let dialog = $state();
+  let { task, initial, field: section = 'Planning', canWrite = true, onclose } = $props();
   const base = untrack(() => initial);
   const zone = untrack(() => appState.session?.prefs?.timezone || 'UTC');
   const date = (moment) => moment?.date || moment?.local?.slice(0, 10) || '';
@@ -49,11 +48,7 @@
   let timezone = $state(base.schedule.due?.timezone || zone);
   let busy = $state(false);
   let error = $state('');
-  let showRepeat = $state(false);
-
-  $effect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  });
+  let showRepeat = $state(untrack(() => section === 'Repeat'));
 
   async function save(event) {
     event.preventDefault();
@@ -158,92 +153,98 @@
   </fieldset>
 {/snippet}
 
-<dialog
-  bind:this={dialog}
-  class="task-schedule-dialog"
-  aria-labelledby={`${uid}-heading`}
-  oncancel={(event) => {
-    event.preventDefault();
-    onclose();
-  }}
+<Dialog
+  title={section === 'Repeat' ? 'Repeat this task' : section}
+  variant="task-schedule-dialog"
+  {onclose}
 >
-  <div class="section-heading">
-    <h2 id={`${uid}-heading`}>Planning</h2>
-    <button type="button" class="min-h-11" aria-label="Close planning" onclick={onclose}>
-      <Icon name="close" />
-    </button>
-  </div>
-  <form class="entry-form" onsubmit={save} data-schedule-form>
-    {@render momentInputs('Planned', planned)}
-    {@render momentInputs('Due', due)}
-    <div class="task-schedule-fields">
-      <label>
-        Priority
-        <select bind:value={priority} disabled={!canWrite}>
-          <option value="">No priority</option>
-          {#each priorityNames as name, index}<option value={index}>
-              P{index} · {name}
-            </option>{/each}
-        </select>
-      </label>
-      <label>
-        Duration (minutes)<input
-          type="number"
-          min="0"
-          max="5256000"
-          bind:value={duration}
-          disabled={!canWrite}
-        />
-      </label>
-    </div>
-    <h3>Reminders</h3>
-    {#each reminders as reminder, index (reminder.id)}
-      <div class="task-reminder">
-        <label>
-          Reminder channel
-          <select bind:value={reminder.channel} disabled={!canWrite}>
-            <option value="email">Email</option><option value="push">Push</option>
-          </select>
-        </label>
-        {@render momentInputs('Reminder', reminder, true)}
-        {#if canWrite}<button
+  {#if section !== 'Repeat'}
+    <form class="entry-form" onsubmit={save} data-schedule-form>
+      {#if section === 'Planning' || section === 'Planned'}
+        {@render momentInputs('Planned', planned)}
+      {/if}
+      {#if section === 'Planning' || section === 'Due'}
+        {@render momentInputs('Due', due)}
+      {/if}
+      {#if section === 'Planning' || section === 'Duration'}
+        <div class="task-schedule-fields">
+          {#if section === 'Planning'}
+            <label>
+              Priority
+              <select bind:value={priority} disabled={!canWrite}>
+                <option value="">No priority</option>
+                {#each priorityNames as name, index (name)}
+                  <option value={index}>P{index} · {name}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+          <label>
+            Duration (minutes)<input
+              type="number"
+              min="0"
+              max="5256000"
+              bind:value={duration}
+              disabled={!canWrite}
+            />
+          </label>
+        </div>
+      {/if}
+      {#if section === 'Planning' || section === 'Reminders'}
+        {#if section === 'Planning'}<h3>Reminders</h3>{/if}
+        {#each reminders as reminder, index (reminder.id)}
+          <div class="task-reminder">
+            <label>
+              Reminder channel
+              <select bind:value={reminder.channel} disabled={!canWrite}>
+                <option value="email">Email</option><option value="push">Push</option>
+              </select>
+            </label>
+            {@render momentInputs('Reminder', reminder, true)}
+            {#if canWrite}<button
+                type="button"
+                class="min-h-11"
+                onclick={() => {
+                  reminders.splice(index, 1);
+                }}
+              >
+                Remove reminder
+              </button>{/if}
+          </div>
+        {/each}
+        {#if canWrite}
+          <button
+            class="add-action"
             type="button"
-            class="min-h-11"
             onclick={() => {
-              reminders.splice(index, 1);
+              reminders.push({ id: crypto.randomUUID(), channel: 'email', ...field() });
             }}
           >
-            Remove reminder
-          </button>{/if}
-      </div>
-    {/each}
-    {#if canWrite}
+            <Icon name="plus" /> Add reminder
+          </button>
+        {/if}
+      {/if}
+      {#if canWrite}
+        <div class="inline-actions">
+          <button type="button" onclick={onclose}>Cancel</button>
+          <button type="submit" class="primary" disabled={busy}>Save planning</button>
+        </div>
+      {/if}
+    </form>
+  {/if}
+  {#if canWrite && !task.parent_id && (section === 'Repeat' || section === 'Planning')}
+    {#if section === 'Planning'}
       <button
-        class="add-action"
         type="button"
+        class="add-action"
         onclick={() => {
-          reminders.push({ id: crypto.randomUUID(), channel: 'email', ...field() });
+          showRepeat = !showRepeat;
         }}
+        aria-expanded={showRepeat}
       >
-        <Icon name="plus" /> Add reminder
+        <Icon name="repeat" /> Repeat this task
       </button>
-      <div class="inline-actions">
-        <button type="button" onclick={onclose}>Cancel</button>
-        <button type="submit" class="primary" disabled={busy}>Save planning</button>
-      </div>
     {/if}
-  </form>
-  {#if canWrite && !task.parent_id}
-    <button
-      type="button"
-      class="add-action"
-      onclick={() => {
-        showRepeat = !showRepeat;
-      }}
-      aria-expanded={showRepeat}
-    >
-      Repeat task
-    </button>
     {#if showRepeat}
       <form class="entry-form" onsubmit={repeat}>
         <label>
@@ -279,4 +280,4 @@
     {/if}
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
-</dialog>
+</Dialog>

@@ -1,13 +1,13 @@
 <script>
   import { untrack } from 'svelte';
   import { api } from '../api.js';
+  import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
   import { refresh, appState, toast } from '../state.svelte.js';
   import { applyBulk, previewTaskMove, taskPath } from './task-actions.js';
 
   let { task, section, sourceList, mode = 'task', onclose, onmoved } = $props();
   const uid = $props.id();
-  let dialog = $state();
   let listId = $state(
     untrack(() => (mode === 'section' ? '' : task?.list_id || sourceList || '')),
   );
@@ -34,10 +34,6 @@
           ? 'Move to parent'
           : 'Move task and sub-tasks',
   );
-
-  $effect(() => {
-    if (dialog && !dialog.open) dialog.showModal();
-  });
 
   $effect(() => {
     const id = listId;
@@ -148,15 +144,7 @@
   }
 </script>
 
-<dialog
-  bind:this={dialog}
-  class="task-move-dialog entry-form"
-  aria-labelledby={`${uid}-heading`}
-  oncancel={(event) => {
-    event.preventDefault();
-    onclose();
-  }}
->
+<Dialog {title} variant="task-move-dialog entry-form" customHeader {onclose}>
   <div class="section-heading">
     <h2 id={`${uid}-heading`}>{title}</h2>
     <button
@@ -257,4 +245,4 @@
       </button>
     </div>
   </form>
-</dialog>
+</Dialog>

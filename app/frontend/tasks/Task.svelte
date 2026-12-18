@@ -1,12 +1,18 @@
 <script>
-  import { tick, untrack } from 'svelte';
+  import Export from '../organization/Export.svelte';
+  import { tick } from 'svelte';
   import { api } from '../api.js';
+  import Dialog from '../Dialog.svelte';
+  import EmptyState from '../EmptyState.svelte';
   import Icon from '../Icon.svelte';
+  import Loading from '../Loading.svelte';
+  import Menu from '../Menu.svelte';
   import { closeTask, navigate, refresh, appState, toast } from '../state.svelte.js';
   import Capture from './Capture.svelte';
   import Discussion from './Discussion.svelte';
   import MoveDialog from './MoveDialog.svelte';
   import ScheduleDialog from './ScheduleDialog.svelte';
+  import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from './confirmation.svelte.js';
   import {
@@ -56,12 +62,15 @@
   let editFocus = $state();
   let descriptionFocus = $state();
   let addChild = $state(false);
-  let showSchedule = $state(false);
+  let showSchedule = $state('');
+  let detailsTab = $state('');
+  let activityLoading = $state(false);
+  let settingsToggle = $state();
+  const detailTabs = ['Planning', 'Tags', 'Activity'];
   let showMove = $state('');
   let showTags = $state(false);
   let tagDraft = $state('');
   let tagRevision = $state(null);
-  let showActivity = $state(false);
   let activity = $state([]);
   let activityCursor = $state(null);
   let activityError = $state('');
@@ -69,7 +78,6 @@
   let showBreakdown = $state(false);
   let showReferences = $state(false);
   let assist = $state(false);
-  let exportDialog = $state();
   let menu = $state();
   let originalId = '';
   let retryCount = $state(0);
@@ -93,6 +101,11 @@
   let children = $derived(tree?.items.filter((item) => item.id !== task?.id) || []);
   let byParent = $derived(Map.groupBy(children, (child) => child.parent_id));
   let leafTasks = $derived(children.filter((child) => !byParent.has(child.id)));
+  let completedChildren = $derived(leafTasks.filter(({ complete }) => complete).length);
+  let timing = $derived(schedule?.schedule);
+  let priority = $derived(timing?.priority ?? task?.priority);
+  let planned = $derived(timing?.planned);
+  let due = $derived(timing?.due);
   let prefix = $derived(
     task ? `todoer:${appState.session?.account_id}:edit:${task.id}` : '',
   );
@@ -108,8 +121,11 @@
       originalTask = tree = schedule = null;
       tags = [];
       sectionId = null;
-      editing = addChild = showSchedule = showTags = showActivity = showExport = false;
-      showMove = notice = problem = '';
+      editing = addChild = showTags = showExport = false;
+      showMove = showSchedule = detailsTab = notice = problem = '';
+      activity = [];
+      activityCursor = null;
+      activityLoading = false;
       showBreakdown = showReferences = false;
     }
     loading = true;
@@ -160,7 +176,15 @@
   });
 
   $effect(() => {
-    if (exportDialog && !exportDialog.open) exportDialog.showModal();
+    if (panel || !detailsTab) return;
+    appState.taskDocked = true;
+    return () => {
+      appState.taskDocked = false;
+    };
+  });
+
+  $effect(() => {
+    if (detailsTab === 'Activity') loadActivity();
   });
 
   async function requestTree(path, cursor, signal) {
@@ -193,11 +217,6 @@
             ? `/lists/${encodeURIComponent(list.reference || list.id)}`
             : '/',
       );
-  }
-
-  function byMenu(callback) {
-    if (menu) menu.open = false;
-    callback();
   }
 
   async function run(callback) {
@@ -286,17 +305,60 @@
   }
 
   async function loadActivity(before) {
-    showActivity = true;
+    const taskId = task.id;
+    activityLoading = true;
     activityError = '';
     try {
       const page = await api(
-        `${taskPath(task.id)}/activity${before ? `?before=${before}` : ''}`,
+        `${taskPath(taskId)}/activity${before ? `?before=${before}` : ''}`,
       );
+      if (task?.id !== taskId) return;
       activity = before ? [...activity, ...page.items] : page.items;
       activityCursor = page.next_before;
     } catch (failure) {
-      activityError = failure.message;
+      if (task?.id === taskId) activityError = failure.message;
+    } finally {
+      if (task?.id === taskId) activityLoading = false;
     }
+  }
+
+  function closeDetails() {
+    detailsTab = '';
+    settingsToggle?.focus();
+  }
+
+  function planning(field = 'Planning') {
+    if (panel) showSchedule = field;
+    else detailsTab = 'Planning';
+  }
+
+  function editTags() {
+    detailsTab = 'Tags';
+    openTags();
+  }
+
+  function dateLabel(moment) {
+    if (moment.kind !== 'date') return momentLabel(moment);
+    const date = new Date(`${moment.date}T00:00:00Z`);
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(date);
+  }
+
+  function setPriority(value) {
+    if (!schedule || value === priority || !canWrite) return;
+    run(async () => {
+      const updated = await api(`${taskPath(task.id)}/schedule`, 'PUT', {
+        revision: schedule.task_revision,
+        schedule: { ...timing, priority: value },
+        duration_minutes: schedule.duration_minutes,
+      });
+      schedule = { ...schedule, ...updated };
+      refresh();
+    });
   }
 
   function undoActivity(item) {
@@ -339,14 +401,33 @@
 
 <svelte:window
   onkeydown={(event) => {
+    if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (event.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (event.key === 'Escape') {
+      if (editing) editing = false;
+      else if (detailsTab) closeDetails();
+      else if (panel) closeTask();
+      return;
+    }
     if (
-      event.key !== 'Escape' ||
-      event.defaultPrevented ||
-      document.querySelector('dialog[open]')
+      !canWrite ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey ||
+      (panel && !event.target.closest('.task-panel'))
     )
       return;
-    if (menu?.open) menu.open = false;
-    else if (panel && !editing) closeTask();
+    if (event.key === 'e') {
+      event.preventDefault();
+      openEditor();
+    } else if (event.key === 'n') {
+      event.preventDefault();
+      addChild = true;
+    } else if (event.key === 'x') {
+      event.preventDefault();
+      changeRootCompletion(!task.complete);
+    }
   }}
 />
 
@@ -356,6 +437,8 @@
       <li class="task-page-child" data-child-id={child.id} data-complete={child.complete}>
         <TaskRow
           task={child}
+          openInPanel={panel}
+          showMetadata={false}
           {canWrite}
           onorder={orderChild}
           onmove={(item, mode) => {
@@ -368,11 +451,89 @@
   </ol>
 {/snippet}
 
+{#snippet reference()}
+  <button
+    type="button"
+    class="entity-reference"
+    data-copy-task-reference={taskReference(task)}
+    title="Copy task reference"
+    onclick={() => copy(taskReference(task), 'Task reference copied.')}
+  >
+    {taskReference(task)}
+  </button>
+{/snippet}
+
+{#snippet actions()}
+  <Menu
+    class="task-actions task-context-menu"
+    triggerClass="task-menu"
+    label="Task actions"
+    bind:this={menu}
+  >
+    {#if canWrite}
+      <button type="button" onclick={() => openEditor()}>
+        <Icon name="edit" /> Edit task…
+      </button>
+      {#if children.length}
+        <button type="button" onclick={() => changeRootCompletion(true, true)}>
+          <Icon name="check" /> Complete all sub-tasks
+        </button>
+      {/if}
+      <button type="button" onclick={() => (showMove = { task, mode: 'task' })}>
+        <Icon name="move" /> Move task and sub-tasks…
+      </button>
+      <button type="button" onclick={() => (showMove = { task, mode: 'parent' })}>
+        <Icon name="subtasks" /> Move to parent…
+      </button>
+      <button type="button" onclick={editTags}><Icon name="edit" /> Edit tags…</button>
+    {/if}
+    <button type="button" onclick={() => (detailsTab = 'Planning')}>
+      <Icon name="adjustments" /> Task settings…
+    </button>
+    <button type="button" onclick={() => (showExport = true)}>
+      <Icon name="download" /> Export…
+    </button>
+    <button
+      type="button"
+      onclick={() =>
+        copy(new URL(taskHref(task), location.origin).href, 'Permalink copied.')}
+    >
+      <Icon name="link" /> Copy permalink
+    </button>
+    <button type="button" onclick={() => (showReferences = true)}>
+      <Icon name="link" /> References…
+    </button>
+    <button type="button" onclick={() => (detailsTab = 'Activity')}>
+      <Icon name="clock" /> Activity
+    </button>
+    {#if canWrite}
+      <button
+        type="button"
+        onclick={() =>
+          run(async () => {
+            await archiveTask(task);
+            goBack();
+          })}
+      >
+        <Icon name="archive-box" /> Archive task
+      </button>
+      <button
+        type="button"
+        data-trash
+        onclick={() =>
+          run(async () => {
+            if (await trashTask(task, confirmAction)) goBack();
+          })}
+      >
+        <Icon name="trash" /> Move to trash…
+      </button>
+    {/if}
+  </Menu>
+{/snippet}
+
 {#snippet content()}
   {#if !task && loading}
-    <div class="loading-skeleton" role="status" aria-label="Loading task">
-      <span class="loading-spinner"></span>
-    </div>
+    <Loading kind="task" label="Loading task" />
   {/if}
   {#if error}
     <p role="alert">
@@ -390,6 +551,10 @@
   {#if task}
     <section
       class="task-page"
+      class:full-task={!panel}
+      class:is-complete={task.complete}
+      data-edit-mode={editing ? 'combined' : undefined}
+      data-priority={priority ?? ''}
       data-task-page
       data-task-id={task.id}
       data-revision={task.revision}
@@ -397,27 +562,43 @@
       data-can-write={canWrite}
       data-complete={task.complete}
     >
-      <nav class="breadcrumbs" aria-label="Task location">
-        <a href="/">Inbox</a>
-        {#if space}<span aria-hidden="true">/</span><a
-            href={`/workspaces/${encodeURIComponent(space.reference || space.id)}`}
-          >
-            @{space.slug || space.title}
-          </a>{/if}
-        {#if list}<span aria-hidden="true">/</span><a
-            href={`/lists/${encodeURIComponent(list.reference || list.id)}`}
-          >
-            #{list.slug || list.title}
-          </a>{/if}
-        {#each crumbs as crumb (crumb.id)}
-          <span aria-hidden="true">/</span><a
-            href={taskPath(crumb.reference || crumb.id)}
-          >
-            {crumb.title || crumb.reference}
-          </a>
-        {/each}
-      </nav>
-      <div class="task-page-heading">
+      {#if !panel}
+        <nav class="breadcrumbs" aria-label="Task location">
+          {#if space}
+            <a href={`/workspaces/${encodeURIComponent(space.reference || space.id)}`}>
+              @{space.slug || space.title}
+            </a>
+            <span aria-hidden="true">/</span>
+          {/if}
+          {#if list}
+            <a href={`/lists/${encodeURIComponent(list.reference || list.id)}`}>
+              #{list.slug || list.title}
+            </a>
+          {:else}
+            <a href="/inbox">Inbox</a>
+          {/if}
+          {#each crumbs as crumb (crumb.id)}
+            <span aria-hidden="true">/</span>
+            <a href={taskPath(crumb.reference || crumb.id)}>
+              {crumb.title || crumb.reference}
+            </a>
+          {/each}
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" title={task.title}>{taskReference(task)}</span>
+        </nav>
+      {/if}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="task-page-heading"
+        oncontextmenu={(event) => {
+          if (!event.defaultPrevented && !event.target.closest('.menu-items'))
+            menu?.showAt(event);
+        }}
+        onkeydown={(event) => {
+          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
+            menu?.showAt(event);
+        }}
+      >
         <button
           type="button"
           class="task-page-complete"
@@ -436,147 +617,77 @@
             data-edit-title
             disabled={!canWrite}
             onclick={() => openEditor()}
+            oncontextmenu={(event) => {
+              if (!canWrite) return;
+              event.preventDefault();
+              openEditor();
+            }}
           >
             {task.title}
           </button>
         </h1>
-        <button
-          type="button"
-          class="entity-reference"
-          title="Copy task reference"
-          onclick={() => copy(taskReference(task), 'Task reference copied.')}
-        >
-          {taskReference(task)}
-        </button>
-        <details class="task-actions task-context-menu" bind:this={menu}>
-          <summary aria-label="Task actions"><Icon name="more" /></summary>
-          <div class="menu-items">
-            {#if canWrite}
-              <button type="button" onclick={() => byMenu(openEditor)}>Edit task…</button>
-              <button
-                type="button"
-                onclick={() => byMenu(() => changeRootCompletion(true, true))}
-              >
-                Complete all sub-tasks
-              </button>
-              <button
-                type="button"
-                onclick={() =>
-                  byMenu(() => {
-                    showMove = { task, mode: 'task' };
-                  })}
-              >
-                Move task and sub-tasks…
-              </button>
-              <button
-                type="button"
-                onclick={() =>
-                  byMenu(() => {
-                    showMove = { task, mode: 'parent' };
-                  })}
-              >
-                Move to parent…
-              </button>
-              <button type="button" onclick={() => byMenu(openTags)}>Edit tags…</button>
-            {/if}
-            <button
-              type="button"
-              onclick={() =>
-                byMenu(() => {
-                  showExport = true;
-                })}
-            >
-              Export…
-            </button>
-            <button
-              type="button"
-              onclick={() =>
-                byMenu(() =>
-                  copy(
-                    new URL(taskHref(task), location.origin).href,
-                    'Permalink copied.',
-                  ),
-                )}
-            >
-              Copy permalink
-            </button>
-            <button
-              type="button"
-              onclick={() =>
-                byMenu(() => {
-                  showReferences = true;
-                })}
-            >
-              References…
-            </button>
-            <button type="button" onclick={() => byMenu(() => loadActivity())}>
-              Activity
-            </button>
-            {#if canWrite}
-              <button
-                type="button"
-                onclick={() =>
-                  byMenu(() =>
-                    run(async () => {
-                      await archiveTask(task);
-                      goBack();
-                    }),
-                  )}
-              >
-                Archive task
-              </button>
-              <button
-                type="button"
-                data-trash
-                onclick={() =>
-                  byMenu(() =>
-                    run(async () => {
-                      if (await trashTask(task, confirmAction)) goBack();
-                    }),
-                  )}
-              >
-                Move to trash…
-              </button>
-            {/if}
-          </div>
-        </details>
+        {#if !panel}
+          {@render reference()}
+          <button
+            type="button"
+            class="task-details-toggle"
+            data-open-advanced
+            aria-label="Task details"
+            aria-expanded={Boolean(detailsTab)}
+            bind:this={settingsToggle}
+            onclick={() => (detailsTab ? closeDetails() : planning())}
+          >
+            <Icon name="panel" size={18} />
+          </button>
+          {@render actions()}
+        {/if}
       </div>
       {#if task.complete}
         <button
           type="button"
           class="task-completion-label"
-          onclick={() => loadActivity()}
+          onclick={() => (detailsTab = 'Activity')}
         >
           Completed · View activity
         </button>
       {/if}
-      <button
-        type="button"
-        class="task-due-summary"
-        data-task-due
-        disabled={!schedule}
-        onclick={() => {
-          showSchedule = true;
-        }}
-      >
-        <span
-          class="task-priority-summary"
-          data-priority={schedule?.schedule.priority ?? ''}
+      {#if !panel || planned || due || schedule?.duration_minutes != null}
+        <button
+          type="button"
+          class="task-due-summary"
+          data-task-due
+          aria-label="Edit planning"
+          disabled={!schedule}
+          onclick={() => planning()}
         >
-          <Icon name="flag" />{schedule?.schedule.priority != null
-            ? priorityNames[schedule.schedule.priority]
-            : 'Planning'}
-        </span>
-        {#if schedule?.schedule.planned}<span class="task-date-summary">
-            Planned {momentLabel(schedule.schedule.planned)}
-          </span>{/if}
-        {#if schedule?.schedule.due}<span class="task-date-summary">
-            Due {momentLabel(schedule.schedule.due)}
-          </span>{/if}
-        {#if schedule?.duration_minutes != null}<span>
-            {schedule.duration_minutes} min
-          </span>{/if}
-      </button>
+          {#if !panel}
+            <span class="task-priority-line">
+              <span class="task-priority-summary" data-priority={priority ?? ''}>
+                <Icon name="flag" />
+                {priority == null
+                  ? 'Planning'
+                  : `P${priority} · ${priorityNames[priority]} priority`}
+              </span>
+            </span>
+          {/if}
+          {#if planned}
+            <span class="task-date-summary">
+              <Icon name="calendar" /> Planned for {dateLabel(planned)}
+            </span>
+          {/if}
+          {#if due}
+            <span class="task-date-summary">
+              <Icon name="clock" /> Due {dateLabel(due)}
+            </span>
+          {/if}
+          {#if schedule?.duration_minutes != null}
+            <span class="task-date-summary">
+              <Icon name="clock" />
+              {schedule.duration_minutes} min
+            </span>
+          {/if}
+        </button>
+      {/if}
       {#if tags.length}
         <ul class="task-tags" aria-label="Task tags">
           {#each tags as tag (tag.id)}<li class="inbox-tag">+{tag.name}</li>{/each}
@@ -584,22 +695,6 @@
       {/if}
       {#if notice}<p role="status">{notice}</p>{/if}
       {#if problem}<p role="alert">{problem}</p>{/if}
-      {#if showTags}
-        <form class="entry-form" onsubmit={saveTags}>
-          <label>Tags, separated by commas<input bind:value={tagDraft} /></label>
-          <div class="inline-actions">
-            <button
-              type="button"
-              onclick={() => {
-                showTags = false;
-              }}
-            >
-              Cancel
-            </button>
-            <button type="submit" class="primary" disabled={busy}>Save tags</button>
-          </div>
-        </form>
-      {/if}
       {#if editing}
         <form
           class="entry-form"
@@ -616,7 +711,7 @@
             }
           }}
         >
-          <label for={`${uid}-title`}>Task title</label>
+          <label class="sr-only" for={`${uid}-title`}>Task title</label>
           <textarea
             id={`${uid}-title`}
             name="title"
@@ -625,11 +720,14 @@
             rows="1"
             bind:value={editTitle}
             bind:this={editFocus}></textarea>
-          <label for={`${uid}-description`}>Description, Markdown supported</label>
+          <label class="sr-only" for={`${uid}-description`}>
+            Description, Markdown supported
+          </label>
           <textarea
             id={`${uid}-description`}
             name="description"
-            rows="4"
+            placeholder="Description"
+            rows="2"
             maxlength="100000"
             bind:value={editDescription}
             bind:this={descriptionFocus}></textarea>
@@ -657,39 +755,56 @@
         </form>
       {:else}
         <section class="task-page-brief" aria-label="Task description">
-          <div class="markdown" data-saved-description>
+          <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+          <div
+            class="markdown"
+            data-saved-description
+            onclick={(event) => {
+              if (canWrite && !event.target.closest('a,button,input'))
+                openEditor('description');
+            }}
+            oncontextmenu={(event) => {
+              if (!canWrite || event.target.closest('a')) return;
+              event.preventDefault();
+              openEditor('description');
+            }}
+          >
             {#if task.description_html}{@html task.description_html}{:else}{task.description}{/if}
           </div>
-          {#if canWrite}<button
+          {#if canWrite}
+            <button
               type="button"
-              class="min-h-11"
+              class:sr-only={Boolean(task.description)}
               data-edit-description
               onclick={() => openEditor('description')}
             >
               {task.description ? 'Edit description' : 'Add description'}
-            </button>{/if}
+            </button>
+          {/if}
         </section>
       {/if}
       <section class="task-page-checklist" aria-label="Sub-tasks" aria-busy={treeLoading}>
-        <div class="section-heading">
-          <h2>Sub-tasks</h2>
-          {#if leafTasks.length}<span data-child-progress>
-              {leafTasks.filter(({ complete }) => complete).length} / {leafTasks.length}
-            </span>{/if}
-        </div>
+        {#if leafTasks.length}
+          <div class="section-heading">
+            <h2>Sub-tasks</h2>
+            <span data-child-progress>{completedChildren} / {leafTasks.length}</span>
+          </div>
+          {#if !tree?.next_cursor}
+            <progress
+              class="space-completion-line task-subtask-completion-line"
+              aria-label="Sub-task completion"
+              max={leafTasks.length}
+              value={completedChildren}
+            ></progress>
+          {/if}
+        {/if}
         {#if treeError}<p role="alert">
             {treeError}
             <button type="button" onclick={() => requestTree(rootPath, null)}>
               Reload sub-tasks
             </button>
           </p>{/if}
-        {#if treeLoading && !tree}<div
-            class="loading-skeleton"
-            role="status"
-            aria-label="Loading sub-tasks"
-          >
-            <span class="loading-spinner"></span>
-          </div>{/if}
+        {#if treeLoading && !tree}<Loading kind="rows" label="Loading sub-tasks" />{/if}
         {#if children.length}{@render childRows(byParent.get(task.id) || [])}{/if}
         {#if tree?.next_cursor}<button
             type="button"
@@ -725,7 +840,7 @@
         {#if assist && canWrite}
           <button
             type="button"
-            class="add-action"
+            class="add-action panel-breakdown-action"
             onclick={() => {
               showBreakdown = true;
             }}
@@ -746,60 +861,14 @@
           />
         {/await}
       {/if}
-      {#if showActivity}
-        <section class="task-activity" aria-label="Task activity">
-          <div class="section-heading">
-            <h2>Activity</h2>
-            <button
-              type="button"
-              onclick={() => {
-                showActivity = false;
-              }}
-            >
-              Close activity
-            </button>
-          </div>
-          {#if activityError}<p role="alert">{activityError}</p>{/if}
-          <ol>
-            {#each activity as item (item.sequence)}
-              <li>
-                <span>
-                  {item.actions
-                    ?.map((action) => action.replaceAll('_', ' '))
-                    .join(', ') || item.kind} · {item.title}
-                </span>
-                {#if item.occurred_at}<time
-                    datetime={new Date(item.occurred_at * 1000).toISOString()}
-                  >
-                    {new Date(item.occurred_at * 1000).toLocaleString()}
-                  </time>{/if}
-                {#if canWrite && item.undo_revision}<button
-                    type="button"
-                    class="min-h-11"
-                    onclick={() => undoActivity(item)}
-                    disabled={busy}
-                  >
-                    Undo
-                  </button>{/if}
-              </li>
-            {/each}
-          </ol>
-          {#if activityCursor}<button
-              type="button"
-              class="min-h-11"
-              onclick={() => loadActivity(activityCursor)}
-            >
-              Load more activity
-            </button>{/if}
-        </section>
-      {/if}
     </section>
     {#if showSchedule && schedule}<ScheduleDialog
         {task}
         initial={schedule}
+        field={showSchedule}
         {canWrite}
         onclose={() => {
-          showSchedule = false;
+          showSchedule = '';
         }}
       />{/if}
     {#if showMove}<MoveDialog
@@ -819,60 +888,224 @@
       {/await}
     {/if}
     {#if showExport}
-      <dialog
-        class="export-dialog"
-        bind:this={exportDialog}
-        aria-label="Export task"
-        oncancel={(event) => {
-          event.preventDefault();
-          showExport = false;
-        }}
-      >
-        <h2>Export task</h2>
-        <ul>
-          {#each ['txt', 'csv', 'tsv', 'json', 'pdf'] as format (format)}
-            <li>
-              <a
-                class="min-h-11"
-                href={`/api/v1/reports/export?kind=task&id=${encodeURIComponent(task.id)}&format=${format}`}
-              >
-                {format.toUpperCase()}
-              </a>
-            </li>
-          {/each}
-        </ul>
-        <button
-          type="button"
-          class="min-h-11"
-          onclick={() => {
-            showExport = false;
-          }}
-        >
-          Close
-        </button>
-      </dialog>
+      <Export kind="task" id={task.id} onclose={() => (showExport = false)} />
     {/if}
   {/if}
 {/snippet}
 
-{#if panel}
-  <aside class="planning-detail-panel" aria-label="Task details">
-    <div class="planning-detail-toolbar">
-      <strong>Task details</strong>
-      {#if task}<a href={taskHref(task)} class="min-h-11" aria-label="Open full task">
-          <Icon name="open" /> Open full task
-        </a>{/if}
+{#snippet detailContent()}
+  <div class="task-detail-tabs" role="tablist" aria-label="Task details">
+    {#each detailTabs as label, index (label)}
       <button
         type="button"
-        class="planning-detail-dismiss min-h-11"
-        aria-label="Close task details"
-        onclick={closeTask}
+        role="tab"
+        id={`${uid}-tab-${label}`}
+        aria-selected={detailsTab === label}
+        aria-controls={`${uid}-details`}
+        tabindex={detailsTab === label ? 0 : -1}
+        onclick={() => (detailsTab = label)}
+        onkeydown={(event) => {
+          const next = {
+            ArrowLeft: index - 1,
+            ArrowRight: index + 1,
+            Home: 0,
+            End: detailTabs.length - 1,
+          }[event.key];
+          if (next == null) return;
+          event.preventDefault();
+          detailsTab = detailTabs[(next + detailTabs.length) % detailTabs.length];
+          document.getElementById(`${uid}-tab-${detailsTab}`)?.focus();
+        }}
       >
-        <Icon name="close" />
+        {label}
       </button>
-    </div>
-    <div class="planning-detail-content" aria-busy={loading}>{@render content()}</div>
-  </aside>
+    {/each}
+  </div>
+  <div
+    class="task-detail-content"
+    id={`${uid}-details`}
+    role="tabpanel"
+    aria-labelledby={`${uid}-tab-${detailsTab}`}
+  >
+    {#if detailsTab === 'Planning' && schedule}
+      <div class="task-planning-fields">
+        {#each [{ label: 'Planned', icon: 'calendar', value: planned && dateLabel(planned), empty: 'Set planned date' }, { label: 'Due', icon: 'clock', value: due && dateLabel(due), empty: 'Set due date' }, { label: 'Duration', icon: 'clock', value: schedule.duration_minutes != null ? `${schedule.duration_minutes} min` : '', empty: 'Set duration' }] as { label, icon, value, empty } (label)}
+          <button
+            type="button"
+            disabled={!canWrite}
+            onclick={() => (showSchedule = label)}
+          >
+            <Icon name={icon} size={16} />
+            {value ? `${label} · ${value}` : empty}
+          </button>
+        {/each}
+      </div>
+      <fieldset class="task-priority-options">
+        <legend>Priority</legend>
+        <div class="task-priority-buttons">
+          {#each priorityNames as name, index (name)}
+            <button
+              type="button"
+              aria-label={`P${index} · ${name}`}
+              aria-pressed={priority === index}
+              data-priority={index}
+              disabled={!canWrite || busy}
+              onclick={() => setPriority(index)}
+            >
+              <Icon name="flag" size={16} /> P{index}
+            </button>
+          {/each}
+        </div>
+      </fieldset>
+      <button
+        type="button"
+        class="task-planning-group"
+        disabled={!canWrite && !timing?.reminders?.length}
+        onclick={() => (showSchedule = 'Reminders')}
+      >
+        <Icon name="bell" size={16} /> Reminders
+        <span>{timing?.reminders?.length || '+'}</span>
+      </button>
+      {#if canWrite && !task.parent_id}
+        <button
+          type="button"
+          class="task-planning-group"
+          onclick={() => (showSchedule = 'Repeat')}
+        >
+          <Icon name="repeat" size={16} /> Repeat this task <span>+</span>
+        </button>
+      {/if}
+    {:else if detailsTab === 'Tags'}
+      {#if tags.length}
+        <ul class="task-tags" aria-label="Task tags">
+          {#each tags as tag (tag.id)}<li class="inbox-tag">+{tag.name}</li>{/each}
+        </ul>
+      {:else if !showTags}
+        <EmptyState icon="link" title="No tags" />
+      {/if}
+      {#if canWrite && !showTags}
+        <button type="button" class="add-action" onclick={openTags}>
+          <Icon name="edit" size={16} /> Edit tags
+        </button>
+      {/if}
+      {#if showTags}
+        <form class="entry-form" onsubmit={saveTags}>
+          <label>Tags, separated by commas<input bind:value={tagDraft} /></label>
+          <div class="inline-actions">
+            <button
+              type="button"
+              onclick={() => {
+                showTags = false;
+              }}
+            >
+              Cancel
+            </button>
+            <button type="submit" class="primary" disabled={busy}>Save tags</button>
+          </div>
+        </form>
+      {/if}
+    {:else if detailsTab === 'Activity'}
+      <section
+        class="task-activity"
+        aria-label="Task activity"
+        aria-busy={activityLoading}
+      >
+        {#if activityLoading && !activity.length}<Loading label="Loading activity" />{/if}
+        {#if !activityLoading && !activityError && !activity.length}
+          <EmptyState icon="clock" title="No activity yet" />
+        {/if}
+        {#if activityError}<p role="alert">{activityError}</p>{/if}
+        <ol>
+          {#each activity as item (item.sequence)}
+            <li>
+              <span>
+                {item.actions?.map((action) => action.replaceAll('_', ' ')).join(', ') ||
+                  item.kind} · {item.title}
+              </span>
+              {#if item.occurred_at}<time
+                  datetime={new Date(item.occurred_at * 1000).toISOString()}
+                >
+                  {new Date(item.occurred_at * 1000).toLocaleString()}
+                </time>{/if}
+              {#if canWrite && item.undo_revision}<button
+                  type="button"
+                  class="min-h-11"
+                  onclick={() => undoActivity(item)}
+                  disabled={busy}
+                >
+                  Undo
+                </button>{/if}
+            </li>
+          {/each}
+        </ol>
+        {#if activityCursor}<button
+            type="button"
+            class="min-h-11"
+            onclick={() => loadActivity(activityCursor)}
+          >
+            Load more activity
+          </button>{/if}
+      </section>
+    {/if}
+    {#if problem}<p role="alert">{problem}</p>{/if}
+  </div>
+{/snippet}
+
+{#if panel}
+  <TaskPanel {loading} onclose={closeTask}>
+    {#snippet header()}
+      {#if task}
+        {@render reference()}
+        <div class="panel-heading-tools">
+          {#if schedule}
+            <Menu
+              class="panel-priority-picker"
+              triggerClass="task-priority-toggle"
+              label="Change priority"
+              data-priority={priority ?? ''}
+            >
+              {#snippet trigger()}{priority == null
+                  ? 'Priority'
+                  : `P${priority}`}{/snippet}
+              {#each priorityNames as name, index (name)}
+                <button
+                  type="button"
+                  disabled={!canWrite || busy}
+                  aria-pressed={priority === index}
+                  data-priority={index}
+                  onclick={() => setPriority(index)}
+                >
+                  <Icon name="flag" /> P{index} · {name}
+                </button>
+              {/each}
+              <button type="button" onclick={() => planning()}>
+                <Icon name="calendar" /> Edit planning…
+              </button>
+            </Menu>
+          {/if}
+          <a
+            href={taskHref(task)}
+            class="planning-detail-open-page"
+            aria-label="Open full task"
+          >
+            <Icon name="open" size={18} />
+          </a>
+          {@render actions()}
+        </div>
+      {/if}
+    {/snippet}
+    {@render content()}
+    {#if task && detailsTab}
+      <Dialog title="Task details" onclose={closeDetails}>
+        {@render detailContent()}
+      </Dialog>
+    {/if}
+  </TaskPanel>
 {:else}
   {@render content()}
+  {#if task && detailsTab}
+    <TaskPanel docked onclose={closeDetails}>
+      {@render detailContent()}
+    </TaskPanel>
+  {/if}
 {/if}

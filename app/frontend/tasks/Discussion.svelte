@@ -1,7 +1,9 @@
 <script>
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { api } from '../api.js';
   import Icon from '../Icon.svelte';
+  import Loading from '../Loading.svelte';
+  import Menu from '../Menu.svelte';
   import { appState } from '../state.svelte.js';
   import { confirmAction } from './confirmation.svelte.js';
   import { taskPath } from './task-actions.js';
@@ -15,7 +17,9 @@
   let board = $state(null);
   let loading = $state(true);
   let error = $state('');
-  let composer = $state();
+  let composing = $state(false);
+  let commentInput = $state();
+  let commentTrigger = $state();
   let draft = $state('');
   let prepared = $state([]);
   let submission = $state(null);
@@ -30,6 +34,7 @@
 
   try {
     draft = localStorage.getItem(draftKey) || '';
+    composing = Boolean(draft);
   } catch {
     /* Storage may be disabled. */
   }
@@ -109,8 +114,33 @@
       submission = null;
       draft = '';
       prepared = [];
-      if (composer) composer.open = false;
+      closeComposer();
     });
+  }
+
+  async function closeComposer() {
+    composing = false;
+    await tick();
+    commentTrigger?.focus();
+  }
+
+  async function openComposer(event) {
+    event.preventDefault();
+    if (composing) return closeComposer();
+    composing = true;
+    await tick();
+    commentInput?.focus();
+  }
+
+  function commentShortcut(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeComposer();
+    } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault();
+      event.currentTarget.requestSubmit();
+    }
   }
 
   function editComment(event, view) {
@@ -249,19 +279,18 @@
 
 <section
   data-discussion-fragment
-  class="mt-6 border-t border-[var(--line)] pt-5"
   aria-label="Discussion and attachments"
   aria-busy={loading}
 >
   {#if !board && loading}
-    <div class="loading-skeleton" role="status" aria-label="Loading discussion">
-      <span class="loading-spinner"></span>
-    </div>
+    <Loading label="Loading discussion" />
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   {#if board}
     <section class="task-files" aria-label="Task files">
-      <h3 class="task-files-heading"><Icon name="upload" /> Files</h3>
+      {#if board.files.length}
+        <h3 class="task-files-heading"><Icon name="upload" /> Files</h3>
+      {/if}
       <div class="attachment-grid">
         {#each board.files as view (view.record.id)}{@render fileCard(view)}{/each}
       </div>
@@ -299,19 +328,20 @@
         {/if}
       {/if}
     </section>
-    <h3 class="mb-3 font-semibold">Discussion</h3>
   {/if}
-  <button
-    type="button"
-    class="min-h-11 text-[var(--accent)]"
-    onclick={() => {
-      error = '';
-      load();
-    }}
-    disabled={loading}
-  >
-    Refresh discussion
-  </button>
+  {#if error}
+    <button
+      type="button"
+      class="min-h-11"
+      onclick={() => {
+        error = '';
+        load();
+      }}
+      disabled={loading}
+    >
+      Refresh discussion
+    </button>
+  {/if}
   {#if board}
     <div data-comment-items>
       {#each board.comments as view (view.record.id)}
@@ -338,41 +368,29 @@
             </time>
             {#if comment.updated_at}<span class="comment-edited">edited</span>{/if}
             {#if view.can_edit}
-              <details class="entity-menu comment-actions">
-                <summary aria-label={`Actions for comment ${comment.seq}`}>
-                  <Icon name="more" />
-                </summary>
-                <div class="menu-items">
-                  <button
+              <Menu
+                class="entity-menu comment-actions"
+                label={`Actions for comment ${comment.seq}`}
+              >
+                <button
+                  type="button"
+                  onclick={() => {
+                    editing = { id: comment.id, revision: comment.revision };
+                    editText = comment.body;
+                  }}
+                >
+                  <Icon name="edit" /> Edit comment
+                </button>
+                {#if board.storage_enabled}<button
                     type="button"
-                    onclick={(event) => {
-                      event.currentTarget.closest('details').open = false;
-                      editing = { id: comment.id, revision: comment.revision };
-                      editText = comment.body;
-                    }}
+                    onclick={() => chooseFile(comment.id)}
                   >
-                    Edit comment
-                  </button>
-                  {#if board.storage_enabled}<button
-                      type="button"
-                      onclick={(event) => {
-                        event.currentTarget.closest('details').open = false;
-                        chooseFile(comment.id);
-                      }}
-                    >
-                      Attach file to comment
-                    </button>{/if}
-                  <button
-                    type="button"
-                    onclick={(event) => {
-                      event.currentTarget.closest('details').open = false;
-                      removeComment(comment);
-                    }}
-                  >
-                    Delete comment…
-                  </button>
-                </div>
-              </details>
+                    <Icon name="upload" /> Attach file to comment
+                  </button>{/if}
+                <button type="button" onclick={() => removeComment(comment)}>
+                  <Icon name="trash" /> Delete comment…
+                </button>
+              </Menu>
             {/if}
           </div>
           {#if editing?.id === comment.id}
@@ -417,24 +435,23 @@
         </button>{/if}
     </div>
     {#if board.can_write}
-      <details
-        class="comment-composer"
-        data-comment-composer
-        bind:this={composer}
-        open={Boolean(draft)}
-      >
-        <summary class="add-action"><Icon name="plus" /> Add comment</summary>
+      <details class="comment-composer" data-comment-composer open={composing}>
+        <summary class="add-action" bind:this={commentTrigger} onclick={openComposer}>
+          <Icon name="plus" /> Add comment
+        </summary>
         <form
-          class="entry-form mt-4 grid gap-3"
+          class="entry-form"
           data-new-comment
           onsubmit={submitComment}
+          onkeydown={commentShortcut}
         >
           <label class="sr-only" for={`${uid}-comment`}>Add a comment</label>
           <textarea
             id={`${uid}-comment`}
             bind:value={draft}
+            bind:this={commentInput}
             required
-            rows="4"
+            rows="1"
             maxlength="100000"
             placeholder="Add context… Markdown supported"></textarea>
           {#each prepared as file (file.id)}
@@ -450,14 +467,8 @@
             </div>
           {/each}
           <div class="composer-actions">
-            <button
-              type="button"
-              onclick={() => {
-                composer.open = false;
-              }}
-            >
-              Cancel
-            </button>
+            <button type="submit" class="primary" disabled={busy}>Post</button>
+            <button type="button" onclick={closeComposer}>Cancel</button>
             {#if submission && draft !== submission.body.body}<button
                 type="button"
                 onclick={() => {
@@ -466,7 +477,6 @@
               >
                 Restore original submitted text
               </button>{/if}
-            <button type="submit" class="primary" disabled={busy}>Post</button>
             {#if board.storage_enabled}<button
                 type="button"
                 class="comment-attach-icon"
@@ -477,6 +487,9 @@
                 <Icon name="upload" />
               </button>{/if}
           </div>
+          {#if board.storage_enabled}<p class="comment-upload-limit">
+              Up to 25 MiB per file.
+            </p>{/if}
         </form>
       </details>
     {/if}
