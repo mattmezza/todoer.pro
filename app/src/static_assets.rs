@@ -185,9 +185,10 @@ fn version_page(html: &str, destination: &str) -> String {
         let path = destination.split('?').next().unwrap_or_default();
         // These are preload hints only. The Svelte router decides what mounts.
         let screen = match path {
-            "/inbox" | "/today" | "/upcoming" | "/recurring" => {
-                option_env!("TODOER_BUNDLE_PLANNING")
-            }
+            "/inbox" | "/today" | "/upcoming" => option_env!("TODOER_BUNDLE_PLANNING"),
+            "/recurring" => option_env!("TODOER_BUNDLE_RECURRING"),
+            "/notifications" => option_env!("TODOER_BUNDLE_NOTIFICATIONS"),
+            "/trash" => option_env!("TODOER_BUNDLE_TRASH"),
             "/plan" => option_env!("TODOER_BUNDLE_CALENDAR"),
             "/search" => option_env!("TODOER_BUNDLE_SEARCH"),
             p if p.starts_with("/lists/") => option_env!("TODOER_BUNDLE_LISTPAGE"),
@@ -343,6 +344,16 @@ mod tests {
         assert!(inbox.contains("/Planning-"));
         assert!(!inbox.contains("/Calendar-"));
         assert!(!inbox.contains("/MoveDialog-"));
+        for (page, module) in [
+            ("/recurring", "/Recurring-"),
+            ("/notifications", "/Notifications-"),
+            ("/trash", "/Trash-"),
+        ] {
+            let html = version_page(shell, page);
+            assert!(html.contains(module));
+            assert!(!html.contains("/Planning-"));
+            assert!(!inbox.contains(module));
+        }
         let plan = version_page(shell, "/plan");
         assert!(plan.contains("/Calendar-"));
         assert!(!plan.contains("/Planning-"));

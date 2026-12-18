@@ -126,6 +126,9 @@ budget('Stylesheet', new Set([outdir + '/' + basename(styleUrl)]), 55000);
 const screens = {};
 for (const [screen, limit] of Object.entries({
   Planning: 75000,
+  Recurring: 65000,
+  Notifications: 63000,
+  Trash: 63000,
   Calendar: 72000,
   ListPage: 85000,
   Task: 90000,
