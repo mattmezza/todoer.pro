@@ -206,6 +206,7 @@
     <label class="settings-check device-account-toggle">
       <input
         type="checkbox"
+        class="toggle"
         checked={settings.opt_in}
         onchange={(event) => savePreference(event, 'opt_in')}
         disabled={status.busy}
@@ -218,6 +219,7 @@
     <label class="settings-check device-account-toggle">
       <input
         type="checkbox"
+        class="toggle"
         checked={settings.show_task_details}
         onchange={(event) => savePreference(event, 'show_task_details')}
         disabled={status.busy}

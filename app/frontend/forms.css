@@ -408,9 +408,8 @@ body .entry-form textarea {
   min-height: 84px;
 }
 @media (max-width: 640px) {
-  html,
-  main,
-  .planning-detail-content {
+  html:has(form.composer),
+  .planning-detail-content:has(form.composer) {
     scroll-padding-block-end: calc(88px + env(safe-area-inset-bottom));
   }
   .app-dialog form.entry-form > .form-actions {
