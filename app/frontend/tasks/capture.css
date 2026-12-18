@@ -1,0 +1,162 @@
+.capture-composer {
+  min-width: 0;
+  margin-block: 12px;
+}
+
+.capture-composer .capture-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.capture-composer .composer-title {
+  font-weight: 650;
+}
+
+.capture-composer .composer-description {
+  min-height: 44px;
+}
+
+.capture-composer .capture-suggestions {
+  padding: 4px;
+  margin: 0;
+  list-style: none;
+}
+
+.capture-composer .capture-suggestions button {
+  display: block;
+  width: 100%;
+  border-radius: 5px;
+  text-align: left;
+}
+
+.capture-composer .smart-capture:empty {
+  display: none;
+}
+
+.capture-composer .capture-result {
+  display: grid;
+  justify-items: start;
+  margin-block: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.capture-composer .capture-result p {
+  margin: 0;
+}
+
+.capture-composer .capture-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.capture-composer .capture-tags > span {
+  flex: none;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--hover);
+}
+
+.capture-tools,
+.capture-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.capture-tools {
+  margin-top: 6px;
+}
+
+.capture-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.capture-tools > .capture-shortcuts {
+  margin-inline-start: auto;
+}
+
+.capture-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline-start: 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.capture-select select {
+  min-width: 0;
+  max-width: 14rem;
+  min-height: 42px;
+  padding-inline: 0 27px;
+  border: 0;
+  background-color: transparent;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+
+.capture-select .ui-icon,
+.capture-tools .ui-icon {
+  flex: none;
+}
+
+.capture-extra {
+  min-width: 0;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.capture-extra[hidden] {
+  display: none;
+}
+
+.capture-dates,
+.capture-shortcut-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.capture-dates > label {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.capture-dates input {
+  width: 100%;
+  min-width: 0;
+}
+
+.capture-shortcut-help {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.capture-shortcut-help code {
+  color: var(--text);
+}
+
+.capture-footer .form-actions {
+  margin-inline-start: auto;
+}
+
+.capture-repeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 13px;
+}

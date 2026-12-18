@@ -2,6 +2,8 @@
   import { captureMetadata } from './structured-edit.js';
   import { tick, untrack } from 'svelte';
   import { api } from '../api.js';
+  import FormActions from '../FormActions.svelte';
+  import { autosize, formKeys } from '../forms.js';
   import Icon from '../Icon.svelte';
   import { appState, toast } from '../state.svelte.js';
   import { queueCapture, syncCapture } from './capture-queue.js';
@@ -46,10 +48,17 @@
   });
   let title = $state(draft?.title || '');
   let description = $state(draft?.description || '');
+  let priority = $state(draft?.priority || '');
+  let planned = $state(draft?.planned || '');
+  let due = $state(draft?.due || '');
+  let extra = $state('');
   $effect(() => {
     try {
-      if (title || description)
-        sessionStorage.setItem(draftKey, JSON.stringify({ title, description }));
+      if (title || description || priority || planned || due)
+        sessionStorage.setItem(
+          draftKey,
+          JSON.stringify({ title, description, priority, planned, due }),
+        );
       else sessionStorage.removeItem(draftKey);
     } catch {
       /* Private browsing may disable session storage. */
@@ -167,6 +176,7 @@
   }
 
   function keydown(event) {
+    if (event.isComposing || event.ctrlKey || event.metaKey) return;
     if (suggestions.length) {
       if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
         event.preventDefault();
@@ -186,10 +196,6 @@
         showOptions = false;
         return;
       }
-    }
-    if (event.key === 'Escape' && inline && onclose) {
-      event.stopPropagation();
-      onclose();
     }
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
@@ -241,6 +247,10 @@
     error = '';
     saved = '';
     const retainForm = repeat || inline;
+    const metadata = captureMetadata(parsed);
+    if (priority) metadata.priority = Number(priority);
+    if (planned) metadata.planned_date = planned;
+    if (due) metadata.due_date = due;
     let record;
     try {
       record = await queueCapture(
@@ -249,7 +259,7 @@
         parsed.title,
         description,
         parsed.section_id || sectionId || null,
-        parsed.spans.length ? captureMetadata(parsed) : null,
+        parsed.spans.length || priority || planned || due ? metadata : null,
         parentId || null,
       );
     } catch (queueError) {
@@ -259,6 +269,10 @@
     }
     title = '';
     description = '';
+    priority = '';
+    planned = '';
+    due = '';
+    extra = '';
     literal = false;
     showOptions = false;
     if (retainForm) titleInput?.focus();
@@ -271,7 +285,6 @@
             : 'Task saved on this device. It will sync when connected.';
         toast(saved);
       } else {
-        saved = 'Task added.';
         onsaved?.({ listId: target, pending: false });
       }
     } catch {
@@ -298,14 +311,14 @@
 
 <form
   id={formId}
-  class="entry-form"
+  class="composer capture-composer"
   class:inline-capture={inline}
   class:section-capture={sectionId}
-  class:quick-capture-form={!inline}
   onsubmit={submit}
+  onkeydown={(event) => formKeys(event, onclose)}
   data-child-form={parentId || undefined}
 >
-  <div class="capture-entry" class:quick-capture-fields={!inline}>
+  <div class="composer-body capture-fields">
     <div class="smart-capture-input">
       <label class="sr-only" for={`${uid}-title`}>
         {parentId ? 'Sub-task title' : inline ? 'Task name' : 'Task'}
@@ -313,12 +326,9 @@
       <textarea
         id={`${uid}-title`}
         name="title"
-        class="capture-title min-h-11"
-        placeholder={inline
-          ? parentId
-            ? 'Sub-task name'
-            : 'Task name'
-          : 'What’s on your mind?'}
+        class="composer-title"
+        use:autosize={title}
+        placeholder={parentId ? 'Sub-task name' : 'Task name'}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={suggestions.length > 0}
@@ -359,75 +369,129 @@
         {/each}
       </ul>
     </div>
-    <label class="sr-only" for={`${uid}-desc`}>Task description</label>
+    <label class="sr-only" for={`${uid}-desc`}>
+      {parentId ? 'Sub-task description' : 'Task description'}
+    </label>
     <textarea
       id={`${uid}-desc`}
       name="description"
-      class="capture-entry-description"
-      class:quick-capture-description={!inline}
-      placeholder="Description"
+      class="composer-description"
+      use:autosize={description}
+      placeholder="Description (optional)"
       bind:value={description}
-      rows={inline ? 2 : 1}
+      rows="1"
       maxlength="100000"></textarea>
-  </div>
-  {#if canChooseDestination}
-    <label class="capture-destination-field">
-      Destination
-      <select name="list_id" bind:value={selected}>
-        {#if inbox}<option value="">Inbox</option>{:else}<option value="" disabled>
-            Choose a list
-          </option>{/if}
-        {#each lists as list (list.id)}
-          <option value={list.id}>{list.title}</option>
-        {/each}
-      </select>
-    </label>
-  {/if}
-  <div id={`${uid}-interpretation`} class="smart-capture" aria-live="polite">
-    {#if title.trim() && (parsed.spans.length || parsed.warnings.length || literal)}
-      <div class="capture-result">
-        {#if parsed.spans.length}<strong>{parsed.title}</strong>{/if}
-        <div class="capture-tags">
-          {#each parsed.spans as span (span.start)}
-            <span
-              class="inbox-tag"
-              class:tag-pill={span.kind === 'tag'}
-              class:capture-date={span.kind === 'due' || span.kind === 'planned'}
-              data-date-kind={span.kind}
-            >
-              {spanLabel(span)}
-            </span>
+    <div id={`${uid}-interpretation`} class="smart-capture" aria-live="polite">
+      {#if title.trim() && (parsed.spans.length || parsed.warnings.length || literal)}
+        <div class="capture-result">
+          {#if parsed.spans.length}<strong>{parsed.title}</strong>{/if}
+          <div class="capture-tags">
+            {#each parsed.spans as span (span.start)}
+              {#if !(span.kind === 'priority' && priority) && !(span.kind === 'planned' && planned) && !(span.kind === 'due' && due)}
+                <span
+                  class="inbox-tag"
+                  class:tag-pill={span.kind === 'tag'}
+                  class:capture-date={span.kind === 'due' || span.kind === 'planned'}
+                  data-date-kind={span.kind}
+                >
+                  {spanLabel(span)}
+                </span>
+              {/if}
+            {/each}
+          </div>
+          {#each parsed.warnings as warning}
+            <p>{warning}</p>
           {/each}
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => {
+              literal = !literal;
+            }}
+          >
+            {literal ? 'Interpret notation' : 'Use literal text'}
+          </button>
         </div>
-        {#each parsed.warnings as warning}
-          <p>{warning}</p>
-        {/each}
-        <button
-          type="button"
-          class="min-h-11"
-          onclick={() => {
-            literal = !literal;
-          }}
-        >
-          {literal ? 'Interpret notation' : 'Use literal text'}
-        </button>
-      </div>
-    {/if}
+      {/if}
+    </div>
+
+    <div class="capture-tools">
+      {#if canChooseDestination}
+        <label class="capture-select">
+          <Icon name="inbox" size={16} />
+          <span class="sr-only">Destination</span>
+          <select name="list_id" bind:value={selected}>
+            {#if inbox}<option value="">Inbox</option>{:else}<option value="" disabled>
+                Choose a list
+              </option>{/if}
+            {#each lists as list (list.id)}
+              <option value={list.id}>{list.title}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+
+      <button
+        type="button"
+        class="secondary"
+        aria-expanded={extra === 'dates'}
+        aria-controls={`${uid}-dates`}
+        onclick={() => (extra = extra === 'dates' ? '' : 'dates')}
+      >
+        <Icon name="calendar" size={16} />
+        {planned || due ? 'Dates set' : 'Dates'}
+      </button>
+      <label class="capture-select">
+        <Icon name="flag" size={16} />
+        <span class="sr-only">Priority</span>
+        <select name="priority" bind:value={priority}>
+          <option value="">Priority</option>
+          {#each priorityNames as name, value}
+            <option value={String(value)}>P{value} · {name}</option>
+          {/each}
+        </select>
+      </label>
+      <button
+        type="button"
+        class="quiet capture-shortcuts"
+        aria-expanded={extra === 'shortcuts'}
+        aria-controls={`${uid}-shortcuts`}
+        onclick={() => (extra = extra === 'shortcuts' ? '' : 'shortcuts')}
+      >
+        <Icon name="info" size={16} /> Shortcuts
+      </button>
+    </div>
+    <div
+      class="capture-extra capture-dates"
+      id={`${uid}-dates`}
+      hidden={extra !== 'dates'}
+    >
+      <label class="field">
+        Planned date <input type="date" name="planned_date" bind:value={planned} />
+      </label>
+      <label class="field">
+        Due date <input type="date" name="due_date" bind:value={due} />
+      </label>
+    </div>
+    <div
+      class="capture-extra capture-shortcut-help"
+      id={`${uid}-shortcuts`}
+      hidden={extra !== 'shortcuts'}
+    >
+      <span><code>+tag</code> Tag</span>
+      <span><code>!!</code> Priority</span>
+      <span><code>:30m</code> Duration</span>
+      <span><code>.tomorrow</code> Planned</span>
+      <span><code>-friday</code> Due</span>
+      {#if canChooseDestination}<span><code>@space#list</code> Destination</span>{/if}
+      {#if sections.length && !sectionId}<span><code>$section</code> Section</span>{/if}
+    </div>
+    {#if error}<p class="field-help" role="alert">{error}</p>{/if}
+    {#if saved}<p class="field-help" role="status">{saved}</p>{/if}
   </div>
-  <div
-    class="inline-actions"
-    class:composer-actions={parentId}
-    class:quick-capture-actions={!inline}
-  >
-    <details class="capture-help">
-      <summary class="min-h-11">Shortcuts</summary>
-      <p><code>+tag</code> · <code>!!</code> priority · <code>:30m</code> duration</p>
-      <p><code>.tomorrow</code> planned · <code>-friday</code> due</p>
-      {#if canChooseDestination}<p><code>@space#list</code> destination</p>{/if}
-      {#if sections.length && !sectionId}<p><code>$section</code> destination</p>{/if}
-    </details>
+  <div class="composer-footer capture-footer">
     {#if !inline}
-      <label class="quick-capture-repeat">
+      <label class="capture-repeat">
         <input
           type="checkbox"
           checked={repeat}
@@ -437,17 +501,13 @@
         /> Keep adding
       </label>
     {/if}
-    {#if onclose}<button
-        type="button"
-        data-child-cancel={parentId || undefined}
-        onclick={onclose}
-      >
-        Cancel
-      </button>{/if}
-    <button type="submit" class="primary" disabled={busy}>
-      {busy ? 'Adding…' : parentId ? 'Add sub-task' : 'Add task'}
-    </button>
+    <FormActions
+      submitLabel={parentId ? 'Add sub-task' : 'Add task'}
+      {busy}
+      busyLabel="Adding…"
+      disabled={!parsed.title}
+      oncancel={onclose}
+      childCancel={parentId}
+    />
   </div>
-  {#if error}<p role="alert">{error}</p>{/if}
-  {#if saved}<p role="status">{saved}</p>{/if}
 </form>
