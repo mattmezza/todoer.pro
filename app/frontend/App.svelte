@@ -1,0 +1,222 @@
+<script>
+  import { onMount, tick } from 'svelte';
+  import {
+    appState,
+    refreshSession,
+    refresh,
+    syncUrl,
+    navigate,
+    capture,
+    toast,
+  } from './state.svelte.js';
+  import { route } from './routes.js';
+  import { setupPwa, wireInstallButtons } from '../assets/pwa.js';
+  import Playful from './settings/Playful.svelte';
+  import Sidebar from './Sidebar.svelte';
+  import Confirmations from './tasks/Confirmations.svelte';
+  import PendingCaptures from './tasks/PendingCaptures.svelte';
+  import Dialog from './Dialog.svelte';
+
+  let path = $derived(appState.url.pathname);
+  let page = $derived(route(path)?.());
+  let panel = $derived(appState.url.searchParams.get('task'));
+  let welcome = $derived(path === '/welcome');
+  let error = $state('');
+  let events;
+  let live = $state(false);
+  async function start() {
+    error = '';
+    try {
+      await refreshSession();
+      if (!appState.session) return;
+      setupPwa(appState.session.account_id, () => location.replace('/signin'));
+      if (window.parent !== window) window.parent.postMessage('todoer-panel-ready', '*');
+      if (!window.EventSource) return;
+      events = new EventSource('/api/v1/events?after=' + appState.session.cursor);
+      events.onopen = () => (live = true);
+      events.onerror = () => (live = false);
+      events.addEventListener('session-expired', () => {
+        events.close();
+        live = false;
+        toast('Your session expired. Sign in again to save changes.');
+      });
+      events.addEventListener('changes', (event) => {
+        const change = JSON.parse(event.data);
+        if (change.count || change.resync) refresh();
+      });
+    } catch (e) {
+      error = e.message;
+    }
+  }
+  onMount(() => {
+    start();
+    return () => events?.close();
+  });
+  $effect(() => {
+    const list = path.startsWith('/lists/');
+    const task = path.startsWith('/tasks/');
+    document.body.className = [
+      welcome ? 'welcome-page' : 'reference-list-page',
+      !list && !task && !welcome ? 'planning-list-page' : '',
+      path.startsWith('/settings') || path.startsWith('/admin') ? 'settings-page' : '',
+      task ? 'dedicated-task-page' : '',
+      appState.drawer ? 'navigation-open' : '',
+    ].join(' ');
+    document.body.dataset.ready = String(!!appState.session);
+    document.body.dataset.list = list ? path.split('/')[2] : '';
+    tick().then(wireInstallButtons);
+  });
+  $effect(() => {
+    document.body.dataset.connected = String(live);
+  });
+  $effect(() => {
+    document.title =
+      (path.split('/')[1] || 'Todoer').replace(/^./, (c) => c.toUpperCase()) +
+      ' · Todoer';
+  });
+  function click(e) {
+    const anchor = e.target.closest?.('a[href]');
+    if (
+      !anchor ||
+      e.defaultPrevented ||
+      e.button ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey ||
+      anchor.target ||
+      anchor.hasAttribute('download') ||
+      anchor.hasAttribute('data-external')
+    )
+      return;
+    const url = new URL(anchor.href, location.href);
+    if (url.origin !== location.origin || !route(url.pathname) || url.hash) return;
+    e.preventDefault();
+    navigate(url);
+  }
+  function keydown(e) {
+    if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') {
+      appState.drawer = false;
+      return;
+    }
+    if (e.target.matches('input,textarea,select,[contenteditable=true]')) return;
+    if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || e.key === '/') {
+      e.preventDefault();
+      appState.search = true;
+    }
+    if (e.key === 'q' && !e.metaKey && !e.altKey && !e.ctrlKey) {
+      e.preventDefault();
+      capture({ listId: document.body.dataset.list });
+    }
+  }
+  function saved() {
+    refresh();
+    toast('Task added.');
+  }
+</script>
+
+<svelte:window
+  onclick={click}
+  onpopstate={syncUrl}
+  onkeydown={keydown}
+  ononline={() => {
+    appState.online = true;
+    refresh();
+    if (!appState.session) start();
+  }}
+  onoffline={() => (appState.online = false)}
+/>
+{#if appState.session}
+  {#if !welcome}
+    <a class="skip" href="#main">Skip to content</a>
+    <Sidebar {path} />
+  {/if}
+  <main
+    id="main"
+    tabindex="-1"
+    data-workbench={['/plan', '/inbox'].includes(path) ? path.slice(1) : undefined}
+    inert={appState.drawer}
+  >
+    {#if !appState.online}<p role="status">
+        Offline · Saved tasks may be out of date.
+      </p>{/if}
+    {#key path}
+      <svelte:boundary>
+        {#await page}
+          <p role="status" class="muted">Loading…</p>
+        {:then screen}
+          {@const Screen = screen.default}
+          <Screen
+            {path}
+            id={decodeURIComponent(path.split('/')[2] || '')}
+            view={path.split('/')[3]}
+            settings={path.endsWith('/settings')}
+          />
+        {:catch err}
+          <p role="alert">{err.message}</p>
+          <button onclick={() => location.reload()}>Reload</button>
+        {/await}
+        {#snippet failed(err, reset)}
+          <p role="alert">{err.message}</p>
+          <button onclick={reset}>Try again</button>
+        {/snippet}
+      </svelte:boundary>
+    {/key}
+    <PendingCaptures />
+  </main>
+  {#if panel && !path.startsWith('/tasks/')}
+    {#key panel}
+      {#await import('./tasks/Task.svelte') then module}
+        <module.default id={panel} panel />
+      {:catch err}<p role="alert">{err.message}</p>{/await}
+    {/key}
+  {/if}
+  {#if appState.capture}
+    <Dialog title="Add a task" onclose={() => (appState.capture = null)}>
+      {#await import('./tasks/Capture.svelte') then module}
+        <module.default
+          {...appState.capture}
+          onsaved={saved}
+          onclose={() => (appState.capture = null)}
+        />
+      {:catch err}<p role="alert">{err.message}</p>{/await}
+    </Dialog>
+  {/if}
+  {#if appState.search}
+    <Dialog title="Search" onclose={() => (appState.search = false)}>
+      {#await import('./Search.svelte') then module}<module.default modal />{:catch err}<p
+          role="alert"
+        >
+          {err.message}
+        </p>{/await}
+    </Dialog>
+  {/if}
+  <Playful />
+  <Confirmations />
+  {#if appState.notice}
+    {@const notice = appState.notice}
+    <div class="spa-toast" role="status">
+      {notice.message}
+      {#if notice.undo}<button
+          onclick={async () => {
+            appState.notice = null;
+            try {
+              await notice.undo();
+            } catch (e) {
+              toast(e.message);
+            }
+          }}
+        >
+          Undo
+        </button>{/if}
+      <button aria-label="Dismiss" onclick={() => (appState.notice = null)}>×</button>
+    </div>
+  {/if}
+{:else}
+  <main class="mx-auto p-8">
+    {#if error}<p role="alert">{error}</p>
+      <button onclick={start}>Retry</button> <a href="/signin">Sign in</a>
+    {:else}<p role="status">Opening Todoer…</p>{/if}
+  </main>
+{/if}

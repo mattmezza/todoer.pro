@@ -1,0 +1,147 @@
+.task-tree-toggle {
+  margin-inline-start: 2.5rem;
+  min-height: 2.75rem;
+  text-align: start;
+}
+
+.task-branch-children {
+  margin-inline-start: clamp(0.4rem, 2vw, 1rem);
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: clamp(0.15rem, 1vw, 0.5rem);
+}
+
+.task-row-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.task-row-context {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.task-row-error,
+.inline-task-editor {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+}
+
+.task-drop-before {
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.task-drop-after {
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.task-drag-grip {
+  touch-action: none;
+}
+
+.task[data-id] {
+  touch-action: pan-y;
+}
+
+.capture-title,
+.quick-capture-description {
+  field-sizing: content;
+}
+
+.capture-destination-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.capture-destination-field > select {
+  max-width: 100%;
+}
+
+.capture-help summary {
+  cursor: pointer;
+  padding-block: 0.65rem;
+}
+
+.capture-help p {
+  margin-block: 0.35rem;
+}
+
+.capture-suggestions button {
+  width: 100%;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  text-align: start;
+}
+
+.capture-suggestions button.active {
+  background: var(--hover);
+}
+
+.task-schedule-dialog,
+.task-move-dialog,
+.archived-sections-dialog,
+.export-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  inline-size: min(36rem, calc(100% - 1.5rem));
+  max-block-size: calc(100dvh - 1.5rem);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+  color: var(--text);
+  background: var(--menu-bg, Canvas);
+}
+
+.task-schedule-dialog::backdrop,
+.task-move-dialog::backdrop,
+.archived-sections-dialog::backdrop,
+.export-dialog::backdrop {
+  background: rgb(0 0 0 / 0.48);
+}
+
+.task-schedule-dialog .entry-form,
+.task-move-dialog .entry-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.task-schedule-dialog label,
+.task-move-dialog label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.task-schedule-dialog label:has(input[type='checkbox']),
+.task-move-dialog label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+}
+
+.task-schedule-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.5rem;
+}
+
+.task-reminder {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+}
+
+.task-activity li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-block: 0.5rem;
+}

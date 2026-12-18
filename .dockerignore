@@ -6,8 +6,6 @@
 !package-lock.json
 !scripts
 scripts/**
-!scripts/prepare-htmx.mjs
-!scripts/prepare-alpine.mjs
 !scripts/bundle-app.mjs
 !scripts/prepare-fonts.mjs
 !deploy
@@ -24,6 +22,8 @@ app/**
 !app/templates/**
 !app/migrations
 !app/migrations/**
+!app/frontend
+!app/frontend/**
 !app/assets
 !app/assets/**
 !app/tests

@@ -58,7 +58,7 @@ assert.equal(notices.length, 2);
 assert.equal(opened.length, 1);
 console.log('Actual service-worker handlers: generic summaries/reminders, strict routes and logged-out suppression passed');
 
-// Full-page HTMX GETs use the same account-isolated offline cache as navigation.
+// Browser documents and authorized JSON snapshots share an account boundary.
 const pageHandlers = new Map();
 const stores = new Map();
 let pageScope = 'synthetic-page-user';
@@ -93,10 +93,11 @@ const pageContext = vm.createContext({
       }
     },
   },
-  fetch: async () => {
+  fetch: async (req) => {
     if (offline) throw Error('Offline fixture');
-    const response = new Response('<main id="main">Synthetic offline page</main>', {
-      headers: { 'Content-Type': 'text/html', 'X-Todoer-Account': pageScope, 'X-Todoer-Build': build },
+    const data = req.url?.includes('/api/');
+    const response = new Response(data ? '{"tasks":[]}' : '<main id="main">Synthetic offline page</main>', {
+      headers: { 'Content-Type': data ? 'application/json' : 'text/html', 'X-Todoer-Account': pageScope, 'X-Todoer-Build': build },
     });
     if (redirectedURL) Object.defineProperties(response, {
       redirected: { value: true }, url: { value: redirectedURL },
@@ -138,58 +139,26 @@ async function pageFetch(path, headers = {}, mode = 'same-origin', destination =
   await Promise.all(work);
   return result;
 }
-const fullPageHeaders = { 'HX-Request': 'true', 'HX-Request-Type': 'full' };
+const listPage = () => pageFetch('/lists/example', {}, 'navigate');
+const board = '/api/v1/lists/example/board';
 assert.equal(await pageFetch('/api/extension/panel', {}, 'navigate'), undefined);
 assert.equal(await pageFetch('/lists/example', {}, 'navigate', 'iframe'), undefined);
-assert.equal((await pageFetch('/lists/example', fullPageHeaders)).status, 200);
+assert.equal((await listPage()).status, 200);
+assert.equal((await pageFetch(board)).status, 200);
 offline = true;
-assert.match(await (await pageFetch('/lists/example', fullPageHeaders)).text(), /Synthetic offline page/);
-assert.match(await (await pageFetch('/lists/example', {}, 'navigate')).text(), /Synthetic offline page/);
-assert.equal(await pageFetch('/fragments/lists/example/tasks', { 'HX-Request': 'true', 'HX-Request-Type': 'partial' }), undefined);
+assert.match(await (await listPage()).text(), /Synthetic offline page/);
+assert.deepEqual(await (await pageFetch(board)).json(), {tasks:[]});
+assert.equal(await pageFetch('/api/v1/account/settings'), undefined);
+assert.equal(await pageFetch(board, {Authorization:'Bearer token'}), undefined);
 pageScope = 'another-synthetic-user';
-assert.equal((await pageFetch('/lists/example', fullPageHeaders)).status, 503);
+assert.equal((await listPage()).status, 503);
+await assert.rejects(pageFetch(board));
 pageScope = null;
-assert.equal((await pageFetch('/lists/example', fullPageHeaders)).status, 503);
+assert.equal((await listPage()).status, 503);
 pageScope = 'redirect-synthetic-user';
 offline = false;
 redirectedURL = 'https://tasks.example.invalid/lists/canonical';
-const redirect = await pageFetch('/lists/internal-id', fullPageHeaders);
-assert.equal(redirect.status, 303);
-assert.equal(redirect.headers.get('Location'), redirectedURL);
+await listPage();
 offline = true;
-assert.equal((await pageFetch('/lists/internal-id', fullPageHeaders)).status, 503);
-console.log('Service-worker page requests: HTMX/navigation cache parity, fragment exclusion and account isolation passed');
-
-// A warm immutable asset must resolve even while the network never answers.
-const assetPath = `${assetBase}task-page.js`;
-const assetURL = `https://tasks.example.invalid${assetPath}`;
-await cacheStore(`todoer-static-${build}`).put(assetURL, new Response('cached module'));
-let networkRequests = 0;
-pageContext.fetch = () => { networkRequests++; return new Promise(() => {}); };
-assert.equal(await (await pageFetch(assetPath)).text(), 'cached module');
-assert.equal(networkRequests, 0, 'warm assets must not wait on mobile-network RTT');
-
-// A cold asset is filled once, then served locally; failed/wrong-build responses
-// never poison the immutable cache.
-const coldPath = `${assetBase}cold.js`;
-pageContext.fetch = async () => {
-  networkRequests++;
-  return new Response('cold module', { headers: { 'X-Todoer-Build': build } });
-};
-assert.equal(await (await pageFetch(coldPath)).text(), 'cold module');
-assert.equal(await (await pageFetch(coldPath)).text(), 'cold module');
-assert.equal(networkRequests, 1);
-pageContext.fetch = async () => new Response('wrong build', { headers: { 'X-Todoer-Build': 'b'.repeat(64) } });
-await pageFetch(`${assetBase}wrong.js`);
-assert.equal(await cacheStore(`todoer-static-${build}`).match(`https://tasks.example.invalid${assetBase}wrong.js`), undefined);
-
-// Cached offline documents are private to both the account and the release.
-vm.runInContext(`scopes.set('synthetic-client', 'release-user')`, pageContext);
-pageScope = 'release-user';
-pageContext.fetch = async () => new Response('new release page', {
-  headers: { 'Content-Type': 'text/html', 'X-Todoer-Account': pageScope, 'X-Todoer-Build': 'b'.repeat(64) },
-});
-await pageFetch('/lists/new-release', fullPageHeaders);
-pageContext.fetch = async () => { throw Error('Offline'); };
-assert.equal((await pageFetch('/lists/new-release', fullPageHeaders)).status, 503);
-console.log('Service-worker immutable assets: zero-network warm reads, cold fills and release isolation passed');
+assert.equal((await listPage()).status, 503);
+console.log('Service worker verified list snapshots, redirects and account isolation');

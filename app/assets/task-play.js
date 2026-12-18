@@ -1,6 +1,3 @@
-import { pagePreferences } from './account-preferences.js';
-import { onPageLoad, pageScope } from './page-lifecycle.js';
-import { request as fetch } from './request.js';
 import { welcomeChase } from './welcome-chase.js';
 function mountCards() {
   const toy = document.createElement('button');
@@ -333,7 +330,7 @@ function mountFunnyTasks() {
       }
     }
   };
-  const tick = pageScope().interval(async () => {
+  const tick = setInterval(async () => {
     if (!tray.isConnected) {
       clearInterval(tick);
       return;
@@ -380,42 +377,25 @@ function mountFunnyTasks() {
     }
   }, 2600);
   document.body.append(tray);
-  return tray;
+  return {
+    remove() {
+      clearInterval(tick);
+      tray.remove();
+    },
+  };
 }
-onPageLoad((scope) => {
-  if (
-    (location.pathname === '/today' ||
-      location.pathname === '/inbox' ||
-      location.pathname === '/settings' ||
-      location.pathname === '/settings/general') &&
-    document.querySelector('meta[name=account-id]')
-  ) {
-    let toy;
-    function apply(value) {
-      toy?.remove();
-      document
-        .querySelectorAll('.task-flyer,.fun-task-flyer')
-        .forEach((flyer) => flyer.remove());
-      toy =
-        value.fun_animations === false
-          ? null
-          : value.fun_animation === 'chase'
-            ? welcomeChase()
-            : value.fun_animation === 'tasks'
-              ? mountFunnyTasks()
-              : mountCards();
-    }
-    scope.cleanup(() => toy?.remove());
-    scope.listen(document, 'todoer-play-preferences', (event) => apply(event.detail));
-    const initial = pagePreferences();
-    if (initial) apply(initial);
-    else
-      scope
-        .request('/api/v1/notification-preferences', { cache: 'no-store' })
-        .then((response) => (response.ok ? response.json() : null))
-        .then((value) => {
-          if (value && !scope.signal.aborted) apply(value);
-        })
-        .catch(() => {});
-  }
-});
+
+export function mountPlayfulAnimation(animation) {
+  const toy =
+    animation === 'chase'
+      ? welcomeChase()
+      : animation === 'tasks'
+        ? mountFunnyTasks()
+        : mountCards();
+  return () => {
+    toy.remove();
+    document
+      .querySelectorAll('.task-flyer,.fun-task-flyer')
+      .forEach((flyer) => flyer.remove());
+  };
+}

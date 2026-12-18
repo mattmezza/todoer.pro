@@ -157,5 +157,3 @@ function suggestInstall() {
   wireInstallButtons();
 }
 suggestInstall();
-
-

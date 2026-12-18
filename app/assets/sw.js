@@ -24,16 +24,20 @@ const STATIC = [
 ];
 const scopes = new Map();
 const pageCache = (scope) => `todoer-page-${BUILD}-${scope}`;
+const listData = (path) =>
+  /^\/api\/v1\/(?:session|organization\/lists\/[^/]+|lists\/[^/]+\/board)$/.test(path);
 async function savePage(scope, request, response) {
   const url = new URL(typeof request === 'string' ? request : request.url);
   if (
     url.origin !== self.location.origin ||
-    !url.pathname.startsWith('/lists/') ||
+    !(url.pathname.startsWith('/lists/') || listData(url.pathname)) ||
     !response.ok ||
     response.redirected ||
     response.headers.get('X-Todoer-Account') !== scope ||
     response.headers.get('X-Todoer-Build') !== BUILD ||
-    !response.headers.get('Content-Type')?.includes('text/html') ||
+    !response.headers
+      .get('Content-Type')
+      ?.includes(listData(url.pathname) ? 'application/json' : 'text/html') ||
     (await persistedScope()) !== scope
   )
     return;
@@ -46,7 +50,7 @@ async function savePage(scope, request, response) {
     return;
   }
   const keys = await cache.keys();
-  for (const old of keys.slice(0, Math.max(0, keys.length - 10))) await cache.delete(old);
+  for (const old of keys.slice(0, Math.max(0, keys.length - 32))) await cache.delete(old);
 }
 self.addEventListener('install', (event) => {
   // Limit warming so a slow mobile connection can serve the UI.
@@ -212,16 +216,13 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  const pageRequest =
-    request.mode === 'navigate' ||
-    (request.headers.get('HX-Request') === 'true' &&
-      request.headers.get('HX-Request-Type') === 'full' &&
-      url.pathname.startsWith('/lists/'));
-  if (!pageRequest) return;
+  const dataRequest =
+    listData(url.pathname) && !url.search && !request.headers.has('Authorization');
+  if (request.mode !== 'navigate' && !dataRequest) return;
   event.respondWith(
     (async () => {
       const scope = await currentScope(event.clientId);
-      const eligible = scope && url.pathname.startsWith('/lists/');
+      const eligible = scope && (dataRequest || url.pathname.startsWith('/lists/'));
       if (scope && event.resultingClientId) scopes.set(event.resultingClientId, scope);
       try {
         const response = await fetch(request);
@@ -232,9 +233,10 @@ self.addEventListener('fetch', (event) => {
           (await currentScope(event.clientId)) === scope
         )
           event.waitUntil(savePage(scope, request, response.clone()).catch(() => {}));
-        // Forward a fresh redirect; a followed response can stall HTMX fetches in Firefox.
-        if (response.redirected && request.headers.get('HX-Request') === 'true')
-          return Response.redirect(response.url, 303);
+        if (eligible && [401, 403, 404].includes(response.status)) {
+          const cache = await caches.open(pageCache(scope));
+          await cache.delete(request);
+        }
         return response;
       } catch {
         if (eligible && (await currentScope(event.clientId)) === scope) {
@@ -242,6 +244,7 @@ self.addEventListener('fetch', (event) => {
           const saved = await cache.match(request);
           if (saved) return saved;
         }
+        if (dataRequest) throw new TypeError('Not available offline');
         return unavailable();
       }
     })(),
