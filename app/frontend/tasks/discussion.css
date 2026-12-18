@@ -1,0 +1,172 @@
+.discussion-composer {
+  margin-top: 18px;
+  min-width: 0;
+}
+
+.discussion-composer > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.discussion-composer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.discussion-composer > summary:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.discussion-composer > summary > span {
+  flex: 1;
+}
+
+.discussion-composer[open] > summary {
+  display: none;
+}
+
+.markdown-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 8px;
+  color: var(--muted);
+}
+
+.markdown-tools > button,
+.discussion-editor .comment-attach {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.markdown-tools > button:enabled:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.markdown-tools > button:disabled {
+  opacity: 0.5;
+}
+
+.markdown-format-hint {
+  margin-inline-start: auto;
+  padding-inline: 8px;
+  font-size: 11px;
+}
+
+.discussion-editor .form-actions {
+  margin-inline-start: auto;
+}
+
+.discussion-editor .composer-description {
+  display: block;
+  width: 100%;
+  min-height: 78px;
+  field-sizing: content;
+  max-height: min(360px, 50dvh);
+  resize: none;
+}
+
+.task-page [data-comment-items] > .discussion-comment {
+  min-width: 0;
+  padding-block: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.task-page .discussion-comment [data-comment-rendered] {
+  min-width: 0;
+  margin: 3px 0 0 38px;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.task-page .discussion-comment [data-comment-form],
+.discussion-comment > .discussion-file {
+  margin: 10px 0 0 38px;
+}
+
+.discussion-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.task-page [data-comment-items] .discussion-file {
+  padding: 4px 8px 4px 12px;
+}
+
+.discussion-file-name {
+  display: grid;
+  flex: 1;
+  min-width: 60px;
+}
+
+.discussion-file-name strong {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discussion-file :is(a, button).quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 6px;
+}
+
+.comment-staged {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.comment-upload {
+  margin-block: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .markdown-tools > button,
+  .discussion-editor .comment-attach,
+  .discussion-file :is(a, button).quiet {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .task-page .discussion-comment [data-comment-form],
+  .discussion-comment > .discussion-file {
+    margin-inline-start: 0;
+  }
+}

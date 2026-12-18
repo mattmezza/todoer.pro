@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, tick, untrack } from 'svelte';
   import { api } from '../api.js';
+  import CommentEditor from './CommentEditor.svelte';
   import Icon from '../Icon.svelte';
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
@@ -9,7 +10,6 @@
   import { taskPath } from './task-actions.js';
 
   let { taskId, onchanged } = $props();
-  const uid = $props.id();
   const base = untrack(() => taskPath(taskId));
   const draftKey = untrack(
     () => `todoer:${appState.session?.account_id}:comment:${taskId}`,
@@ -25,17 +25,22 @@
   let submission = $state(null);
   let editing = $state(null);
   let editText = $state('');
+  let editInput = $state();
+  let editTrigger;
   let busy = $state(false);
   let fileInput = $state();
   let uploadLabel = $state('');
-  let upload = null;
+  let upload = $state.raw(null);
+  const uploadInEditor = $derived(
+    upload && ((composing && upload.target === 'draft') || editing?.id === upload.target),
+  );
   let commentTarget = null;
   const commentMenus = {};
   let loadController;
 
   try {
     draft = localStorage.getItem(draftKey) || '';
-    composing = Boolean(draft);
+    composing = untrack(() => Boolean(draft));
   } catch {
     /* Storage may be disabled. */
   }
@@ -96,6 +101,7 @@
 
   function submitComment(event) {
     event.preventDefault();
+    if (!draft.trim() || upload?.target === 'draft') return;
     run(async () => {
       const body = { body: draft, attachment_ids: prepared.map(({ id }) => id) };
       const signature = JSON.stringify(body);
@@ -133,15 +139,20 @@
     commentInput?.focus();
   }
 
-  function commentShortcut(event) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closeComposer();
-    } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-      event.preventDefault();
-      event.currentTarget.requestSubmit();
-    }
+  async function openEdit(comment, event) {
+    editTrigger = event.currentTarget
+      .closest('.comment-actions')
+      ?.querySelector('.menu-trigger');
+    editing = { id: comment.id, revision: comment.revision };
+    editText = comment.body;
+    await tick();
+    editInput?.focus();
+  }
+
+  async function closeEdit() {
+    editing = null;
+    await tick();
+    editTrigger?.focus();
   }
 
   function editComment(event, view) {
@@ -151,7 +162,7 @@
         revision: editing.revision,
         body: editText,
       });
-      editing = null;
+      closeEdit();
     });
   }
 
@@ -246,21 +257,46 @@
   }
 </script>
 
+{#snippet uploadStatus()}
+  <div class="comment-upload">
+    <p role="status">
+      {busy ? `Uploading ${uploadLabel}…` : `Upload incomplete · ${uploadLabel}`}
+    </p>
+    {#if !busy}
+      <button type="button" class="quiet" onclick={sendFile}>Retry upload</button>
+      <button
+        type="button"
+        class="quiet"
+        onclick={() => {
+          uploadLabel = '';
+          upload = null;
+        }}
+      >
+        Discard unfinished upload
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet fileCard(view)}
   {@const file = view.record}
-  <article class="attachment-card" data-attachment-id={file.id}>
-    <Icon name="upload" size={16} />
-    <div class="attachment-copy">
-      <strong>{file.filename}</strong><small>{Math.ceil(file.size / 1024)} KiB</small>
+  <article class="attachment-card discussion-file" data-attachment-id={file.id}>
+    <Icon name="paperclip" size={16} />
+    <div class="discussion-file-name">
+      <strong title={file.filename}>{file.filename}</strong><small>
+        {Math.ceil(file.size / 1024)} KiB
+      </small>
     </div>
     <a
-      class="min-h-11"
+      class="quiet"
       href={`/api/v1/attachments/${encodeURIComponent(file.id)}/download`}
+      aria-label={`Download ${file.filename}`}
+      title="Download"
     >
-      Download
+      <Icon name="download" size={17} />
     </a>
     <a
-      class="min-h-11"
+      class="quiet"
       href={`/api/v1/attachments/${encodeURIComponent(file.id)}/preview`}
       target="_blank"
       rel="noreferrer"
@@ -269,9 +305,9 @@
     </a>
     {#if view.can_delete}<button
         type="button"
-        class="min-h-11"
+        class="quiet"
         onclick={() => removeFile(file)}
-        aria-label={`Delete ${file.filename}`}
+        aria-label={`Remove ${file.filename}`}
       >
         <Icon name="trash" />
       </button>{/if}
@@ -286,7 +322,7 @@
   {#if !board && loading}
     <Loading label="Loading discussion" />
   {/if}
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p role="alert" data-discussion-notice>{error}</p>{/if}
   {#if board}
     <section class="task-files" aria-label="Task files">
       {#if board.files.length}
@@ -313,20 +349,8 @@
           <Icon name="plus" /> Attach file
         </button>
       {/if}
-      {#if uploadLabel}
-        <p role="status">{busy ? `Uploading ${uploadLabel}…` : uploadLabel}</p>
-        {#if !busy}
-          <button type="button" onclick={sendFile}>Retry upload</button>
-          <button
-            type="button"
-            onclick={() => {
-              uploadLabel = '';
-              upload = null;
-            }}
-          >
-            Discard unfinished upload
-          </button>
-        {/if}
+      {#if uploadLabel && !uploadInEditor}
+        {@render uploadStatus()}
       {/if}
     </section>
   {/if}
@@ -350,7 +374,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the actions button exposes the same menu) -->
         <article
           data-comment-id={comment.id}
-          class="border-b border-[var(--line)] py-4"
+          class="discussion-comment"
           oncontextmenu={(event) => {
             if (
               !event.target.closest('a, form, [data-attachment-id]') &&
@@ -386,13 +410,7 @@
                 class="entity-menu comment-actions"
                 label={`Actions for comment ${comment.seq}`}
               >
-                <button
-                  type="button"
-                  onclick={() => {
-                    editing = { id: comment.id, revision: comment.revision };
-                    editText = comment.body;
-                  }}
-                >
+                <button type="button" onclick={(event) => openEdit(comment, event)}>
                   <Icon name="edit" /> Edit comment
                 </button>
                 {#if board.storage_enabled}<button
@@ -408,29 +426,20 @@
             {/if}
           </div>
           {#if editing?.id === comment.id}
-            <form
-              class="entry-form"
-              data-comment-form
+            <CommentEditor
+              editing
+              bind:input={editInput}
+              bind:value={editText}
+              {busy}
+              attaching={Boolean(uploadLabel)}
+              onattach={board.storage_enabled ? () => chooseFile(comment.id) : undefined}
               onsubmit={(event) => editComment(event, view)}
+              oncancel={closeEdit}
             >
-              <textarea
-                aria-label="Edit comment"
-                bind:value={editText}
-                required
-                rows="4"
-                maxlength="100000"></textarea>
-              <div class="composer-actions">
-                <button
-                  type="button"
-                  onclick={() => {
-                    editing = null;
-                  }}
-                >
-                  Cancel
-                </button>
-                <button type="submit" class="primary" disabled={busy}>Edit</button>
-              </div>
-            </form>
+              {#if upload?.target === comment.id}
+                {@render uploadStatus()}
+              {/if}
+            </CommentEditor>
           {:else}
             <div data-comment-rendered class="markdown">
               {#if view.body_html}{@html view.body_html}{:else}{comment.body}{/if}
@@ -449,62 +458,62 @@
         </button>{/if}
     </div>
     {#if board.can_write}
-      <details class="comment-composer" data-comment-composer open={composing}>
-        <summary class="add-action" bind:this={commentTrigger} onclick={openComposer}>
-          <Icon name="plus" /> Add comment
+      <details class="discussion-composer" data-comment-composer open={composing}>
+        <summary bind:this={commentTrigger} onclick={openComposer}>
+          <Icon name="comment" size={19} />
+          <span>{draft || prepared.length ? 'Continue comment' : 'Add comment'}</span>
+          <Icon name="plus" size={17} />
         </summary>
-        <form
-          class="entry-form"
-          data-new-comment
-          onsubmit={submitComment}
-          onkeydown={commentShortcut}
-        >
-          <label class="sr-only" for={`${uid}-comment`}>Add a comment</label>
-          <textarea
-            id={`${uid}-comment`}
+        {#if composing}
+          <CommentEditor
+            bind:input={commentInput}
             bind:value={draft}
-            bind:this={commentInput}
-            required
-            rows="1"
-            maxlength="100000"
-            placeholder="Add context… Markdown supported"></textarea>
-          {#each prepared as file (file.id)}
-            <div>
-              {file.filename}
+            {busy}
+            attaching={Boolean(uploadLabel)}
+            onattach={board.storage_enabled ? () => chooseFile('draft') : undefined}
+            onsubmit={submitComment}
+            oncancel={closeComposer}
+            blocked={upload?.target === 'draft'}
+          >
+            {#if upload?.target === 'draft'}
+              {@render uploadStatus()}
+            {/if}
+            {#if prepared.length}
+              <div class="comment-staged">
+                {#each prepared as file (file.id)}
+                  <div class="discussion-file">
+                    <Icon name="paperclip" size={16} />
+                    <div class="discussion-file-name">
+                      <strong title={file.filename}>{file.filename}</strong>
+                      <small>{Math.ceil(file.size / 1024)} KiB</small>
+                    </div>
+                    <button
+                      type="button"
+                      class="quiet"
+                      aria-label={`Remove ${file.filename}`}
+                      disabled={busy}
+                      onclick={() => removeFile(file, true)}
+                    >
+                      <Icon name="close" size={17} />
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+            {#if submission && draft !== submission.body.body}
               <button
                 type="button"
-                class="min-h-11"
-                onclick={() => removeFile(file, true)}
-              >
-                Remove
-              </button>
-            </div>
-          {/each}
-          <div class="composer-actions">
-            <button type="submit" class="primary" disabled={busy}>Post</button>
-            <button type="button" onclick={closeComposer}>Cancel</button>
-            {#if submission && draft !== submission.body.body}<button
-                type="button"
+                class="quiet"
                 onclick={() => {
                   draft = submission.body.body;
+                  commentInput?.focus();
                 }}
               >
                 Restore original submitted text
-              </button>{/if}
-            {#if board.storage_enabled}<button
-                type="button"
-                class="comment-attach-icon"
-                aria-label="Attach file"
-                disabled={busy || uploadLabel}
-                onclick={() => chooseFile('draft')}
-              >
-                <Icon name="upload" />
-              </button>{/if}
-          </div>
-          {#if board.storage_enabled}<p class="comment-upload-limit">
-              Up to 25 MiB per file.
-            </p>{/if}
-        </form>
+              </button>
+            {/if}
+          </CommentEditor>
+        {/if}
       </details>
     {/if}
   {/if}
