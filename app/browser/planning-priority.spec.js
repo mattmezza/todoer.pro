@@ -148,3 +148,21 @@ test('a narrow calendar keeps its week when changing layout and opens a compact 
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
 });
+
+test('Today and Plan agree on the start time of a timed task', async ({ page }) => {
+  await login(page);
+  const task = await createTask(page);
+  const date = new Date().toISOString().slice(0, 10);
+  await write(
+    page,
+    'tasks/' + task.id + '/placement',
+    { revision: task.revision, date, time: '14:25', timezone: 'UTC' },
+    'PUT',
+  );
+  await page.goto('/today?tz=UTC');
+  const item = page.locator('[data-planning-task="' + task.id + '"]');
+  await expect(item.locator('time')).toHaveText('14:25');
+  await expect(item.locator('time')).toHaveAttribute('datetime', date + 'T14:25');
+  await page.goto('/plan?view=agenda&date=' + date);
+  await expect(item.locator('.agenda-time')).toHaveText('14:25');
+});

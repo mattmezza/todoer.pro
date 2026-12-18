@@ -70,6 +70,32 @@ pub(crate) fn ensure_personal_inbox(
     crate::defaults::public_id(c, "list", &id)?;
     Ok(id)
 }
+/// A planned day floats until the user chooses a time. For a timed slot,
+/// project both fields together before deciding which day to display it on.
+pub(crate) fn project_slot(
+    schedule: &mut Schedule,
+    slot: Option<&(String, String)>,
+    zone: chrono_tz::Tz,
+) -> Result<Option<String>, Error> {
+    let (Some((time, source)), Some(Moment::Date { date })) = (slot, &mut schedule.planned) else {
+        return Ok(None);
+    };
+    let source: chrono_tz::Tz = source
+        .parse()
+        .map_err(|_| Error::Invalid("Invalid saved timezone".into()))?;
+    let day = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_err(|_| Error::Invalid("Invalid saved date".into()))?;
+    let time = NaiveTime::parse_from_str(time, "%H:%M")
+        .map_err(|_| Error::Invalid("Invalid saved time".into()))?;
+    let projected = source
+        .from_local_datetime(&day.and_time(time))
+        .single()
+        .ok_or_else(|| Error::Invalid("Invalid saved placement".into()))?
+        .with_timezone(&zone);
+    *date = projected.date_naive().to_string();
+    Ok(Some(projected.format("%H:%M").to_string()))
+}
+
 impl Store {
     pub fn personal_inbox(&self, actor: &str) -> Result<String, Error> {
         let user = actor_identity(&self.conn, actor)?.0;
@@ -174,7 +200,7 @@ impl Store {
         if let Some(id) = list {
             access_rank(&self.conn, actor, id, 1)?;
         }
-        let mut query = self.conn.prepare("SELECT t.id,t.reference,t.list_id,t.parent_id,t.title,t.description,t.complete,t.revision,t.position FROM tasks t JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1 JOIN lists l ON l.id=t.list_id WHERE t.deleted_at IS NULL AND l.archived=0 AND (?2 IS NULL OR t.list_id=?2) AND (?5 IS NULL OR (t.parent_id IS NULL AND EXISTS(SELECT 1 FROM inbox_entries i WHERE i.user_id=?5 AND i.task_id=t.id AND i.settled_at IS NULL))) AND (?3 IS NULL OR (json_extract((SELECT document FROM task_schedule WHERE task_id=t.id),'$.planned.date') BETWEEN date(?3,'-1 day') AND date(?4,'+1 day'))) ORDER BY CASE WHEN ?5 IS NOT NULL THEN (SELECT created_at FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,CASE WHEN ?5 IS NOT NULL THEN (SELECT rowid FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,t.position,t.id LIMIT 10001")?;
+        let mut query = self.conn.prepare("SELECT t.id,t.reference,t.list_id,t.parent_id,t.title,t.description,t.complete,t.revision,t.position FROM tasks t JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1 JOIN lists l ON l.id=t.list_id WHERE t.deleted_at IS NULL AND l.archived=0 AND (?2 IS NULL OR t.list_id=?2) AND (?5 IS NULL OR (t.parent_id IS NULL AND EXISTS(SELECT 1 FROM inbox_entries i WHERE i.user_id=?5 AND i.task_id=t.id AND i.settled_at IS NULL))) AND (?3 IS NULL OR (json_extract((SELECT document FROM task_schedule WHERE task_id=t.id),'$.planned.date') BETWEEN date(?3,'-2 days') AND coalesce(date(?4,'+2 days'),?4))) ORDER BY CASE WHEN ?5 IS NOT NULL THEN (SELECT created_at FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,CASE WHEN ?5 IS NOT NULL THEN (SELECT rowid FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,t.position,t.id LIMIT 10001")?;
         let tasks = query
             .query_map(params![actor, list, from, to, inbox_user], task_row)?
             .collect::<Result<Vec<_>, _>>()?;
@@ -217,26 +243,7 @@ impl Store {
                 )
                 .optional()?;
             let mut schedule = self.get_schedule(actor, &t.id)?.schedule;
-            let mut local_time = slot.as_ref().map(|s| s.0.clone());
-            if let (Some((time, source)), Some(Moment::Date { date })) = (&slot, &schedule.planned)
-            {
-                let source: chrono_tz::Tz = source
-                    .parse()
-                    .map_err(|_| Error::Invalid("Invalid saved timezone".into()))?;
-                let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")
-                    .map_err(|_| Error::Invalid("Invalid saved date".into()))?;
-                let time = NaiveTime::parse_from_str(time, "%H:%M")
-                    .map_err(|_| Error::Invalid("Invalid saved time".into()))?;
-                let projected = source
-                    .from_local_datetime(&date.and_time(time))
-                    .single()
-                    .ok_or_else(|| Error::Invalid("Invalid saved placement".into()))?
-                    .with_timezone(&zone);
-                local_time = Some(projected.format("%H:%M").to_string());
-                schedule.planned = Some(Moment::Date {
-                    date: projected.date_naive().to_string(),
-                });
-            }
+            let local_time = project_slot(&mut schedule, slot.as_ref(), zone)?;
             if let Some(from) = from {
                 let Some(Moment::Date { date }) = &schedule.planned else {
                     continue;
@@ -514,6 +521,34 @@ mod tests {
             revision = result.task_revision;
         }
     }
+    #[test]
+    fn timeline_projects_a_slot_before_filtering_its_day() {
+        let mut db = setup();
+        let task = capture(&mut db);
+        db.place_task(
+            "dev",
+            &task.id,
+            Placement {
+                revision: task.revision,
+                date: Some("2026-10-28".into()),
+                time: Some("00:30".into()),
+                timezone: "Europe/Zurich".into(),
+                priority: None,
+                clear_priority: false,
+                duration_minutes: None,
+            },
+        )
+        .unwrap();
+        let timeline = |date: &str, tz| db.planning_timeline("dev", date, date, tz).unwrap();
+        let utc = timeline("2026-10-27", chrono_tz::UTC);
+        assert_eq!(utc[0].local_time.as_deref(), Some("23:30"));
+        assert_eq!(utc[0].dates, ["2026-10-27"]);
+        assert!(timeline("2026-10-28", chrono_tz::UTC).is_empty());
+        let local = timeline("2026-10-28", chrono_tz::Europe::Zurich);
+        assert_eq!(local[0].local_time.as_deref(), Some("00:30"));
+        assert_eq!(local[0].dates, ["2026-10-28"]);
+    }
+
     #[test]
     fn personal_intake_is_isolated_and_requires_explicit_settling() {
         let mut s = setup();

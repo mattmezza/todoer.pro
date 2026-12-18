@@ -8,11 +8,12 @@
     taskHref,
     writableList,
     priorityNames,
+    scheduleLabel,
   } from './tasks/task-actions.js';
   import { confirmAction } from './confirmation.svelte.js';
   import { momentDate } from './tasks/placement.js';
 
-  let { entry, inbox, actions, onmove, rollObserver } = $props();
+  let { entry, inbox, singleDay = false, actions, onmove, rollObserver } = $props();
 
   let task = $derived(entry.task);
   let priority = $derived(entry.schedule.priority ?? 3);
@@ -151,10 +152,13 @@
         {/if}
         {#if date}<span>
             <Icon name="calendar" size={13} />Planned
-            <time datetime={date}>{date}</time>{time ? ' · ' + time : ''}
+            <time datetime={date}>{scheduleLabel(entry.schedule.planned)}</time>{time
+              ? ' · ' + time
+              : ''}
           </span>{/if}
         {#if due}<span>
-            <Icon name="flag" size={13} />Due <time datetime={due}>{due}</time>
+            <Icon name="flag" size={13} />Due
+            <time datetime={due}>{scheduleLabel(entry.schedule.due)}</time>
           </span>{/if}
         {#if duration}<span><Icon name="clock" size={13} />{duration} min</span>{/if}
         {#each entry.tags || [] as tag}<span class="inbox-tag">+{tag}</span>{/each}
@@ -175,13 +179,15 @@
         <Icon name="flag" /> P{priority} · {priorityNames[priority]}
       </span>
       {#if date}<span class="planning-date">
-          <Icon name="calendar" size={15} />
-          <time datetime={date}>{date}</time>
-          {#if time}<span>{time}</span>{/if}
+          <Icon name={time ? 'clock' : 'calendar'} size={15} />
+          <time datetime={time ? date + 'T' + time : date} title={date}>
+            {singleDay ? time || 'All day' : scheduleLabel(entry.schedule.planned)}
+          </time>
+          {#if time && !singleDay}<span>{time}</span>{/if}
         </span>{/if}
       {#if due}<span class="planning-date planning-due">
           <Icon name="flag" size={15} />
-          Due <time datetime={due}>{due}</time>
+          Due <time datetime={due}>{scheduleLabel(entry.schedule.due)}</time>
         </span>{/if}
       <TaskIndicators comments={entry.comment_count} subtasks={entry.subtask_count} />
     </span>

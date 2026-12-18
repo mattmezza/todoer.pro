@@ -90,6 +90,7 @@
         (a, b) =>
           (a.schedule.priority ?? 3) - (b.schedule.priority ?? 3) ||
           momentDate(a.schedule.planned).localeCompare(momentDate(b.schedule.planned)) ||
+          (a.local_time || '').localeCompare(b.local_time || '') ||
           a.task.id.localeCompare(b.task.id),
       )
       .filter(
@@ -664,7 +665,12 @@
         {/if}
         <div class="timeline-task-list">
           {#each timelineRows as entry (entry.task.id)}
-            <StreamTask {entry} inbox={false} onmove={(task) => (moving = task)} />
+            <StreamTask
+              {entry}
+              inbox={false}
+              singleDay={model.from === model.to}
+              onmove={(task) => (moving = task)}
+            />
           {:else}
             <EmptyState icon="flag" title="No tasks match these priorities.">
               <button type="button" class="primary" onclick={() => filterPriority('')}>

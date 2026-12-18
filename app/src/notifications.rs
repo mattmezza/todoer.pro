@@ -69,6 +69,8 @@ pub struct PlannedTask {
     pub task: Task,
     pub schedule: ScheduleState,
     pub dates: Vec<String>,
+    #[serde(skip)]
+    pub(crate) local_time: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WeeklyStatistics {
@@ -225,17 +227,24 @@ impl Store {
                 "planning range must be ordered and at most 366 days",
             ));
         }
-        self.planning_rows(actor, from, to, false)
+        self.planning_rows(
+            actor,
+            from,
+            to,
+            false,
+            zone(&self.planning_timezone(actor)?)?,
+        )
     }
     pub(crate) fn planning_timeline(
         &self,
         actor: &str,
         from: &str,
         to: &str,
+        tz: Tz,
     ) -> Result<Vec<PlannedTask>, Error> {
         day(from)?;
         day(to)?;
-        self.planning_rows(actor, from, to, true)
+        self.planning_rows(actor, from, to, true, tz)
     }
     fn planning_rows(
         &self,
@@ -243,20 +252,35 @@ impl Store {
         from: &str,
         to: &str,
         timeline: bool,
+        tz: Tz,
     ) -> Result<Vec<PlannedTask>, Error> {
-        let tz = zone(&self.planning_timezone(actor)?)?;
-        let mut q=self.conn.prepare("SELECT t.id,s.revision,s.document FROM tasks t JOIN task_schedule s ON s.task_id=t.id JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1 JOIN lists l ON l.id=t.list_id WHERE t.deleted_at IS NULL AND (?2 OR t.complete=0) AND l.archived=0 AND a.rank>=1 ORDER BY t.id")?;
-        let rows = q.query_map(params![actor, timeline], |r| {
+        // UTC offsets can differ by more than 24 hours. Narrow the timeline
+        // candidates in SQL and apply exact date bounds after projection.
+        let mut q = self.conn.prepare(
+            "SELECT t.id,s.revision,s.document,p.local_time,p.timezone
+             FROM tasks t JOIN task_schedule s ON s.task_id=t.id
+             JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1
+             JOIN lists l ON l.id=t.list_id
+             LEFT JOIN plan_slots p ON ?2 AND p.task_id=t.id
+             WHERE t.deleted_at IS NULL AND (?2 OR t.complete=0) AND l.archived=0 AND a.rank>=1
+               AND (NOT ?2 OR json_extract(s.document,'$.planned.date')
+                 BETWEEN date(?3,'-2 days') AND coalesce(date(?4,'+2 days'),?4))
+             ORDER BY t.id",
+        )?;
+        let rows = q.query_map(params![actor, timeline, from, to], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, i64>(1)?,
                 r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?
+                    .zip(r.get::<_, Option<String>>(4)?),
             ))
         })?;
         let mut result = Vec::new();
         for row in rows {
-            let (id, revision, document) = row?;
-            let schedule: Schedule = decode(&document)?;
+            let (id, revision, document, slot) = row?;
+            let mut schedule: Schedule = decode(&document)?;
+            let local_time = crate::planning::project_slot(&mut schedule, slot.as_ref(), tz)?;
             let dates = if timeline {
                 match &schedule.planned {
                     Some(Moment::Date { date }) => vec![date.clone()],
@@ -272,6 +296,7 @@ impl Store {
                 let task = task(&self.conn, &id)?;
                 let task_revision = task.revision;
                 result.push(PlannedTask {
+                    local_time,
                     task,
                     schedule: ScheduleState {
                         task_revision,

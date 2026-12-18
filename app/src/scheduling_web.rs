@@ -383,7 +383,7 @@ async fn timeline(
                 }
                 selected.insert(id);
             }
-            let mut rows = db.planning_timeline(&a, &from.to_string(), &to.to_string())?;
+            let mut rows = db.planning_timeline(&a, &from.to_string(), &to.to_string(), tz)?;
             if !selected.is_empty() {
                 let mut stmt = db
                     .conn
@@ -424,7 +424,7 @@ async fn timeline(
             writable_lists.retain(|id| crate::core::access_rank(&db.conn, &a, id, 2).is_ok());
             let entries=rows.into_iter().map(|row|{
         let counts=task_counts.get(&row.task.id).copied().unwrap_or_default();
-        json!({"task":row.task,"schedule":row.schedule.schedule,"description_html":descriptions.get(&row.task.id),
+        json!({"task":row.task,"local_time":row.local_time,"schedule":row.schedule.schedule,"description_html":descriptions.get(&row.task.id),
             "comment_count":counts.comments,"subtask_count":counts.subtasks,"writable":writable_lists.contains(&row.task.list_id)})
             }).collect::<Vec<_>>();
             Ok((spa::linked_entries(db, entries)?, spaces, selected))

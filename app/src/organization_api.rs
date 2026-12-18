@@ -213,7 +213,7 @@ async fn space(
                 let timezone: chrono_tz::Tz = prefs.timezone.parse().map_err(|_| Error::Invalid("Invalid timezone".into()))?;
                 let today = chrono::Utc::now().with_timezone(&timezone).date_naive();
                 let week = today - chrono::Duration::days(((today.weekday().number_from_monday() + 7 - prefs.week_start) % 7).into());
-                let tasks = db.planning_timeline(&actor, &week.to_string(), &(week + chrono::Duration::days(6)).to_string())?;
+                let tasks = db.planning_timeline(&actor, &week.to_string(), &(week + chrono::Duration::days(6)).to_string(), timezone)?;
                 let today = today.to_string();
                 for task in tasks.iter().filter(|row| active.contains(row.task.list_id.as_str())) {
                     planned_week += 1;
