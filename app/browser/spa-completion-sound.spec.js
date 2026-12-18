@@ -184,7 +184,7 @@ test.describe('touch task panel', () => {
     const child = await createTask(page, { parent_id: parent.id });
     const details = await openPanel(page, parent.title);
     const rootCheck = details.locator('[data-root-complete]');
-    const childCheck = row(details, child.title).locator('.completion');
+    const childCheck = details.locator(`[data-child-id="${child.id}"] .completion`);
     await childCheck.tap();
     await expect(childCheck).toHaveAttribute('aria-pressed', 'true');
     await expectNotes(page, checkNotes);
