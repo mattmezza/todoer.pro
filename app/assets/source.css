@@ -3,6 +3,7 @@
 @import './review.css';
 @import './ai-billing.css';
 @import '../frontend/tasks/tasks.css';
+@import '../frontend/tasks/completion.css';
 @import '../frontend/spa.css';
 @import '../frontend/planning.css';
 @import '../frontend/calendar.css';
@@ -344,10 +345,6 @@ kbd {
   border: 1.5px solid #6b7280;
   border-radius: 50%;
   position: absolute;
-}
-.completion:hover:before {
-  border-color: var(--accent);
-  background: #60a5fa16;
 }
 .completion span {
   z-index: 1;
@@ -2284,19 +2281,6 @@ input[type='checkbox'] {
   border: 1px solid #334155;
   border-radius: 50%;
   margin-top: 4px;
-}
-button.planning-completion {
-  position: relative;
-  padding: 0;
-  cursor: pointer;
-}
-button.planning-completion::after {
-  content: '';
-  position: absolute;
-  inset: -8px;
-}
-button.planning-completion[aria-disabled='true'] {
-  cursor: wait;
 }
 .planning-task .muted {
   font-size: 13px;
@@ -5508,8 +5492,10 @@ textarea:is([data-new-comment-input], [data-comment-input]) {
   border-color: #fb7185;
   border-width: 2px;
 }
-.planning-task.is-complete .planning-completion {
+.planning-task.is-complete span.planning-completion {
   background: #64748b;
+}
+.planning-task.is-complete .planning-completion {
   color: light-dark(#fff, #050914);
   text-align: center;
   font-size: 13px;
@@ -7449,10 +7435,6 @@ form[data-list-edit] [role='alert']:empty {
   padding: 0;
   display: grid;
   place-items: center;
-}
-.workbench-check[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--bg);
 }
 .workbench-task-copy {
   flex: 1;

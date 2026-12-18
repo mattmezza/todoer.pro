@@ -193,17 +193,6 @@ dialog.search-omnibar:has(#omnibar-results:empty) .omnibar-status-icon {
     animation-duration: 230ms;
     animation-timing-function: cubic-bezier(0.18, 0.87, 0.26, 1);
   }
-  body :is(.completion, .planning-completion, .workbench-check, .task-page-complete) {
-    transition:
-      scale 200ms cubic-bezier(0.18, 1.7, 0.45, 1),
-      background-color 130ms,
-      border-color 130ms;
-  }
-  body
-    :is(.completion, .planning-completion, .workbench-check, .task-page-complete):active {
-    scale: 0.8;
-    transition: scale 65ms ease-in;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .loading-placeholder,

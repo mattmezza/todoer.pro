@@ -1,0 +1,101 @@
+/* Keep the button still while its visible ring responds to the press. */
+button:is(.planning-completion, .workbench-check) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  padding: 0;
+  border: 0;
+}
+
+button:is(.planning-completion, .workbench-check)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1.5px solid var(--check-color, var(--accent));
+  border-radius: inherit;
+}
+
+button.planning-completion {
+  --check-color: light-dark(#526377, #64748b);
+}
+
+button:is(.planning-completion, .workbench-check)[aria-pressed='true']::before {
+  background: var(--check-color, var(--accent));
+}
+
+button.workbench-check[aria-pressed='true'] {
+  color: var(--bg);
+}
+
+/* Extend into the row padding without shifting the checkbox or covering the title. */
+button:is(.planning-completion, .workbench-check):enabled::after {
+  content: '';
+  position: absolute;
+  inset-block: -12px;
+  inset-inline: -17px -7px;
+}
+
+.calendar-event button.workbench-check:enabled::after {
+  inset: -6px -5px -6px -6px;
+}
+
+button:is(
+    .completion,
+    .task-page-complete,
+    .planning-completion,
+    .workbench-check
+  ):enabled:active::before {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+@media (hover: hover) {
+  button:is(
+      .completion,
+      .task-page-complete,
+      .planning-completion,
+      .workbench-check
+    ):enabled:hover:not(:active)::before {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 17%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:is(.completion, .task-page-complete, .planning-completion, .workbench-check) {
+    --check-scale: 1;
+    --check-duration: 185ms;
+    --check-easing: cubic-bezier(0.2, 1.45, 0.45, 1);
+  }
+
+  button:is(
+      .completion,
+      .task-page-complete,
+      .planning-completion,
+      .workbench-check
+    )[aria-pressed='true'] {
+    --check-scale: 1.08;
+  }
+
+  button:is(
+      .completion,
+      .task-page-complete,
+      .planning-completion,
+      .workbench-check
+    ):enabled:active {
+    --check-scale: 0.86;
+    --check-duration: 65ms;
+    --check-easing: ease-out;
+  }
+
+  button:is(
+      .completion,
+      .task-page-complete,
+      .planning-completion,
+      .workbench-check
+    )::before,
+  button:is(.completion, .task-page-complete, .workbench-check) > .ui-icon {
+    scale: var(--check-scale);
+    transition: scale var(--check-duration) var(--check-easing);
+  }
+}
