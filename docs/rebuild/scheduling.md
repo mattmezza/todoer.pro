@@ -13,6 +13,10 @@ Dates use `YYYY-MM-DD`, local datetimes `YYYY-MM-DDTHH:MM:SS`.
 `start_series` supports unfinished root tasks and their bounded nested checklists. It binds the first
 occurrence to the existing task. `Daily { interval_days }`, `Weekdays { days }`
 (Monday=1), and `CompletionRelative { days }` retain the chosen local wall time.
+Choose whether to set each occurrence's planned date, due date, or both.
+`schedule_on` accepts `planned`, `due` (the default), or `both`. A planned
+date is always date-only. Use a local date in `start_local` for a date-only
+cadence or a local datetime for a timed cadence. Set `timezone` in either case.
 Completion relative means calendar days in the selected timezone, not elapsed
 24-hour periods. End dates are inclusive. Counts include emitted occurrences,
 including explicit skips; calendar dates missed while a task remains outstanding
@@ -30,6 +34,13 @@ and leaves the outstanding task as an ordinary task to finish. History remains
 attached to stable series IDs and ordinal occurrence IDs. Reopening a historical occurrence records its status as reopened while preserving
 the successor. Completing it again never creates another successor, and does not
 replay reminders unless its schedule is explicitly edited.
+
+On the Recurring screen, **Edit dates** changes which fields the cadence sets
+for the outstanding task and its successors. Turning a field off clears its
+generated value and preserves a date you had moved manually. Completed
+occurrences keep their recorded schedules. The occurrences API reports the
+cadence anchor in its existing `due_local` field for every scheduling mode.
+
 A series starts on an unfinished root task and supports a live checklist of up
 to 500 tasks, including arbitrary nesting within that bound. Completing a
 recurring checklist requires explicit `complete_subtree=true`, even when its
@@ -41,10 +52,12 @@ then one successor is generated. Skips do not become ordinary completion events.
 Each successor gets fresh task UUIDs and collision-checked short references,
 new parent links, and preserved sibling order, titles, descriptions, tags and
 section placement. All copied tasks start unfinished. Priority and schedules
-are retained. Date-only planned/due values advance by the occurrence's local
-calendar-day offset. Timed child due dates and reminders retain their elapsed
-offset from the previous root due instant, converted back into each value's
-own IANA timezone; the root due follows the series wall clock. This keeps
+are retained. Independent date-only planned and due values advance by the
+occurrence's local calendar-day offset. Independent timed due dates and
+reminders retain their elapsed offset from the previous cadence anchor,
+converted back into each value's own IANA timezone. For a due-based series,
+this offset uses the previous root due instant if it was timed. For a
+date-only cadence, the anchor uses local noon. This keeps
 reminders predictable across DST without inventing nonexistent local times.
 Generated overlaps use the earlier instant. A child clock time can therefore
 change when preserving its elapsed offset across a DST boundary.

@@ -119,7 +119,9 @@ Scheduling uses `schedule_tasks` in MCP and typed CLI commands:
 todoer schedule get '%def2345'
 todoer schedule set '%def2345' --planned 2026-10-26 --due 2026-10-27T16:00:00 --timezone Europe/Zurich --priority 2
 todoer schedule start '%def2345' --rule daily --every 1 --start-local 2026-10-27T16:00:00 --timezone Europe/Zurich --count 5
+todoer schedule start '%abc2345' --rule daily --schedule-on planned --start-local 2026-10-27 --timezone Europe/Zurich
 todoer schedule series SERIES_ID
+todoer schedule series-schedule SERIES_ID both
 todoer schedule state SERIES_ID paused
 todoer schedule state SERIES_ID active
 todoer schedule occurrences SERIES_ID
@@ -129,6 +131,10 @@ todoer schedule statistics --from 2026-10-26
 ```
 
 `schedule set` replaces the full schedule, including when using the quick flags. To specify additional fields such as reminders, use `--body` or nested `--field` arguments. Recurrence rules include `daily`, `weekdays` (with `--weekdays 1,2,3`), and `completion_relative`.
+Set `--schedule-on planned` to give occurrences a planned date or `--schedule-on both`
+to set planned and due dates. Due dates are the default. In MCP use
+`spec.schedule_on` with `series_start`, or `series_schedule` with the current
+series revision to change where an existing series places dates.
 
 Schedule set replaces the entire schedule: omitted planned/due/priority values clear them, and omitted reminders become empty. The CLI obtains the current task or series version automatically. Recurrence supports unfinished root tasks with bounded nested checklists of at
 most 500 live tasks. The common operation enforces the bound, local-time validity,

@@ -5,6 +5,7 @@
   import { api } from './api.js';
   import { appState, refresh, capture, toast, navigate } from './state.svelte.js';
   import Export from './organization/Export.svelte';
+  import Dialog from './Dialog.svelte';
   import Dropdown from './Dropdown.svelte';
   import EmptyState from './EmptyState.svelte';
   import Icon from './Icon.svelte';
@@ -14,6 +15,7 @@
   import { confirmAction } from './confirmation.svelte.js';
   import { addDays, localParts, momentDate, savePlacement } from './tasks/placement.js';
   import { taskHref, taskPath } from './tasks/task-actions.js';
+  import RecurrenceScheduleField from './tasks/RecurrenceScheduleField.svelte';
 
   let { path } = $props();
   const ranges = [
@@ -31,6 +33,11 @@
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const locales = Intl.supportedValuesOf?.('timeZone') || [];
   const dayLength = 86_400_000;
+  const recurrenceDates = {
+    due: 'Due date',
+    planned: 'Planned date',
+    both: 'Planned and due dates',
+  };
 
   let inbox = $derived(path === '/inbox');
   let recurring = $derived(path === '/recurring');
@@ -72,6 +79,9 @@
   let moreButton = $state();
   let morePending = $state(false);
   let busy = $state(false);
+  let recurrenceEdit = $state(null);
+  let recurrenceScheduleOn = $state('due');
+  let recurrenceError = $state('');
   let editing = $state(null);
   let moving = $state(null);
   let exporting = $state(false);
@@ -410,6 +420,35 @@
     });
   }
 
+  function editSeriesSchedule(series, task) {
+    recurrenceEdit = { id: series.id, revision: series.revision, title: task.title };
+    recurrenceScheduleOn = series.spec.schedule_on ?? 'due';
+    recurrenceError = '';
+  }
+
+  async function saveSeriesSchedule(event) {
+    event.preventDefault();
+    if (busy) return;
+    const { id, revision } = recurrenceEdit;
+    busy = true;
+    recurrenceError = '';
+    try {
+      const series = await api('/series/' + encodeURIComponent(id), 'PATCH', {
+        revision,
+        schedule_on: recurrenceScheduleOn,
+      });
+      const row = model.find((item) => item.series.id === id);
+      if (row) row.series = series;
+      recurrenceEdit = null;
+      refresh();
+    } catch (failure) {
+      recurrenceError = failure.message;
+      if (failure.status === 409) refresh();
+    } finally {
+      busy = false;
+    }
+  }
+
   function describe(rule) {
     if (rule.kind === 'daily')
       return rule.interval_days === 1
@@ -565,7 +604,9 @@
                 </h2>
                 <p class="muted">
                   {describe(series.spec.rule)} · {series.state[0].toUpperCase() +
-                    series.state.slice(1)}
+                    series.state.slice(1)} · {recurrenceDates[
+                    series.spec.schedule_on ?? 'due'
+                  ]}
                 </p>
                 <p class="muted">
                   <time datetime={series.spec.start_local}>
@@ -581,6 +622,13 @@
                   aria-label={'Manage recurrence for ' + task.title}
                   onsubmit={(event) => event.preventDefault()}
                 >
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onclick={() => editSeriesSchedule(series, task)}
+                  >
+                    Edit dates
+                  </button>
                   <button
                     type="button"
                     disabled={busy}
@@ -604,6 +652,29 @@
             </li>
           {/each}
         </ul>
+        {#if recurrenceEdit}
+          {@const close = () => {
+            if (!busy) recurrenceEdit = null;
+          }}
+          <Dialog
+            title="Edit recurring dates"
+            variant="task-schedule-dialog"
+            onclose={close}
+          >
+            <form class="entry-form" onsubmit={saveSeriesSchedule}>
+              <p>{recurrenceEdit.title}</p>
+              <RecurrenceScheduleField
+                bind:value={recurrenceScheduleOn}
+                disabled={busy}
+              />
+              <div class="inline-actions">
+                <button type="button" onclick={close} disabled={busy}>Cancel</button>
+                <button type="submit" class="primary" disabled={busy}>Save</button>
+              </div>
+              {#if recurrenceError}<p role="alert">{recurrenceError}</p>{/if}
+            </form>
+          </Dialog>
+        {/if}
         <p class="muted">
           Each series creates at most one outstanding occurrence. Stopping preserves its
           tasks and history.

@@ -957,7 +957,7 @@ mod tests {
             .execute("UPDATE tasks SET complete=1 WHERE id='done'", [])
             .unwrap();
         db.conn.execute("INSERT INTO task_schedule VALUES('open',1,?1)",[r#"{"planned":{"kind":"date","date":"2026-10-26"},"due":{"kind":"timed","local":"2026-10-27T00:30:00","timezone":"Europe/Zurich"},"priority":4,"reminders":[]}"#]).unwrap();
-        db.conn.execute_batch("INSERT INTO recurrence_series(id,actor,spec,state) VALUES('series','dev','{}','active');INSERT INTO recurrence_occurrences VALUES('series',1,'open','2026-10-27T00:30:00','pending');").unwrap();
+        db.conn.execute_batch("INSERT INTO recurrence_series(id,actor,spec,state) VALUES('series','dev','{}','active');INSERT INTO recurrence_occurrences(series_id,ordinal,task_id,due_local) VALUES('series',1,'open','2026-10-27T00:30:00');").unwrap();
         let mut query = q("Scheduled");
         assert_eq!(db.query("dev", &query).unwrap().total, 1);
         query.status = "completed".into();

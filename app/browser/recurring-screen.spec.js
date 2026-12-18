@@ -40,3 +40,45 @@ test('recurring screen links to the task and preserves pause and resume controls
   await row.getByRole('link', { name: title }).click();
   await expect(page.locator('[data-task-page]')).toHaveAttribute('data-task-id', task.id);
 });
+
+test('a planned series can be started from a task and edited from Recurring', async ({
+  page,
+  request,
+}) => {
+  const title = `Planned routine ${randomUUID()}`;
+  const captured = await request.post('/api/v1/capture', {
+    data: { list_id: 'inbox', tasks: [{ title }] },
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+  });
+  expect(captured.ok(), await captured.text()).toBe(true);
+  const [task] = await captured.json();
+  const schedule = async () => {
+    const response = await request.get(`/api/v1/tasks/${task.id}/schedule`, { headers });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()).schedule;
+  };
+
+  await page.goto('/signin');
+  await page.getByRole('button', { name: 'Enter development workspace' }).click();
+  await page.goto(`/tasks/${task.id}`);
+  await page.getByRole('button', { name: 'Task details', exact: true }).click();
+  await page.getByRole('button', { name: 'Repeat this task' }).click();
+  const repeat = page.getByRole('dialog', { name: 'Repeat this task' });
+  await repeat.getByLabel('Schedule each occurrence on').selectOption('planned');
+  await repeat.getByLabel('First occurrence date').fill('2030-05-01');
+  await repeat.getByRole('button', { name: 'Start recurring series' }).click();
+  await expect(repeat).toBeHidden();
+  const date = { kind: 'date', date: '2030-05-01' };
+  expect(await schedule()).toMatchObject({ planned: date, due: null });
+
+  await page.goto('/recurring');
+  const row = page.locator('.recurring-series-list li').filter({ hasText: title });
+  await expect(row).toContainText('Every day · Active · Planned date');
+  await row.getByRole('button', { name: 'Edit dates' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit recurring dates' });
+  await edit.getByLabel('Schedule each occurrence on').selectOption('both');
+  await edit.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(edit).toBeHidden();
+  await expect(row).toContainText('Every day · Active · Planned and due dates');
+  expect(await schedule()).toMatchObject({ planned: date, due: date });
+});

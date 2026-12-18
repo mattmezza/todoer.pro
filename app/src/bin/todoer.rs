@@ -653,8 +653,12 @@ enum ScheduleCommand {
         /// Weekday numbers (Monday=1), comma separated.
         #[arg(long, value_delimiter = ',')]
         weekdays: Vec<u32>,
+        /// First occurrence as a local date or local datetime.
         #[arg(long)]
         start_local: Option<String>,
+        /// Set each occurrence's due, planned, or both dates.
+        #[arg(long, value_parser = ["due", "planned", "both"])]
+        schedule_on: Option<String>,
         #[arg(long)]
         timezone: Option<String>,
         #[arg(long)]
@@ -666,6 +670,13 @@ enum ScheduleCommand {
         id: String,
     },
     All,
+    SeriesSchedule {
+        id: String,
+        #[arg(long, hide = true, default_value_t = 0)]
+        revision: i64,
+        #[arg(value_parser = ["due", "planned", "both"])]
+        schedule_on: String,
+    },
     State {
         id: String,
         #[arg(long, hide = true, default_value_t = 0)]
@@ -934,6 +945,7 @@ fn schedule_request(command: ScheduleCommand) -> Result<RequestSpec, (i32, Strin
                 every,
                 weekdays,
                 start_local,
+                schedule_on,
                 timezone,
                 end_date,
                 count,
@@ -959,6 +971,9 @@ fn schedule_request(command: ScheduleCommand) -> Result<RequestSpec, (i32, Strin
                 if let Some(value) = start_local {
                     spec["start_local"] = json!(value);
                 }
+                if let Some(value) = schedule_on {
+                    spec["schedule_on"] = json!(value);
+                }
                 if let Some(value) = timezone {
                     spec["timezone"] = json!(value);
                 }
@@ -972,6 +987,13 @@ fn schedule_request(command: ScheduleCommand) -> Result<RequestSpec, (i32, Strin
             }
             ScheduleCommand::Series { id } => json!({"op":"series_get","id":id}),
             ScheduleCommand::All => json!({"op":"series_list"}),
+            ScheduleCommand::SeriesSchedule {
+                id,
+                revision,
+                schedule_on,
+            } => {
+                json!({"op":"series_schedule","id":id,"revision":revision,"schedule_on":schedule_on})
+            }
             ScheduleCommand::State {
                 id,
                 revision,
@@ -2254,7 +2276,7 @@ async fn prepare_entity_write(
             body["revision"] = json!(revision);
         } else if *method == Method::POST {
             let read_action = match (path, op) {
-                ("/agent/schedule", "series_state") => {
+                ("/agent/schedule", "series_state" | "series_schedule") => {
                     Some(json!({"op":"series_get","id":action_id}))
                 }
                 ("/agent/activity", "comment_edit" | "comment_delete") => {

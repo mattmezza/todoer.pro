@@ -4,6 +4,7 @@
   import { refresh, appState, toast } from '../state.svelte.js';
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
+  import RecurrenceScheduleField from './RecurrenceScheduleField.svelte';
   import { taskPath, priorityNames } from './task-actions.js';
 
   let { task, initial, field: section = 'Planning', canWrite = true, onclose } = $props();
@@ -11,7 +12,6 @@
   const zone = untrack(() => appState.session?.prefs?.timezone || 'UTC');
   const date = (moment) => moment?.date || moment?.local?.slice(0, 10) || '';
   const time = (moment) => moment?.local?.slice(11, 16) || '';
-  const local = (value) => (value.length === 16 ? value + ':00' : value);
   const field = (moment) => ({
     date: date(moment),
     time: time(moment),
@@ -42,7 +42,9 @@
   let rule = $state('daily');
   let interval = $state(1);
   let weekdays = $state([]);
-  let start = $state(base.schedule.due?.local?.slice(0, 16) || '');
+  let scheduleOn = $state('due');
+  let firstDate = $state(date(base.schedule.due) || date(base.schedule.planned));
+  let firstTime = $state(time(base.schedule.due));
   let end = $state('');
   let limit = $state();
   let timezone = $state(base.schedule.due?.timezone || zone);
@@ -91,8 +93,9 @@
             : rule === 'daily'
               ? { kind: rule, interval_days: interval }
               : { kind: rule, days: interval },
-        start_local: local(start),
+        start_local: firstTime ? `${firstDate}T${firstTime}:00` : firstDate,
         timezone: timezone.trim(),
+        schedule_on: scheduleOn,
         end_date: end || null,
         count: limit || null,
       };
@@ -247,6 +250,7 @@
     {/if}
     {#if showRepeat}
       <form class="entry-form" onsubmit={repeat}>
+        <RecurrenceScheduleField bind:value={scheduleOn} disabled={busy} />
         <label>
           Repeat rule<select bind:value={rule}>
             <option value="daily">Daily interval</option><option value="weekdays">
@@ -268,8 +272,9 @@
             Interval in days<input type="number" min="1" required bind:value={interval} />
           </label>{/if}
         <label>
-          First occurrence<input type="datetime-local" bind:value={start} required />
+          First occurrence date<input type="date" bind:value={firstDate} required />
         </label>
+        <label>Time (optional)<input type="time" bind:value={firstTime} /></label>
         <label>Time zone<input bind:value={timezone} required /></label>
         <label>End date<input type="date" bind:value={end} /></label>
         <label>Occurrence count<input type="number" min="1" bind:value={limit} /></label>

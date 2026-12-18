@@ -2,7 +2,7 @@
 //! User-entered ambiguous/nonexistent local times are rejected. Generated dates
 //! skip DST gaps and use the earlier instant for overlaps; wall time is retained.
 use crate::core::{Error, Store, Task, access_rank, event, raw_task, task};
-use chrono::{Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -46,13 +46,114 @@ pub enum Rule {
     Weekdays { days: Vec<u32> },
     CompletionRelative { days: u32 },
 }
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum RecurrenceSchedule {
+    #[default]
+    Due,
+    Planned,
+    Both,
+}
+impl RecurrenceSchedule {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Due => "due",
+            Self::Planned => "planned",
+            Self::Both => "both",
+        }
+    }
+
+    fn sets_planned(self) -> bool {
+        matches!(self, Self::Planned | Self::Both)
+    }
+
+    fn sets_due(self) -> bool {
+        matches!(self, Self::Due | Self::Both)
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecurrenceSpec {
     pub rule: Rule,
     pub start_local: String,
     pub timezone: String,
+    #[serde(default)]
+    pub schedule_on: RecurrenceSchedule,
     pub end_date: Option<String>,
     pub count: Option<u32>,
+}
+impl RecurrenceSpec {
+    fn date_only(&self) -> bool {
+        !self.start_local.contains('T')
+    }
+
+    fn occurrence_local(&self, value: &str) -> Result<NaiveDateTime, Error> {
+        if self.date_only() {
+            // An afternoon anchor keeps timed offsets based on local calendar
+            // days without relying on midnight, which can fall in a DST gap.
+            Ok(date(value)?.and_time(NaiveTime::from_hms_opt(12, 0, 0).unwrap()))
+        } else {
+            local(value)
+        }
+    }
+
+    fn occurrence_stamp(&self, value: NaiveDateTime) -> String {
+        if self.date_only() {
+            value.date().to_string()
+        } else {
+            stamp(value)
+        }
+    }
+
+    fn anchor_instant(&self, tz: Tz, value: NaiveDateTime) -> Option<i64> {
+        generated_instant(tz, value)
+            .or_else(|| self.date_only().then(|| value.and_utc().timestamp()))
+    }
+
+    fn planned_moment(value: NaiveDateTime) -> Moment {
+        Moment::Date {
+            date: value.date().to_string(),
+        }
+    }
+
+    fn due_moment(&self, value: NaiveDateTime) -> Moment {
+        if self.date_only() {
+            Self::planned_moment(value)
+        } else {
+            Moment::Timed {
+                local: stamp(value),
+                timezone: self.timezone.clone(),
+            }
+        }
+    }
+
+    fn set_occurrence_schedule(&self, schedule: &mut Schedule, value: NaiveDateTime) {
+        if self.schedule_on.sets_planned() {
+            schedule.planned = Some(Self::planned_moment(value));
+        }
+        if self.schedule_on.sets_due() {
+            schedule.due = Some(self.due_moment(value));
+        }
+    }
+
+    fn clear_removed_schedule(
+        &self,
+        schedule: &mut Schedule,
+        value: NaiveDateTime,
+        previous: RecurrenceSchedule,
+    ) {
+        if previous.sets_planned()
+            && !self.schedule_on.sets_planned()
+            && schedule.planned == Some(Self::planned_moment(value))
+        {
+            schedule.planned = None;
+        }
+        if previous.sets_due()
+            && !self.schedule_on.sets_due()
+            && schedule.due == Some(self.due_moment(value))
+        {
+            schedule.due = None;
+        }
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -271,11 +372,11 @@ pub(crate) fn series_task(c: &Connection, id: &str) -> Result<Task, Error> {
     raw_task(c, &task_id)
 }
 fn recurrence_valid(spec: &RecurrenceSpec) -> Result<(), Error> {
-    let start = local(&spec.start_local)?;
-    timed(&Moment::Timed {
-        local: spec.start_local.clone(),
-        timezone: spec.timezone.clone(),
-    })?;
+    let start = spec.occurrence_local(&spec.start_local)?;
+    zone(&spec.timezone)?;
+    if !spec.date_only() {
+        timed(&spec.due_moment(start))?;
+    }
     match &spec.rule {
         Rule::Daily { interval_days }
         | Rule::CompletionRelative {
@@ -308,23 +409,23 @@ fn generated_instant(tz: Tz, value: NaiveDateTime) -> Option<i64> {
     }
 }
 /// Latest missed calendar date, otherwise the next future one; no backlog explosion.
-fn next_due(
+fn next_occurrence(
     spec: &RecurrenceSpec,
     previous: &str,
     now: i64,
 ) -> Result<Option<NaiveDateTime>, Error> {
-    let previous = local(previous)?;
-    let anchor = local(&spec.start_local)?;
+    let previous = spec.occurrence_local(previous)?;
+    let anchor = spec.occurrence_local(&spec.start_local)?;
     let tz = zone(&spec.timezone)?;
+    let today = Utc
+        .timestamp_opt(now, 0)
+        .single()
+        .ok_or_else(|| invalid("invalid worker time"))?
+        .with_timezone(&tz)
+        .date_naive();
     let end = spec.end_date.as_deref().map(date).transpose()?;
     let start = match spec.rule {
-        Rule::CompletionRelative { days } => Utc
-            .timestamp_opt(now, 0)
-            .single()
-            .ok_or_else(|| invalid("invalid worker time"))?
-            .with_timezone(&tz)
-            .date_naive()
-            .checked_add_signed(Duration::days(days.into())),
+        Rule::CompletionRelative { days } => today.checked_add_signed(Duration::days(days.into())),
         _ => previous.date().succ_opt(),
     }
     .ok_or_else(|| invalid("recurrence date overflow"))?;
@@ -350,13 +451,18 @@ fn next_due(
             continue;
         }
         let candidate = day.and_time(anchor.time());
-        let Some(at) = generated_instant(tz, candidate) else {
+        let Some(at) = spec.anchor_instant(tz, candidate) else {
             continue;
         };
         if matches!(spec.rule, Rule::CompletionRelative { .. }) {
             return Ok(Some(candidate));
         }
-        if at <= now {
+        let passed = if spec.date_only() {
+            day <= today
+        } else {
+            at <= now
+        };
+        if passed {
             latest = Some(candidate)
         } else {
             return Ok(latest.or(Some(candidate)));
@@ -466,24 +572,30 @@ fn clone_checklist(
     series: &Series,
     previous: &Task,
     next: NaiveDateTime,
-    last_due: &str,
+    last_occurrence: &str,
+    previous_schedule_on: RecurrenceSchedule,
 ) -> Result<Task, Error> {
     let originals = checklist(c, previous)?;
-    let old_anchor = state(c, previous)?
-        .schedule
-        .due
+    let spec = &series.spec;
+    let tz = zone(&spec.timezone)?;
+    let last = spec.occurrence_local(last_occurrence)?;
+    let old_due = if previous_schedule_on.sets_due() {
+        state(c, previous)?.schedule.due
+    } else {
+        None
+    };
+    let old_anchor = old_due
         .as_ref()
         .and_then(|moment| resolved(moment).ok())
-        .unwrap_or(
-            generated_instant(zone(&series.spec.timezone)?, local(last_due)?)
-                .ok_or_else(|| invalid("invalid old recurrence anchor"))?,
-        );
-    let new_anchor = generated_instant(zone(&series.spec.timezone)?, next)
+        .or_else(|| spec.anchor_instant(tz, last))
+        .ok_or_else(|| invalid("invalid old recurrence anchor"))?;
+    let new_anchor = spec
+        .anchor_instant(tz, next)
         .ok_or_else(|| invalid("invalid recurrence anchor"))?;
     let seconds = new_anchor
         .checked_sub(old_anchor)
         .ok_or_else(|| invalid("recurring offset overflow"))?;
-    let days = (next.date() - local(last_due)?.date()).num_days();
+    let days = (next.date() - last.date()).num_days();
     let recipient: String = c.query_row(
         "SELECT actor FROM recurrence_series WHERE id=?1",
         [&series.id],
@@ -522,25 +634,29 @@ fn clone_checklist(
         c.execute("INSERT INTO task_locations(task_id,section_id) SELECT ?1,l.section_id FROM task_locations l JOIN sections s ON s.id=l.section_id WHERE l.task_id=?2 AND s.list_id=?3",params![id,original.id,previous.list_id])?;
         let new = task(c, &id)?;
         let schedule = state(c, original)?;
-        if original.id == previous.id || schedule.schedule_revision > 0 {
+        let is_root = original.id == previous.id;
+        if is_root || schedule.schedule_revision > 0 {
             let mut schedule = schedule.schedule;
-            schedule.planned = schedule
-                .planned
-                .as_ref()
-                .map(|m| shifted(m, days, seconds))
-                .transpose()?;
-            schedule.due = if original.id == previous.id {
-                Some(Moment::Timed {
-                    local: stamp(next),
-                    timezone: series.spec.timezone.clone(),
-                })
-            } else {
-                schedule
+            if is_root {
+                spec.clear_removed_schedule(&mut schedule, last, previous_schedule_on);
+            }
+            if !is_root || !spec.schedule_on.sets_planned() {
+                schedule.planned = schedule
+                    .planned
+                    .as_ref()
+                    .map(|m| shifted(m, days, seconds))
+                    .transpose()?;
+            }
+            if !is_root || !spec.schedule_on.sets_due() {
+                schedule.due = schedule
                     .due
                     .as_ref()
                     .map(|m| shifted(m, days, seconds))
-                    .transpose()?
-            };
+                    .transpose()?;
+            }
+            if is_root {
+                spec.set_occurrence_schedule(&mut schedule, next);
+            }
             for reminder in &mut schedule.reminders {
                 reminder.at = shifted(&reminder.at, days, seconds)?;
             }
@@ -568,7 +684,11 @@ fn advance(c: &Connection, actor: &str, id: &str, previous: &Task, now: i64) -> 
     if outstanding {
         return Ok(());
     }
-    let last_due:String=c.query_row("SELECT due_local FROM recurrence_occurrences WHERE series_id=?1 ORDER BY ordinal DESC LIMIT 1",[id],|r|r.get(0))?;
+    let (last_occurrence, previous_schedule_on): (String, String) = c.query_row(
+        "SELECT due_local,schedule_on FROM recurrence_occurrences WHERE series_id=?1 ORDER BY ordinal DESC LIMIT 1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     let next = if series
         .spec
         .count
@@ -576,7 +696,7 @@ fn advance(c: &Connection, actor: &str, id: &str, previous: &Task, now: i64) -> 
     {
         None
     } else {
-        next_due(&series.spec, &last_due, now)?
+        next_occurrence(&series.spec, &last_occurrence, now)?
     };
     let Some(next) = next else {
         c.execute(
@@ -587,8 +707,19 @@ fn advance(c: &Connection, actor: &str, id: &str, previous: &Task, now: i64) -> 
     };
     access_rank(c, actor, &previous.list_id, 2)?;
     task(c, &previous.id)?;
-    let new = clone_checklist(c, actor, &series, previous, next, &last_due)?;
-    c.execute("INSERT INTO recurrence_occurrences(series_id,ordinal,task_id,due_local) VALUES(?1,?2,?3,?4)",params![id,series.emitted+1,new.id,stamp(next)])?;
+    let new = clone_checklist(
+        c,
+        actor,
+        &series,
+        previous,
+        next,
+        &last_occurrence,
+        decode(&format!("\"{previous_schedule_on}\""))?,
+    )?;
+    c.execute(
+        "INSERT INTO recurrence_occurrences(series_id,ordinal,task_id,due_local,schedule_on) VALUES(?1,?2,?3,?4,?5)",
+        params![id, series.emitted + 1, new.id, series.spec.occurrence_stamp(next), series.spec.schedule_on.as_str()],
+    )?;
     c.execute(
         "UPDATE recurrence_series SET emitted=emitted+1,revision=revision+1 WHERE id=?1",
         [id],
@@ -661,12 +792,12 @@ impl Store {
             "INSERT INTO recurrence_series(id,actor,spec,state) VALUES(?1,?2,?3,'active')",
             params![series_id, user, encode(&spec)],
         )?;
-        tx.execute("INSERT INTO recurrence_occurrences(series_id,ordinal,task_id,due_local) VALUES(?1,1,?2,?3)",params![series_id,before.id,spec.start_local])?;
+        tx.execute(
+            "INSERT INTO recurrence_occurrences(series_id,ordinal,task_id,due_local,schedule_on) VALUES(?1,1,?2,?3,?4)",
+            params![series_id, before.id, spec.start_local, spec.schedule_on.as_str()],
+        )?;
         let mut schedule = state(&tx, &before)?.schedule;
-        schedule.due = Some(Moment::Timed {
-            local: spec.start_local.clone(),
-            timezone: spec.timezone.clone(),
-        });
+        spec.set_occurrence_schedule(&mut schedule, spec.occurrence_local(&spec.start_local)?);
         tx.execute(
             "UPDATE tasks SET revision=revision+1 WHERE id=?1",
             [&before.id],
@@ -682,6 +813,77 @@ impl Store {
         let t = series_task(&self.conn, id)?;
         access_rank(&self.conn, actor, &t.list_id, 1)?;
         series_row(&self.conn, id)
+    }
+    pub fn set_series_schedule(
+        &mut self,
+        actor: &str,
+        id: &str,
+        revision: i64,
+        schedule_on: RecurrenceSchedule,
+    ) -> Result<Series, Error> {
+        let tx = crate::agent_ops::begin_atomic(&mut self.conn)?;
+        let before = series_task(&tx, id)?;
+        access_rank(&tx, actor, &before.list_id, 2)?;
+        let mut series = series_row(&tx, id)?;
+        if series.revision != revision {
+            return Err(Error::Conflict("stale series revision".into()));
+        }
+        if series.state == SeriesState::Stopped {
+            return Err(Error::Conflict("stopped series cannot be edited".into()));
+        }
+        let previous = series.spec.schedule_on;
+        if previous == schedule_on {
+            return Ok(series);
+        }
+        series.spec.schedule_on = schedule_on;
+        series.revision += 1;
+        tx.execute(
+            "UPDATE recurrence_series SET spec=?1,revision=?2 WHERE id=?3",
+            params![encode(&series.spec), series.revision, id],
+        )?;
+        let pending: Option<String> = tx
+            .query_row(
+                "SELECT due_local FROM recurrence_occurrences WHERE task_id=?1 AND status='pending'",
+                [&before.id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let mut after = None;
+        if let Some(pending) = pending {
+            let spec = &series.spec;
+            let occurrence = spec.occurrence_local(&pending)?;
+            let current = state(&tx, &before)?.schedule;
+            let mut schedule = current.clone();
+            spec.clear_removed_schedule(&mut schedule, occurrence, previous);
+            if schedule_on.sets_planned() && !previous.sets_planned() {
+                schedule.planned = Some(RecurrenceSpec::planned_moment(occurrence));
+            }
+            if schedule_on.sets_due() && !previous.sets_due() {
+                schedule.due = Some(spec.due_moment(occurrence));
+            }
+            tx.execute(
+                "UPDATE recurrence_occurrences SET schedule_on=?1 WHERE task_id=?2",
+                params![schedule_on.as_str(), before.id],
+            )?;
+            if schedule != current {
+                tx.execute(
+                    "UPDATE tasks SET revision=revision+1 WHERE id=?1",
+                    [&before.id],
+                )?;
+                let updated = raw_task(&tx, &before.id)?;
+                write_schedule(&tx, actor, &updated, &schedule)?;
+                after = Some(updated);
+            }
+        }
+        event(
+            &tx,
+            after.as_ref().unwrap_or(&before),
+            "recurrence-schedule",
+            actor,
+            after.as_ref().map(|_| &before),
+        )?;
+        tx.commit()?;
+        Ok(series)
     }
     pub fn occurrences(&self, actor: &str, id: &str) -> Result<Vec<Occurrence>, Error> {
         self.series(actor, id)?;
@@ -997,6 +1199,7 @@ mod tests {
             rule: Rule::Daily { interval_days: 1 },
             start_local: "2026-03-28T09:00:00".into(),
             timezone: "Europe/Zurich".into(),
+            schedule_on: RecurrenceSchedule::Due,
             end_date: None,
             count: Some(3),
         }
@@ -1600,7 +1803,7 @@ mod tests {
         r.start_local = "2026-03-28T02:30:00".into();
         assert_eq!(
             stamp(
-                next_due(&r, "2026-03-28T02:30:00", unix("2026-03-28T10:00:00"))
+                next_occurrence(&r, "2026-03-28T02:30:00", unix("2026-03-28T10:00:00"))
                     .unwrap()
                     .unwrap()
             ),
@@ -1608,7 +1811,7 @@ mod tests {
         );
         r.end_date = Some("2026-03-29".into());
         assert!(
-            next_due(&r, "2026-03-28T02:30:00", unix("2026-03-28T10:00:00"))
+            next_occurrence(&r, "2026-03-28T02:30:00", unix("2026-03-28T10:00:00"))
                 .unwrap()
                 .is_none()
         );
@@ -1616,11 +1819,163 @@ mod tests {
         r.rule = Rule::CompletionRelative { days: 2 };
         assert_eq!(
             stamp(
-                next_due(&r, "2026-03-28T02:30:00", unix("2026-04-10T10:00:00"))
+                next_occurrence(&r, "2026-03-28T02:30:00", unix("2026-04-10T10:00:00"))
                     .unwrap()
                     .unwrap()
             ),
             "2026-04-12T02:30:00"
+        );
+    }
+    #[test]
+    fn planned_only_recurrence_advances_dates_and_preserves_independent_timed_schedules() {
+        let mut s = db();
+        let root = new_task(&mut s);
+        let mut first = schedule();
+        first.due = Some(moment("2026-03-28T14:00:00"));
+        s.set_schedule("dev", &root.id, root.revision, first.clone())
+            .unwrap();
+        let series = s
+            .start_series(
+                "dev",
+                &root.id,
+                root.revision + 1,
+                RecurrenceSpec {
+                    start_local: "2026-03-28".into(),
+                    schedule_on: RecurrenceSchedule::Planned,
+                    ..spec()
+                },
+            )
+            .unwrap();
+        first.planned = Some(Moment::Date {
+            date: "2026-03-28".into(),
+        });
+        assert_eq!(s.get_schedule("dev", &root.id).unwrap().schedule, first);
+
+        s.skip_occurrence("dev", &root.id, 3, unix("2026-03-28T10:00:00"))
+            .unwrap();
+        let successor = &s.occurrences("dev", &series.id).unwrap()[1];
+        assert_eq!(successor.due_local, "2026-03-29");
+        let schedule = s.get_schedule("dev", &successor.task_id).unwrap().schedule;
+        assert_eq!(
+            schedule.planned,
+            Some(Moment::Date {
+                date: "2026-03-29".into()
+            })
+        );
+        assert_eq!(schedule.due, Some(moment("2026-03-29T14:00:00")));
+        assert_eq!(schedule.reminders[0].at, moment("2026-03-29T08:00:00"));
+    }
+    #[test]
+    fn timed_recurrence_can_set_both_dates_then_drop_its_generated_deadline() {
+        let mut s = db();
+        let root = new_task(&mut s);
+        let series = s
+            .start_series(
+                "dev",
+                &root.id,
+                root.revision,
+                RecurrenceSpec {
+                    schedule_on: RecurrenceSchedule::Both,
+                    ..spec()
+                },
+            )
+            .unwrap();
+        let dates = s.get_schedule("dev", &root.id).unwrap();
+        assert_eq!(dates.schedule.due, Some(moment("2026-03-28T09:00:00")));
+        assert_eq!(
+            dates.schedule.planned,
+            Some(Moment::Date {
+                date: "2026-03-28".into()
+            })
+        );
+        s.set_series_schedule(
+            "dev",
+            &series.id,
+            series.revision,
+            RecurrenceSchedule::Planned,
+        )
+        .unwrap();
+        let dates = s.get_schedule("dev", &root.id).unwrap();
+        assert_eq!(dates.schedule.due, None);
+        assert!(
+            s.set_series_schedule("dev", &series.id, series.revision, RecurrenceSchedule::Due,)
+                .is_err()
+        );
+        s.skip_occurrence(
+            "dev",
+            &root.id,
+            dates.task_revision,
+            unix("2026-03-28T10:00:00"),
+        )
+        .unwrap();
+        let successor = &s.occurrences("dev", &series.id).unwrap()[1];
+        let dates = s.get_schedule("dev", &successor.task_id).unwrap();
+        assert_eq!(dates.schedule.due, None);
+        assert_eq!(
+            dates.schedule.planned,
+            Some(Moment::Date {
+                date: "2026-03-29".into()
+            })
+        );
+    }
+    #[test]
+    fn legacy_due_series_can_switch_to_planned_while_paused_after_completion() {
+        let mut s = db();
+        let root = new_task(&mut s);
+        let legacy = serde_json::json!({
+            "rule": { "kind": "daily", "interval_days": 1 },
+            "start_local": "2026-03-28T09:00:00",
+            "timezone": "Europe/Zurich"
+        });
+        let series = s
+            .start_series(
+                "dev",
+                &root.id,
+                root.revision,
+                decode(&legacy.to_string()).unwrap(),
+            )
+            .unwrap();
+        s.conn
+            .execute(
+                "UPDATE recurrence_series SET spec=?1 WHERE id=?2",
+                params![legacy.to_string(), series.id],
+            )
+            .unwrap();
+        let now = unix("2026-03-28T10:00:00");
+        let paused = s
+            .set_series_state("dev", &series.id, series.revision, SeriesState::Paused, now)
+            .unwrap();
+        s.update(
+            "dev",
+            &root.id,
+            Change {
+                revision: root.revision + 1,
+                complete: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let edited = s
+            .set_series_schedule(
+                "dev",
+                &series.id,
+                paused.revision,
+                RecurrenceSchedule::Planned,
+            )
+            .unwrap();
+        s.set_series_state("dev", &series.id, edited.revision, SeriesState::Active, now)
+            .unwrap();
+        let history = s.get_schedule("dev", &root.id).unwrap().schedule;
+        assert_eq!(history.due, Some(moment("2026-03-28T09:00:00")));
+        assert_eq!(history.planned, None);
+        let successor = &s.occurrences("dev", &series.id).unwrap()[1];
+        let schedule = s.get_schedule("dev", &successor.task_id).unwrap().schedule;
+        assert_eq!(schedule.due, None);
+        assert_eq!(
+            schedule.planned,
+            Some(Moment::Date {
+                date: "2026-03-29".into()
+            })
         );
     }
     #[test]

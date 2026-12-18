@@ -290,7 +290,7 @@ impl TodoerMcp {
 #[tool_router]
 impl TodoerMcp {
     #[tool(
-        description = "Read/replace task scheduling (planned date, zoned due time, priority, reminders), manage root-leaf recurrence and pause/resume/stop/skip, or read explicit-date planning, weekly statistics and review (action.op review, explicit from/to; optional list_id/workspace_id). Review omits upcoming task descriptions and retains counting/coverage notes. Use action.op; schedule set/start/skip use task revision, series_state uses series revision. Replacing a schedule clears omitted fields. No browser settings or credentials are changed."
+        description = "Read/replace task scheduling (planned date, zoned due time, priority, reminders), manage recurrence on root tasks and checklists, or read explicit-date planning, weekly statistics and review (action.op review, explicit from/to; optional list_id/workspace_id). Recurrence schedule_on accepts due (default), planned, or both. Use action.op; set/start/skip use task revision, series_state and series_schedule use series revision. Replacing a schedule clears omitted fields. Review omits upcoming task descriptions and retains counting/coverage notes."
     )]
     async fn schedule_tasks(
         &self,

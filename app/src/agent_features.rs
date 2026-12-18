@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     discussion::{EditComment, NewComment, UploadInput},
     invitations::InviteInput,
-    scheduling::{RecurrenceSpec, Schedule, SeriesState},
+    scheduling::{RecurrenceSchedule, RecurrenceSpec, Schedule, SeriesState},
     workspace::{
         CreateList, ListRole, ListWorkspaceMoveInput, SectionInput, WorkspaceInput, WorkspaceRole,
     },
@@ -35,6 +35,11 @@ pub(crate) enum ScheduleAction {
         id: String,
     },
     SeriesList,
+    SeriesSchedule {
+        id: String,
+        revision: i64,
+        schedule_on: RecurrenceSchedule,
+    },
     SeriesState {
         id: String,
         revision: i64,
@@ -67,6 +72,7 @@ impl ScheduleAction {
             self,
             Self::Set { .. }
                 | Self::SeriesStart { .. }
+                | Self::SeriesSchedule { .. }
                 | Self::SeriesState { .. }
                 | Self::Skip { .. }
         )
@@ -94,6 +100,11 @@ pub(crate) fn scheduling(
             series.truncate(100);
             Ok(json!({"series":series,"truncated":truncated}))
         }
+        ScheduleAction::SeriesSchedule {
+            id,
+            revision,
+            schedule_on,
+        } => value(db.set_series_schedule(actor, &id, revision, schedule_on)?),
         ScheduleAction::SeriesState {
             id,
             revision,

@@ -4462,7 +4462,7 @@
     "/api/v1/tasks/{id}/series": {
       "post": {
         "operationId": "startRecurringSeries",
-        "description": "Leaf task only; common recurrence rules validate timezone and schedule bounds.",
+        "description": "Start a series on an unfinished root task or checklist. Set the cadence on planned dates, due dates, or both.",
         "responses": {
           "201": {
             "description": "Success",
@@ -4822,6 +4822,102 @@
             }
           }
         ]
+      },
+      "patch": {
+        "operationId": "setRecurringSeriesSchedule",
+        "description": "Change which dates receive the cadence for an active or paused recurring series. Uses the series revision.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, preview or conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid JSON input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesScheduleInput"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/series/{id}/state": {
@@ -14926,7 +15022,8 @@
             "$ref": "#/components/schemas/RecurrenceRule"
           },
           "start_local": {
-            "type": "string"
+            "type": "string",
+            "description": "First occurrence as YYYY-MM-DD for a date-only cadence, or YYYY-MM-DDTHH:MM:SS for a timed cadence in timezone."
           },
           "timezone": {
             "type": "string"
@@ -14954,6 +15051,16 @@
                 "type": "null"
               }
             ]
+          },
+          "schedule_on": {
+            "type": "string",
+            "enum": [
+              "due",
+              "planned",
+              "both"
+            ],
+            "default": "due",
+            "description": "Dates set from the cadence. Planned dates are always date-only."
           }
         },
         "required": [
@@ -15012,6 +15119,27 @@
           "spec"
         ]
       },
+      "SeriesScheduleInput": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "schedule_on": {
+            "type": "string",
+            "enum": [
+              "due",
+              "planned",
+              "both"
+            ]
+          }
+        },
+        "required": [
+          "revision",
+          "schedule_on"
+        ]
+      },
       "SeriesStateInput": {
         "type": "object",
         "properties": {
@@ -15044,7 +15172,8 @@
             "type": "string"
           },
           "due_local": {
-            "type": "string"
+            "type": "string",
+            "description": "Occurrence cadence anchor as a local date or local datetime."
           },
           "status": {
             "type": "string"
@@ -16269,6 +16398,33 @@
             },
             "required": [
               "op"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "series_schedule",
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "schedule_on": {
+                "type": "string",
+                "enum": [
+                  "due",
+                  "planned",
+                  "both"
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "revision",
+              "schedule_on"
             ],
             "additionalProperties": false
           },
