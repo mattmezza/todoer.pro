@@ -192,7 +192,8 @@ test('task previews are opt-in, independent of delivery, and survive reload', as
   await page.route('**/api/v1/push/preferences', (route) =>
     route.fulfill({ status: 503, json: { error: { message: 'Please retry' } } }),
   );
-  await preview.uncheck();
+  // A fast failure may already have restored the switch before the click returns.
+  await preview.click();
   await expect(status(page)).toHaveText('Please retry');
   await expect(preview).toBeChecked();
 });
