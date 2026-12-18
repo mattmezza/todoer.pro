@@ -114,3 +114,37 @@ its earlier failures were covered by that final regression selection.
 WebKit still cannot launch because required host shared libraries are missing.
 All browser checks used the isolated synthetic database, not the local Google
 authentication database or production data.
+
+## Svelte asset and offline checks (2026-12-18)
+
+`make assets` measures the gzipped shell, stylesheet and first screen imports
+using esbuild's dependency graph. It counts shared files once and excludes
+dynamic imports such as settings, forms and optional animations. The build
+fails if any budget in `scripts/bundle-app.mjs` is exceeded.
+
+The table shows transferred JavaScript body bytes from fresh Chromium
+contexts using synthetic accounts, default animations, local HTTP and service
+workers disabled. The baseline is the Svelte UI at ed45eb7. A normal second
+visit in the same context reused all JavaScript, styles, fonts and icons.
+
+| Screen | Before | After | Warm JavaScript |
+| --- | ---: | ---: | ---: |
+| Inbox | 83,655 | 72,257 | 0 |
+| Today | 83,655 | 72,257 | 0 |
+| Plan | 74,015 | 65,323 | 0 |
+| List | 88,821 | 77,359 | 0 |
+
+Each release has a new entry URL. Imports, styles, fonts and icons carry
+content hashes, so unchanged files remain usable across releases. In a local
+two-build test with a change to the shared API helper, Chromium reused 17
+Inbox resources and downloaded eight changed files totaling 27,206 compressed
+bytes. With the worker enabled, applying the update removed the old private
+snapshots and retained the previous public asset cache for open tabs.
+
+`spa-performance.spec.js` checks cold module selection, HTTP cache reuse
+and sign-out across tabs. `app-navigation.spec.js` checks offline list reload.
+`scripts/rebuild-sw-check.mjs` exercises the worker handlers with synthetic
+responses, including changed builds, denied access, stale tabs and requests
+that finish after logout. A denied or missing list invalidates the account's
+offline snapshots together because the list alias, board and session sidebar
+can refer to the same data. Pending captures use a separate IndexedDB queue.
