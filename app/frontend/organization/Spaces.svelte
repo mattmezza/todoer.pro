@@ -270,7 +270,7 @@
               </p>
               {#if preview.length}
                 <ul class="space-list-preview">
-                  {#each preview.slice(0, 3) as list (list.id)}
+                  {#each preview.slice(0, data.spaces.length === 1 ? 9 : 3) as list (list.id)}
                     <li>
                       <a href={'/lists/' + list.reference}>
                         {@render listMark(list)} <span>{list.title}</span>
@@ -297,11 +297,9 @@
                 <Icon name="plus" size={16} /> Add list
               </button>
             {/if}
-            {#if preview.length > 3 || item.archived || !item.writable}
-              <a href={'/space/' + item.reference} class="space-open-link">
-                Open space <Icon name="open" size={15} />
-              </a>
-            {/if}
+            <a href={'/space/' + item.reference} class="space-open-link">
+              Open space <Icon name="chevron-down" size={15} />
+            </a>
           </footer>
         </article>
       {:else}
@@ -464,12 +462,12 @@
             <a href={'/review?workspace=' + space.reference}>Review</a>
           </div>
         {/if}
-        <progress
-          class="space-completion-line"
-          value={completed}
-          max={open + completed || 1}
-          aria-label={completed + ' of ' + (open + completed) + ' tasks completed'}
-        ></progress>
+        {#if open + completed}<progress
+            class="space-completion-line"
+            value={completed}
+            max={open + completed}
+            aria-label={completed + ' of ' + (open + completed) + ' tasks completed'}
+          ></progress>{/if}
       </section>
     {/if}
     <div class="space-lists-heading">
@@ -532,11 +530,11 @@
                 P1 · {list.p1}
               </span>{/if}
           </div>
-          <progress
-            value={list.completed}
-            max={list.open + list.completed || 1}
-            aria-label={'Tasks completed in ' + list.title}
-          ></progress>
+          {#if list.open + list.completed}<progress
+              value={list.completed}
+              max={list.open + list.completed}
+              aria-label={'Tasks completed in ' + list.title}
+            ></progress>{/if}
           {#if space.owner && space.writable && lists.length > 1}
             <div class="relative z-10 flex gap-2">
               <button

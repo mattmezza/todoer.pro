@@ -104,44 +104,46 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the current form handles its submit shortcut) -->
 <form class="entry-form entity-form" onsubmit={save} onkeydown={formKeys}>
-  <div class="field">
-    <label for={id + '-title'}>{kind === 'list' ? 'List name' : 'Space name'}</label>
-    <!-- svelte-ignore a11y_autofocus (The dialog opens to enter a name.) -->
-    <input
-      id={id + '-title'}
-      name="title"
-      autofocus
-      value={title}
-      oninput={(event) => {
-        const cleaned = event.currentTarget.value.replace(
-          kind === 'list' ? /^#+/ : /^@+/,
-          '',
-        );
-        title = event.currentTarget.value = cleaned;
-      }}
-      placeholder={kind === 'list' ? 'e.g. Weekly planning' : 'e.g. Product team'}
-      required
-      maxlength="500"
-      autocomplete="off"
-      disabled={busy}
-    />
-  </div>
-  {#if kind === 'list' && !item}
+  <div class="entity-basics">
     <div class="field">
-      <label for={id + '-space'}>Space</label>
-      <select
-        id={id + '-space'}
-        name="workspace_id"
-        bind:value={workspace}
+      <label for={id + '-title'}>{kind === 'list' ? 'List name' : 'Space name'}</label>
+      <!-- svelte-ignore a11y_autofocus (The dialog opens to enter a name.) -->
+      <input
+        id={id + '-title'}
+        name="title"
+        autofocus
+        value={title}
+        oninput={(event) => {
+          const cleaned = event.currentTarget.value.replace(
+            kind === 'list' ? /^#+/ : /^@+/,
+            '',
+          );
+          title = event.currentTarget.value = cleaned;
+        }}
+        placeholder={kind === 'list' ? 'e.g. Weekly planning' : 'e.g. Product team'}
         required
+        maxlength="500"
+        autocomplete="off"
         disabled={busy}
-      >
-        {#each spaces as space (space.id)}
-          <option value={space.id}>{space.title}</option>
-        {/each}
-      </select>
+      />
     </div>
-  {/if}
+    {#if kind === 'list' && !item}
+      <div class="field">
+        <label for={id + '-space'}>Space</label>
+        <select
+          id={id + '-space'}
+          name="workspace_id"
+          bind:value={workspace}
+          required
+          disabled={busy}
+        >
+          {#each spaces as space (space.id)}
+            <option value={space.id}>{space.title}</option>
+          {/each}
+        </select>
+      </div>
+    {/if}
+  </div>
   <div class="field">
     <label for={id + '-description'}>
       Description <span class="field-help">(optional)</span>
@@ -150,7 +152,7 @@
       id={id + '-description'}
       name="description"
       bind:value={description}
-      rows="3"
+      rows="2"
       maxlength="100000"
       disabled={busy}></textarea>
   </div>
