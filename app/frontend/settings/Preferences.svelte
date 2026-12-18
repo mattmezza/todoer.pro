@@ -1,4 +1,5 @@
 <script>
+  import FormActions from '../FormActions.svelte';
   import { onMount } from 'svelte';
   import { install, promptInstall } from '../install.svelte.js';
   import { api } from '../api.js';
@@ -123,7 +124,7 @@
   <section class="settings-preference-card">
     <h2>Sign-in &amp; access</h2>
     {#if account && account.session_until_sign_out != null}
-      <form class="grid gap-4" onsubmit={saveDuration}>
+      <form class="entry-form" onsubmit={saveDuration}>
         <label>
           Stay signed in on this browser
           <select name="duration" bind:value={duration} disabled={status.busy}>
@@ -136,7 +137,7 @@
           signed in.
         </p>
         <div>
-          <button class="primary" disabled={status.busy}>Save sign-in preference</button>
+          <FormActions submitLabel="Save sign-in preference" busy={status.busy} />
         </div>
       </form>
     {/if}
@@ -155,7 +156,7 @@
   <section class="general-settings">
     <h2>Calendar</h2>
     <form
-      class="grid gap-4"
+      class="entry-form"
       onsubmit={(event) =>
         submit(event, ['timezone', 'week_start'], 'Calendar preferences saved.')}
     >
@@ -179,7 +180,7 @@
         </select>
       </label>
       <p class="muted">Planning ranges use this timezone and first day of the week.</p>
-      <button class="primary" disabled={status.busy}>Save preferences</button>
+      <FormActions submitLabel="Save preferences" busy={status.busy} />
     </form>
   </section>
   <section class="general-settings playful-settings" data-play-preferences>
@@ -187,6 +188,7 @@
     <label class="play-preference-toggle">
       <input
         type="checkbox"
+        class="toggle"
         checked={soundEnabled()}
         onchange={(e) => setSoundEnabled(e.currentTarget.checked)}
       />
@@ -195,6 +197,7 @@
     <label class="play-preference-toggle">
       <input
         type="checkbox"
+        class="toggle"
         name="fun_animations"
         checked={prefs.fun_animations}
         onchange={savePlay}
@@ -300,6 +303,7 @@
       <legend>Sidebar</legend><label>
         <input
           type="checkbox"
+          class="toggle"
           name="show_favorites"
           bind:checked={prefs.show_favorites}
         /> Show favorites in the sidebar
@@ -322,9 +326,7 @@
       {/each}
     </fieldset>
     <div>
-      <button type="submit" class="primary" disabled={status.busy}>
-        Save appearance
-      </button>
+      <FormActions submitLabel="Save appearance" busy={status.busy} />
     </div>
   </form>
 {:else if prefs && screen === 'notifications'}
@@ -350,7 +352,12 @@
       <p>Your bell and notification center work even when push is off.</p>
       {#each notificationFields.slice(0, 3) as [key, label] (key)}
         <label class="notification-check">
-          <input type="checkbox" name={key} bind:checked={prefs[key]} />{label}
+          <input
+            type="checkbox"
+            class="toggle"
+            name={key}
+            bind:checked={prefs[key]}
+          />{label}
         </label>
       {/each}
     </section>
@@ -364,7 +371,12 @@
       <p>To get a reminder email for a task, schedule a reminder and choose Email.</p>
       {#each notificationFields.slice(3) as [key, label] (key)}
         <label class="notification-check">
-          <input type="checkbox" name={key} bind:checked={prefs[key]} />{label}
+          <input
+            type="checkbox"
+            class="toggle"
+            name={key}
+            bind:checked={prefs[key]}
+          />{label}
         </label>
       {/each}
       <div class="notification-fields">
@@ -465,9 +477,7 @@
       <span class="sr-only" role="status">{announcement}</span>
     </section>
     <div>
-      <button type="submit" class="primary" disabled={status.busy}>
-        Save notification preferences
-      </button>
+      <FormActions submitLabel="Save notification preferences" busy={status.busy} />
     </div>
   </form>
 {/if}

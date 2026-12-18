@@ -1,4 +1,6 @@
 <script>
+  import FormActions from '../FormActions.svelte';
+  import { formKeys, autosize } from '../forms.js';
   import { untrack } from 'svelte';
   import Dialog from '../Dialog.svelte';
   import { api } from '../api.js';
@@ -58,39 +60,55 @@
 </script>
 
 <Dialog title={`Add to ${dayLabel(date)}`} onclose={() => !busy && onclose()}>
-  <form class="calendar-create" onsubmit={add}>
-    <label class="sr-only" for="calendar-task-title">Task title</label>
-    <input
-      id="calendar-task-title"
-      bind:value={title}
-      placeholder="What would you like to do?"
-      required
-      maxlength="500"
-      disabled={!!captured || busy}
-    />
-    <div class="workbench-date-fields">
-      <label>
-        Time (optional)<input type="time" bind:value={time} disabled={busy} />
-      </label>
-      <label>
-        Priority<select bind:value={priority} disabled={busy}>
-          {#each priorityNames as name, rank (name)}<option value={rank}>
-              P{rank} · {name}
-            </option>{/each}
-        </select>
-      </label>
-    </div>
-    <label>
-      Description (optional)<textarea
-        class="workbench-description"
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+  <form class="composer calendar-create" onsubmit={add} onkeydown={formKeys}>
+    <div class="composer-body">
+      <!-- svelte-ignore a11y_autofocus (Focus the title when the user opens the composer) -->
+      <input
+        class="composer-title"
+        id="calendar-task-title"
+        aria-label="Task title"
+        bind:value={title}
+        placeholder="Task name"
+        autofocus
+        required
+        maxlength="500"
+        disabled={!!captured || busy}
+      />
+      <textarea
+        class="composer-description"
+        aria-label="Description (optional)"
+        placeholder="Description (optional)"
+        use:autosize={description}
         rows="2"
         maxlength="100000"
         bind:value={description}
         disabled={!!captured || busy}></textarea>
-    </label>
-    {#if error}<p role="alert">{error}</p>{/if}
-    <button type="submit" class="primary" disabled={busy}>
-      {captured ? 'Save plan' : 'Add task'}
-    </button>
+      <div class="workbench-date-fields">
+        <label class="field">
+          Time (optional)<input type="time" bind:value={time} disabled={busy} />
+        </label>
+        <label class="field">
+          Priority<select bind:value={priority} disabled={busy}>
+            {#each priorityNames as name, rank (name)}<option value={rank}>
+                P{rank} · {name}
+              </option>{/each}
+          </select>
+        </label>
+      </div>
+
+      {#if error}
+        <p role="alert">{captured ? 'Task saved. ' : ''}{error}</p>
+      {/if}
+    </div>
+    <div class="composer-footer">
+      <FormActions
+        {busy}
+        disabled={!title.trim()}
+        oncancel={onclose}
+        busyLabel={captured ? 'Saving…' : 'Adding…'}
+        submitLabel={captured ? 'Save plan' : 'Add task'}
+      />
+    </div>
   </form>
 </Dialog>

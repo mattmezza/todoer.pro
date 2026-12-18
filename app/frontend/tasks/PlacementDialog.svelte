@@ -1,7 +1,8 @@
 <script>
+  import { formKeys } from '../forms.js';
+  import FormActions from '../FormActions.svelte';
   import { untrack } from 'svelte';
   import Dialog from '../Dialog.svelte';
-  import Icon from '../Icon.svelte';
   import { refresh } from '../state.svelte.js';
   import { addDays, localParts, momentDate, savePlacement } from './placement.js';
 
@@ -111,21 +112,7 @@
   }
 </script>
 
-<Dialog
-  title="Plan this task"
-  variant="quick-dialog workbench-dialog plan-task-dialog"
-  {onclose}
-  customHeader
->
-  <h2><span class="modal-heading-icon"><Icon name="clock" /></span> Plan this task</h2>
-  <button
-    class="workbench-dialog-close"
-    type="button"
-    aria-label="Close"
-    onclick={onclose}
-  >
-    <Icon name="close" />
-  </button>
+<Dialog title="Plan this task" variant="plan-task-dialog" {onclose}>
   <h3 class="plan-task-title">
     When will you get “<strong
       class="priority-title"
@@ -134,7 +121,10 @@
       {entry.task.title}
     </strong>” done?
   </h3>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
   <form
+    class="entry-form"
+    onkeydown={formKeys}
     onsubmit={(event) => {
       event.preventDefault();
       save(date);
@@ -228,11 +218,15 @@
       </label>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
-    <div class="workbench-form-actions">
-      <button type="button" disabled={busy} onclick={() => save(null)}>
+    <FormActions {busy} oncancel={onclose} submitLabel="Save">
+      <button
+        type="button"
+        class="quiet mr-auto"
+        disabled={busy}
+        onclick={() => save(null)}
+      >
         Remove from plan
       </button>
-      <button type="submit" class="primary" disabled={busy}>Save</button>
-    </div>
+    </FormActions>
   </form>
 </Dialog>

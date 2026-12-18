@@ -41,16 +41,10 @@
 .calendar-range-form input {
   min-width: 0;
 }
-.calendar-create,
-.calendar-create label {
+.calendar-create .composer-body {
   display: grid;
-  gap: 6px;
-}
-.calendar-create {
-  gap: 16px;
-}
-.calendar-create > button {
-  justify-self: end;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .calendar-all-day-events {
   max-height: min(420px, max(90px, calc((100dvh - 340px) * 0.5)));

@@ -1,4 +1,6 @@
 <script>
+  import { formKeys } from '../forms.js';
+  import FormActions from '../FormActions.svelte';
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
@@ -126,7 +128,8 @@
       {busy ? 'Generating…' : 'Generate suggestions'}
     </button>
   {:else}
-    <form class="entry-form" onsubmit={apply}>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+    <form onkeydown={formKeys} class="entry-form" onsubmit={apply}>
       {#each suggestions as item, index (item.id)}
         <fieldset class="breakdown-row" disabled={!!reviewed || busy}>
           <legend>Suggestion {index + 1}</legend>
@@ -140,12 +143,12 @@
           </label>
         </fieldset>
       {/each}
-      <div class="inline-actions">
-        <button type="button" onclick={onclose} disabled={busy}>Cancel</button>
-        <button type="submit" class="primary" disabled={busy}>
-          Add selected sub-tasks
-        </button>
-      </div>
+      <FormActions
+        {busy}
+        oncancel={onclose}
+        submitLabel="Add selected sub-tasks"
+        busyLabel="Adding…"
+      />
     </form>
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}

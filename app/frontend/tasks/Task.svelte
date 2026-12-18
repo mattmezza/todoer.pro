@@ -1,4 +1,6 @@
 <script>
+  import { formKeys } from '../forms.js';
+  import FormActions from '../FormActions.svelte';
   import { structuredEdit } from './structured-edit.js';
   import DeferredForm from '../DeferredForm.svelte';
   import Export from '../organization/Export.svelte';
@@ -982,19 +984,14 @@
         </button>
       {/if}
       {#if showTags}
-        <form class="entry-form" onsubmit={saveTags}>
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+        <form onkeydown={formKeys} class="entry-form" onsubmit={saveTags}>
           <label>Tags, separated by commas<input bind:value={tagDraft} /></label>
-          <div class="inline-actions">
-            <button
-              type="button"
-              onclick={() => {
-                showTags = false;
-              }}
-            >
-              Cancel
-            </button>
-            <button type="submit" class="primary" disabled={busy}>Save tags</button>
-          </div>
+          <FormActions
+            {busy}
+            oncancel={() => (showTags = false)}
+            submitLabel="Save tags"
+          />
         </form>
       {/if}
     {:else if detailsTab === 'Activity'}

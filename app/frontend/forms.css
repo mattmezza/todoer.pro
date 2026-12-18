@@ -420,3 +420,60 @@ body .entry-form textarea {
     z-index: 2;
   }
 }
+
+body .settings-screen-content form:not(.composer) {
+  min-width: 0;
+}
+body
+  .settings-screen-content
+  form:not(.composer)
+  > label:not(.sr-only):has(
+    > :is(input:not([type='checkbox'], [type='radio']), textarea, select)
+  ) {
+  display: grid;
+  gap: 6px;
+}
+body
+  .settings-screen-content
+  :is(.play-preference-toggle, .notification-check, label:has(input.toggle)) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+body .settings-screen-content .form-actions {
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+body .settings-screen-content .form-actions .primary {
+  width: auto;
+}
+body .app-dialog .task-schedule-fields {
+  gap: 12px;
+  align-items: end;
+}
+.task-schedule-fields legend {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.task-schedule-dialog .add-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--accent);
+}
+.repeat-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+@media (max-width: 640px) {
+  .markdown-format-hint {
+    display: none;
+  }
+  .task-schedule-dialog .task-schedule-fields,
+  .calendar-create .workbench-date-fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  }
+}

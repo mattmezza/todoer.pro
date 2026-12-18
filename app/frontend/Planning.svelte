@@ -1,4 +1,6 @@
 <script>
+  import { formKeys } from './forms.js';
+  import FormActions from './FormActions.svelte';
   import DeferredForm from './DeferredForm.svelte';
   import PlanChoices from './PlanChoices.svelte';
   import { untrack } from 'svelte';
@@ -661,16 +663,14 @@
             variant="task-schedule-dialog"
             onclose={close}
           >
-            <form class="entry-form" onsubmit={saveSeriesSchedule}>
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+            <form onkeydown={formKeys} class="entry-form" onsubmit={saveSeriesSchedule}>
               <p>{recurrenceEdit.title}</p>
               <RecurrenceScheduleField
                 bind:value={recurrenceScheduleOn}
                 disabled={busy}
               />
-              <div class="inline-actions">
-                <button type="button" onclick={close} disabled={busy}>Cancel</button>
-                <button type="submit" class="primary" disabled={busy}>Save</button>
-              </div>
+              <FormActions {busy} oncancel={close} submitLabel="Save" />
               {#if recurrenceError}<p role="alert">{recurrenceError}</p>{/if}
             </form>
           </Dialog>

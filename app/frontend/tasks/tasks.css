@@ -267,10 +267,6 @@
   color: var(--muted);
 }
 
-.task-detail-content .inline-actions {
-  margin: 0;
-}
-
 @media (max-width: 640px) {
   .list-board .section-tasks {
     margin-inline-start: 0;

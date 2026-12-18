@@ -1,4 +1,6 @@
 <script>
+  import { formKeys } from '../forms.js';
+  import FormActions from '../FormActions.svelte';
   import { untrack } from 'svelte';
   import { api } from '../api.js';
   import { refresh, appState, toast } from '../state.svelte.js';
@@ -165,7 +167,8 @@
   {onclose}
 >
   {#if section !== 'Repeat'}
-    <form class="entry-form" onsubmit={save} data-schedule-form>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+    <form onkeydown={formKeys} class="entry-form" onsubmit={save} data-schedule-form>
       {#if section === 'Planning' || section === 'Planned'}
         {@render momentInputs('Planned', planned)}
       {/if}
@@ -231,10 +234,7 @@
         {/if}
       {/if}
       {#if canWrite}
-        <div class="inline-actions">
-          <button type="button" onclick={onclose}>Cancel</button>
-          <button type="submit" class="primary" disabled={busy}>Save planning</button>
-        </div>
+        <FormActions {busy} oncancel={onclose} submitLabel="Save planning" />
       {/if}
     </form>
   {/if}
@@ -252,7 +252,8 @@
       </button>
     {/if}
     {#if showRepeat}
-      <form class="entry-form" onsubmit={repeat}>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+      <form onkeydown={formKeys} class="entry-form" onsubmit={repeat}>
         <RecurrenceScheduleField bind:value={scheduleOn} disabled={busy} />
         <label>
           Repeat rule<select bind:value={rule}>
@@ -262,7 +263,7 @@
           </select>
         </label>
         {#if rule === 'weekdays'}
-          <fieldset>
+          <fieldset class="repeat-weekdays">
             <legend>Weekdays</legend>
             {#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as day, index (day)}
               <label>
@@ -274,18 +275,27 @@
         {:else}<label>
             Interval in days<input type="number" min="1" required bind:value={interval} />
           </label>{/if}
-        <label>
-          First occurrence date<input type="date" bind:value={firstDate} required />
-        </label>
-        {#if scheduleOn !== 'planned'}
-          <label>Due time (optional)<input type="time" bind:value={firstTime} /></label>
-        {/if}
+        <div class="task-schedule-fields">
+          <label>
+            First occurrence date<input type="date" bind:value={firstDate} required />
+          </label>
+          {#if scheduleOn !== 'planned'}
+            <label>Due time (optional)<input type="time" bind:value={firstTime} /></label>
+          {/if}
+        </div>
         <label>Time zone<input bind:value={timezone} required /></label>
-        <label>End date<input type="date" bind:value={end} /></label>
-        <label>Occurrence count<input type="number" min="1" bind:value={limit} /></label>
-        <button type="submit" class="primary" disabled={busy}>
-          Start recurring series
-        </button>
+        <div class="task-schedule-fields">
+          <label>End date<input type="date" bind:value={end} /></label>
+          <label>
+            Occurrence count<input type="number" min="1" bind:value={limit} />
+          </label>
+        </div>
+        <FormActions
+          {busy}
+          oncancel={onclose}
+          submitLabel="Start recurring series"
+          busyLabel="Starting…"
+        />
       </form>
     {/if}
   {/if}

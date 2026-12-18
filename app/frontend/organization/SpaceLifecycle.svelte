@@ -1,4 +1,5 @@
 <script>
+  import FormActions from '../FormActions.svelte';
   import { api } from '../api.js';
   import { refresh, refreshSession, navigate, toast } from '../state.svelte.js';
   import Modal from '../Dialog.svelte';
@@ -54,16 +55,13 @@
         <input bind:value={confirmation} required />
       </label>
     {/if}
-    <div class="inline-actions">
-      <button type="button" onclick={onclose}>Cancel</button>
-      <button
-        class:danger={action !== 'restore'}
-        class="primary"
-        disabled={busy || (action === 'delete' && confirmation !== space.title)}
-      >
-        {label}
-      </button>
-    </div>
+    <FormActions
+      {busy}
+      oncancel={onclose}
+      submitLabel={label}
+      danger={action !== 'restore'}
+      disabled={action === 'delete' && confirmation !== space.title}
+    />
     {#if error}<p role="alert">{error}</p>{/if}
   </form>
 </Modal>

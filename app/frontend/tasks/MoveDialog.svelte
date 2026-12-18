@@ -1,13 +1,13 @@
 <script>
+  import { formKeys } from '../forms.js';
+  import FormActions from '../FormActions.svelte';
   import { untrack } from 'svelte';
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
-  import Icon from '../Icon.svelte';
   import { refresh, appState, toast } from '../state.svelte.js';
   import { applyBulk, previewTaskMove, taskPath } from './task-actions.js';
 
   let { task, section, sourceList, mode = 'task', onclose, onmoved } = $props();
-  const uid = $props.id();
   let listId = $state(
     untrack(() => (mode === 'section' ? '' : task?.list_id || sourceList || '')),
   );
@@ -144,19 +144,9 @@
   }
 </script>
 
-<Dialog {title} variant="task-move-dialog entry-form" customHeader {onclose}>
-  <div class="section-heading">
-    <h2 id={`${uid}-heading`}>{title}</h2>
-    <button
-      type="button"
-      class="icon-button min-h-11"
-      aria-label="Close move dialog"
-      onclick={onclose}
-    >
-      <Icon name="close" />
-    </button>
-  </div>
-  <form class="entry-form" data-move-form onsubmit={submit}>
+<Dialog {title} variant="task-move-dialog" {onclose}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+  <form onkeydown={formKeys} class="entry-form" data-move-form onsubmit={submit}>
     {#if mode === 'parent'}
       <label>
         Parent task
@@ -226,23 +216,17 @@
       {/if}
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
-    <div class="inline-actions">
-      <button type="button" onclick={onclose}>Cancel</button>
-      <button
-        type="submit"
-        class="primary"
-        disabled={busy ||
-          (mode !== 'parent' && !listId) ||
-          (audience?.audience_broadens && !acknowledged)}
-      >
-        {busy
-          ? 'Working…'
-          : !audience &&
-              (sectionMove || (task && listId !== task.list_id)) &&
-              mode !== 'parent'
-            ? 'Preview move'
-            : 'Move'}
-      </button>
-    </div>
+    <FormActions
+      {busy}
+      oncancel={onclose}
+      disabled={(mode !== 'parent' && !listId) ||
+        (audience?.audience_broadens && !acknowledged)}
+      busyLabel="Working…"
+      submitLabel={!audience &&
+      (sectionMove || (task && listId !== task.list_id)) &&
+      mode !== 'parent'
+        ? 'Preview move'
+        : 'Move'}
+    />
   </form>
 </Dialog>

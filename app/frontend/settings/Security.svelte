@@ -1,4 +1,5 @@
 <script>
+  import FormActions from '../FormActions.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
   import EmptyState from '../EmptyState.svelte';
   import { onMount } from 'svelte';
@@ -114,7 +115,7 @@
       title={security.has_password ? 'Change password' : 'Set password'}
       onclose={() => (passwordDialog = false)}
     >
-      <form onsubmit={password}>
+      <form class="entry-form" onsubmit={password}>
         {#if security.has_password}<label>
             Current password<input
               type="password"
@@ -144,18 +145,12 @@
           />
         </label>
         <Feedback {status} />
-        <div class="confirmation-actions">
-          <button
-            type="button"
-            onclick={() => {
-              passwordDialog = false;
-            }}
-          >
-            Cancel
-          </button><button class="primary" disabled={status.busy || signedOut}>
-            Save password
-          </button>
-        </div>
+        <FormActions
+          oncancel={() => (passwordDialog = false)}
+          submitLabel="Save password"
+          busy={status.busy}
+          disabled={signedOut}
+        />
       </form>
     </Dialog>{/if}
   <section class="security-card" id="totp">
