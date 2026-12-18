@@ -142,7 +142,7 @@
 {#if appState.session}
   {#if !welcome}
     <a class="skip" href="#main">Skip to content</a>
-    <Sidebar {path} />
+    <Sidebar {path} mobile={width <= 640} />
   {/if}
   <main
     id="main"

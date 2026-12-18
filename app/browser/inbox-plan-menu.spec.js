@@ -1,3 +1,4 @@
+import { login } from './spa-support.js';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -5,9 +6,7 @@ test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
 
 for (const side of ['below', 'above']) {
   test(`mobile Inbox Plan menu fits ${side} its trigger`, async ({ page }) => {
-    await page.goto('/signin');
-    await page.getByRole('button', { name: 'Enter development workspace' }).click();
-    await page.goto('/inbox');
+    await login(page, '/inbox');
     const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
     const intake = await (await page.request.get('/api/v1/inbox')).json();
     const title = `Plan menu ${randomUUID()}`;

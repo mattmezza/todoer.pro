@@ -8,7 +8,7 @@
   import { appState, capture, refreshSession, toast } from './state.svelte.js';
   import { clearPwa } from '../assets/pwa.js';
   import { clearAccount } from './tasks/offline.js';
-  let { path } = $props();
+  let { path, mobile } = $props();
   let session = $derived(appState.session);
   let prefs = $derived(session.prefs);
   let list = $derived(
@@ -267,6 +267,7 @@
 <aside
   bind:this={nav}
   id="navigation"
+  inert={mobile && !appState.drawer}
   class="reference-sidebar"
   class:open={appState.drawer}
   data-font={prefs.font}

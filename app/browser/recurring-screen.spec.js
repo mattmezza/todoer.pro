@@ -1,3 +1,4 @@
+import { login } from './spa-support.js';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -27,9 +28,7 @@ test('recurring screen links to the task and preserves pause and resume controls
       timezone: 'Europe/Zurich',
     },
   });
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.goto('/recurring');
+  await login(page, '/recurring');
   const row = page.locator('.recurring-series-list li').filter({ hasText: title });
   await expect(row.getByRole('link', { name: title })).toBeVisible();
   await expect(row).toContainText('Every day · Active');
@@ -58,9 +57,7 @@ test('a planned series can be started from a task and edited from Recurring', as
     return (await response.json()).schedule;
   };
 
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.goto(`/tasks/${task.id}`);
+  await login(page, `/tasks/${task.id}`);
   await page.getByRole('button', { name: 'Task details', exact: true }).click();
   await page.getByRole('button', { name: 'Repeat this task' }).click();
   const repeat = page.getByRole('dialog', { name: 'Repeat this task' });

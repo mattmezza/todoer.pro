@@ -1,11 +1,10 @@
+import { login } from './spa-support.js';
 import { test, expect } from '@playwright/test';
 
 test('Today places space and priority filters above centered date filters', async ({
   page,
 }) => {
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.goto('/today');
+  await login(page, '/today');
   const filters = page.locator('.planning-secondary-filters');
   const dates = page.getByRole('navigation', { name: 'Planning', exact: true });
   await expect(filters).toBeVisible();
@@ -21,9 +20,7 @@ test('Today places space and priority filters above centered date filters', asyn
 
 test('mobile navigation and page actions stay usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.goto('/inbox');
+  await login(page, '/inbox');
   const nav = page.getByRole('banner', { name: 'Mobile navigation' });
   await expect(nav.locator('a, button')).toHaveText([
     'Menu',
@@ -57,9 +54,7 @@ test('mobile navigation and page actions stay usable', async ({ page }) => {
 
 test('mobile drawer opens full height and dismisses accessibly', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.goto('/today');
+  await login(page, '/today');
   const menu = page.getByRole('button', { name: 'Toggle navigation' });
   const drawer = page.locator('#navigation');
   await expect(drawer).toHaveAttribute('inert', '');

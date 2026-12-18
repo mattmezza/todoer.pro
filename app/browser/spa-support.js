@@ -12,6 +12,8 @@ export const navigate = (page, href) =>
 export async function login(page, path = '/inbox') {
   await page.goto('/signin');
   await button(page, 'Enter development workspace').click();
+  // WebKit may return from click before the session cookie is installed.
+  await page.waitForURL((url) => url.pathname !== '/signin', { waitUntil: 'commit' });
   await page.goto(path);
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
 }
