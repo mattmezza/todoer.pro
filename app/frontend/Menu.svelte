@@ -16,7 +16,7 @@
   let root,
     button = $state();
   let popup = $state();
-  let anchor = $state();
+  let pointer = $state();
   let focusEnd = false;
   let returnTo;
 
@@ -39,16 +39,12 @@
     const control = event.target.closest('button, a, [tabindex]');
     returnTo = source.contains(control)
       ? control
-      : button || source.querySelector('a, button');
-    const { top, left } = source.getBoundingClientRect();
-    const rect = (returnTo || source).getBoundingClientRect();
-    anchor = {
-      source,
-      top,
-      left,
-      x: clientX || clientY ? clientX : rect.left,
-      y: clientX || clientY ? clientY : rect.bottom,
-    };
+      : button || source.querySelector('a, button') || source;
+    // Keep keyboard menus attached to the focused control through focus scrolling.
+    if (clientX || clientY) {
+      const { top, left } = source.getBoundingClientRect();
+      pointer = { source, top, left, x: clientX, y: clientY };
+    } else pointer = null;
     focusEnd = false;
     open = true;
   }
@@ -61,7 +57,7 @@
   function toggle(end = false) {
     if (open) return close();
     returnTo = button;
-    anchor = null;
+    pointer = null;
     focusEnd = end;
     open = true;
   }
@@ -73,11 +69,12 @@
   }
 
   function position() {
-    const rect = (button || root).getBoundingClientRect();
+    const rect = (returnTo || button || root).getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = popup;
-    const below = anchor?.y ?? rect.bottom + 6;
-    const above = (anchor?.y ?? rect.top - 6) - height;
-    const left = anchor?.x ?? rect.right - width;
+    const below = pointer?.y ?? rect.bottom + 6;
+    const above = (pointer?.y ?? rect.top - 6) - height;
+    const left =
+      pointer?.x ?? (returnTo && returnTo !== button ? rect.left : rect.right - width);
     const top = below + height > innerHeight - 10 && above >= 10 ? above : below;
     popup.style.left = Math.max(10, Math.min(left, innerWidth - width - 10)) + 'px';
     popup.style.top = Math.max(10, Math.min(top, innerHeight - height - 10)) + 'px';
@@ -124,13 +121,12 @@
       'scroll',
       (e) => {
         if (node.contains(e.target)) return;
-        if (anchor) {
-          // Focusing an offscreen row can queue a scroll before its menu opens.
-          const rect = anchor.source.getBoundingClientRect();
-          if (rect.top !== anchor.top || rect.left !== anchor.left) close(false);
+        if (pointer) {
+          const rect = pointer.source.getBoundingClientRect();
+          if (rect.top !== pointer.top || rect.left !== pointer.left) close(false);
           return;
         }
-        const rect = button.getBoundingClientRect();
+        const rect = (returnTo || button || root).getBoundingClientRect();
         if (rect.bottom < 0 || rect.top > innerHeight) close(false);
         else position();
       },

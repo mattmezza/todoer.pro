@@ -26,6 +26,11 @@ test('task menus fit the viewport, support keyboard navigation and restore focus
   const menu = item.getByRole('group', { name: 'Actions for ' + task.title });
   await expect(menu).toBeVisible();
   await expect(button(menu, 'Open details')).toBeFocused();
+  // A late scroll adjustment must keep a keyboard menu attached to its visible row.
+  const before = (await title.boundingBox()).y;
+  await page.evaluate(() => window.scrollBy(0, -12));
+  await expect.poll(async () => (await title.boundingBox()).y).toBeGreaterThan(before);
+  await expect(button(menu, 'Open details')).toBeFocused();
   await page.keyboard.press('End');
   await expect(button(menu, 'Move to trash…')).toBeFocused();
   await page.keyboard.press('ArrowDown');
