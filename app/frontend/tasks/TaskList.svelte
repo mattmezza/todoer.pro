@@ -12,6 +12,7 @@
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
   import { applyBulk } from './task-actions.js';
+  import { prepareSound, playCompletion } from './completion-sound.js';
 
   let { listId, canWrite = true, showCompleted = false } = $props();
   const uid = $props.id();
@@ -294,11 +295,13 @@
           {
             title: 'Mark all tasks complete?',
             acceptLabel: 'Mark all complete',
+            onAccept: prepareSound,
           },
         ))
       )
         return;
       await applyBulk(preview);
+      if (count) playCompletion(true);
       refresh();
     });
   }

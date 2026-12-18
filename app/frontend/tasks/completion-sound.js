@@ -1,6 +1,7 @@
-// Audio is local to the device. Prepare it during the initiating user gesture,
-// but only sound the two short notes after the server accepts the completion.
+// Unlock audio during a user gesture and play it after the save succeeds.
 const key = 'todoer.completion-sound';
+const completionNotes = [740, 1109];
+const reopeningNotes = [1109, 740];
 let context;
 let muted = false;
 try {
@@ -21,25 +22,26 @@ export function setSoundEnabled(enabled) {
 export function prepareSound() {
   if (muted || !window.AudioContext) return;
   try {
-    context ??= new AudioContext();
-    if (context.state === 'suspended') context.resume().catch(() => {});
+    if (!context || context.state === 'closed') context = new AudioContext();
+    if (context.state !== 'running') context.resume().catch(() => {});
   } catch {
     // Sound is optional even when the platform exposes the API.
   }
 }
 
-export function playCompletion() {
+export function playCompletion(complete) {
   if (muted || context?.state !== 'running') return;
   try {
     const now = context.currentTime;
+    const [first, second] = complete ? completionNotes : reopeningNotes;
     for (const [frequency, delay, peak, decay] of [
-      [740, 0, 0.095, 0.115],
-      [1109, 0.06, 0.072, 0.21],
+      [first, 0, 0.095, 0.115],
+      [second, 0.06, 0.072, 0.21],
     ]) {
       const start = now + delay;
       const note = context.createOscillator();
       const envelope = context.createGain();
-      note.frequency.setValueAtTime(frequency * 0.965, start);
+      note.frequency.setValueAtTime(frequency * (complete ? 0.965 : 1.035), start);
       note.frequency.exponentialRampToValueAtTime(frequency, start + 0.014);
       envelope.gain.setValueAtTime(0, start);
       envelope.gain.linearRampToValueAtTime(peak, start + 0.005);

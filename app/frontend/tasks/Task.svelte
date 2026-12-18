@@ -15,6 +15,7 @@
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
+  import { prepareSound, playCompletion } from './completion-sound.js';
   import {
     archiveTask,
     changeCompletion,
@@ -362,9 +363,14 @@
 
   function undoActivity(item) {
     run(async () => {
-      await api(`/history/${item.sequence}/undo`, 'POST', {
+      const changesCompletion = item.actions.some(
+        (action) => action === 'completed' || action === 'reopened',
+      );
+      if (changesCompletion) prepareSound();
+      const updated = await api(`/history/${item.sequence}/undo`, 'POST', {
         revision: item.undo_revision,
       });
+      if (changesCompletion) playCompletion(updated.complete);
       refresh();
       await loadActivity();
     });

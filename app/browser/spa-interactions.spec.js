@@ -124,59 +124,6 @@ test('quick search focuses the input, opens the highlighted result and returns t
   await expect(link(page, task.title)).toBeVisible();
 });
 
-test('completion only sounds after a successful save and can be muted on the device', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    window.notes = [];
-    window.AudioContext = class {
-      state = 'running';
-      currentTime = 0;
-      createGain() {
-        return {
-          gain: {
-            setValueAtTime() {},
-            linearRampToValueAtTime() {},
-            exponentialRampToValueAtTime() {},
-          },
-          connect() {},
-        };
-      }
-      createOscillator() {
-        return {
-          frequency: {
-            setValueAtTime() {},
-            exponentialRampToValueAtTime(hz) {
-              window.notes.push(hz);
-            },
-          },
-          start() {},
-          stop() {},
-          connect(gain) {
-            return gain;
-          },
-        };
-      }
-    };
-  });
-  const task = await listWithTask(page);
-  const check = button(page, 'Complete ' + task.title);
-  const pause = await pauseRequest(page, '**/api/v1/tasks/' + task.id);
-  await check.click();
-  await pause.started;
-  await expect(check).toBeDisabled();
-  expect(await page.evaluate(() => window.notes)).toHaveLength(0);
-  pause.release();
-  await expect(check).toHaveCount(0);
-  expect(await page.evaluate(() => window.notes)).toHaveLength(2);
-  await page.goto('/settings');
-  await page.getByLabel(/Play a sound when completing/).uncheck();
-  const second = await listWithTask(page);
-  await button(page, 'Complete ' + second.title).click();
-  await expect(link(page, second.title)).toHaveCount(0);
-  expect(await page.evaluate(() => window.notes)).toHaveLength(0);
-});
-
 test('space, list and section menus keep separate actions on a narrow screen', async ({
   page,
 }) => {

@@ -41,6 +41,7 @@ export async function completionChange(task, complete, forceSubtree, confirmActi
     !(await confirmAction('Complete this task and every unfinished sub-task?', {
       title: 'Complete sub-tasks?',
       acceptLabel: 'Complete all',
+      onAccept: prepareSound,
     }))
   )
     return null;
@@ -52,11 +53,11 @@ export async function completionChange(task, complete, forceSubtree, confirmActi
 }
 
 export async function changeCompletion(task, complete, forceSubtree, confirmAction) {
-  if (complete) prepareSound();
+  prepareSound();
   const change = await completionChange(task, complete, forceSubtree, confirmAction);
   if (!change) return;
   const updated = await api(taskPath(task.id), 'PATCH', change);
-  if (complete) playCompletion();
+  if (updated.complete !== task.complete) playCompletion(updated.complete);
   refresh();
   return updated;
 }

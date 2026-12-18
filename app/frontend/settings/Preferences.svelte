@@ -190,7 +190,7 @@
         checked={soundEnabled()}
         onchange={(e) => setSoundEnabled(e.currentTarget.checked)}
       />
-      Play a sound when completing tasks on this device
+      Play a sound when completing or reopening tasks on this device
     </label>
     <label class="play-preference-toggle">
       <input
