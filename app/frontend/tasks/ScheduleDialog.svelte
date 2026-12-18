@@ -93,7 +93,10 @@
             : rule === 'daily'
               ? { kind: rule, interval_days: interval }
               : { kind: rule, days: interval },
-        start_local: firstTime ? `${firstDate}T${firstTime}:00` : firstDate,
+        start_local:
+          scheduleOn !== 'planned' && firstTime
+            ? `${firstDate}T${firstTime}:00`
+            : firstDate,
         timezone: timezone.trim(),
         schedule_on: scheduleOn,
         end_date: end || null,
@@ -274,7 +277,9 @@
         <label>
           First occurrence date<input type="date" bind:value={firstDate} required />
         </label>
-        <label>Time (optional)<input type="time" bind:value={firstTime} /></label>
+        {#if scheduleOn !== 'planned'}
+          <label>Due time (optional)<input type="time" bind:value={firstTime} /></label>
+        {/if}
         <label>Time zone<input bind:value={timezone} required /></label>
         <label>End date<input type="date" bind:value={end} /></label>
         <label>Occurrence count<input type="number" min="1" bind:value={limit} /></label>
