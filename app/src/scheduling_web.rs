@@ -1,6 +1,6 @@
 use super::*;
 use crate::notifications::Preferences;
-use crate::scheduling::{RecurrenceSpec, Schedule, SeriesState};
+use crate::scheduling::{RecurrenceSchedule, RecurrenceSpec, Schedule, SeriesState};
 use chrono::{Datelike, Duration, Utc};
 pub(super) fn esc(value: &str) -> String {
     value
@@ -18,7 +18,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/tasks/{id}/series", post(start_series))
         .route("/api/v1/tasks/{id}/skip", post(skip))
         .route("/api/v1/series", get(series_all))
-        .route("/api/v1/series/{id}", get(series))
+        .route(
+            "/api/v1/series/{id}",
+            get(series).patch(set_series_schedule),
+        )
         .route("/api/v1/series/{id}/state", post(series_state))
         .route("/api/v1/series/{id}/occurrences", get(occurrences))
         .route(
@@ -132,6 +135,25 @@ async fn series(
 ) -> Result<Response, ApiError> {
     let a = s.auth(&h, false)?;
     Ok(Json(s.run(move |db| db.series(&a, &id)).await?).into_response())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SeriesScheduleInput {
+    revision: i64,
+    schedule_on: RecurrenceSchedule,
+}
+async fn set_series_schedule(
+    State(s): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Input(input): Input<SeriesScheduleInput>,
+) -> Result<Response, ApiError> {
+    let a = s.auth(&h, true)?;
+    Ok(Json(
+        s.run(move |db| db.set_series_schedule(&a, &id, input.revision, input.schedule_on))
+            .await?,
+    )
+    .into_response())
 }
 async fn occurrences(
     State(s): State<AppState>,

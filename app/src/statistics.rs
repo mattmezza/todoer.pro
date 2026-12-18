@@ -908,6 +908,7 @@ mod tests {
                 &root.id,
                 1,
                 crate::scheduling::RecurrenceSpec {
+                    schedule_on: Default::default(),
                     rule: crate::scheduling::Rule::Daily { interval_days: 1 },
                     start_local: "2026-01-05T09:00:00".into(),
                     timezone: "UTC".into(),
