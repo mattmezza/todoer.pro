@@ -5,11 +5,8 @@ help: ## List commands
 setup: ## Install locked frontend dependencies and fetch Rust crates
 	npm ci
 	cargo fetch --locked
-assets: ## Compile app styles and self-host frontend libraries
+assets: ## Compile Tailwind CSS and bundle the Svelte application
 	npm run assets
-	node scripts/prepare-htmx.mjs
-	node scripts/prepare-alpine.mjs
-	node scripts/bundle-app.mjs
 dev: dev-env assets ## Run local app (set TODOER_DEV_AUTH=1 and TODOER_DEV_TOKEN)
 	mkdir -p .local/rebuild
 	cargo run --locked --bin todoer-server

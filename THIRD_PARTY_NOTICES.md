@@ -20,3 +20,5 @@ license; the project license does not replace those terms.
   exact versions are recorded in Cargo.lock and package-lock.json.
 - Legacy reference assets and browser-extension dependencies retain any upstream
   notices in their source files. No claim is made to relicense third-party assets.
+
+- Svelte, MIT. See `app/assets/svelte.LICENSE`. The htmx and Alpine notices above are retained for historical distributions.

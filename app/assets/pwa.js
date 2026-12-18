@@ -1,4 +1,3 @@
-import { onPageLoad } from './page-lifecycle.js';
 export async function setupPwa(scope, onLogout) {
   if (window.top !== window || !('serviceWorker' in navigator)) return null;
   try {
@@ -85,7 +84,7 @@ async function promptInstall(button) {
     button.disabled = false;
   }
 }
-function wireInstallButtons() {
+export function wireInstallButtons() {
   document.querySelectorAll('[data-install-app]').forEach((button) => {
     button.hidden = !installPrompt;
     button.onclick = () => promptInstall(button);
@@ -159,4 +158,4 @@ function suggestInstall() {
 }
 suggestInstall();
 
-onPageLoad(wireInstallButtons);
+
