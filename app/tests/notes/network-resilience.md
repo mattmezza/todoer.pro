@@ -148,3 +148,16 @@ responses, including changed builds, denied access, stale tabs and requests
 that finish after logout. A denied or missing list invalidates the account's
 offline snapshots together because the list alias, board and session sidebar
 can refer to the same data. Pending captures use a separate IndexedDB queue.
+
+### Search timing
+
+The opt-in `search::tests::ten_thousand_tasks_and_comments` probe creates
+10,000 tasks and 10,000 comments in memory. It times a typo-tolerant search
+that returns 100 comments and a total match count. Two local debug runs took
+907 and 913 ms before the change and 461 ms each after sharing the authorized
+matches between the count and the page. These timings exclude fixture setup
+and are specific to this machine and build.
+
+```sh
+cargo test --locked --lib search::tests::ten_thousand_tasks_and_comments -- --ignored --nocapture --test-threads=1
+```

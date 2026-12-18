@@ -452,7 +452,7 @@ UNION ALL SELECT 'tag',g.id,(SELECT MIN(t.list_id) FROM task_tags tt JOIN tasks 
                 sql += " AND 0";
             }
         }
-        sql += "), ranked AS MATERIALIZED (SELECT *,";
+        sql += "), ranked AS (SELECT *,";
         let key = match query.sort {
             Sort::Id => "id".to_string(),
             Sort::Title => "lower(title)".into(),
@@ -477,12 +477,7 @@ UNION ALL SELECT 'tag',g.id,(SELECT MIN(t.list_id) FROM task_tags tt JOIN tasks 
                 )
             }
         };
-        sql += &format!("{key} sort_key FROM candidates)");
-        let total: i64 = self.conn.query_row(
-            &(sql.clone() + " SELECT COUNT(*) FROM ranked"),
-            params_from_iter(values.iter()),
-            |r| r.get(0),
-        )?;
+        sql += &format!("{key} sort_key FROM candidates), page AS (");
         sql += " SELECT kind,id,title,body,list_id,workspace_id,task_id,section_id,complete,created_at,updated_at,planned,due,due_timezone,priority,recurrence,sort_key FROM ranked WHERE 1=1";
         if let Some(c) = cursor {
             let key = bind(&mut values, c.key);
@@ -491,7 +486,13 @@ UNION ALL SELECT 'tag',g.id,(SELECT MIN(t.list_id) FROM task_tags tt JOIN tasks 
             sql += &format!(" AND (sort_key,kind,id)>({key},{kind},{id})");
         }
         let limit = bind(&mut values, (query.limit + 1) as i64);
-        sql += &format!(" ORDER BY sort_key,kind,id LIMIT {limit}");
+        // Share the authorized candidates between the count and the page. Keep
+        // the count even when the cursor falls beyond the last matching row.
+        sql += &format!(
+            " ORDER BY sort_key,kind,id LIMIT {limit})
+              SELECT page.*, counts.total FROM (SELECT COUNT(*) AS total FROM candidates) counts
+              LEFT JOIN page ON 1 ORDER BY page.sort_key, page.kind, page.id"
+        );
         let wanted = |field: &str| {
             query
                 .fields
@@ -499,14 +500,19 @@ UNION ALL SELECT 'tag',g.id,(SELECT MIN(t.list_id) FROM task_tags tt JOIN tasks 
                 .is_none_or(|v| v.iter().any(|s| s == field))
         };
         let mut statement = self.conn.prepare(&sql)?;
+        let mut total = 0;
         let rows = statement
             .query_map(params_from_iter(values.iter()), |r| {
-                Ok((
+                total = r.get::<_, i64>(17)? as usize;
+                let Some(kind) = r.get(0)? else {
+                    return Ok(None);
+                };
+                Ok(Some((
                     SearchHit {
                         comment_count: None,
                         subtask_count: None,
                         reference: None,
-                        kind: r.get(0)?,
+                        kind,
                         id: r.get(1)?,
                         title: Some(r.get(2)?),
                         snippet: Some(r.get(3)?),
@@ -526,8 +532,9 @@ UNION ALL SELECT 'tag',g.id,(SELECT MIN(t.list_id) FROM task_tags tt JOIN tasks 
                     r.get::<_, Option<String>>(5)?,
                     r.get::<_, Option<String>>(7)?,
                     r.get::<_, String>(16)?,
-                ))
+                )))
             })?
+            .filter_map(Result::transpose)
             .collect::<Result<Vec<_>, _>>()?;
         let counts = if wanted("counts") {
             self.task_counts(
@@ -622,7 +629,7 @@ UNION ALL SELECT 'tag',g.id,(SELECT MIN(t.list_id) FROM task_tags tt JOIN tasks 
         }
         let page = SearchPage {
             hits,
-            total: total as usize,
+            total,
             next_cursor,
         };
         drop(statement);
@@ -983,9 +990,22 @@ mod tests {
         assert_eq!(first.hits[0].id, "a");
         query.cursor = first.next_cursor;
         let second = db.query("dev", &query).unwrap();
+        assert_eq!(second.total, 3);
         assert_eq!(second.hits[0].id, "b");
         query.cursor = second.next_cursor.clone();
         assert_eq!(db.query("dev", &query).unwrap().hits[0].id, "c");
+        let mut cursor: Cursor = serde_json::from_slice(
+            &URL_SAFE_NO_PAD
+                .decode(query.cursor.as_ref().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        cursor.id = "c".into();
+        query.cursor = Some(URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cursor).unwrap()));
+        let exhausted = db.query("dev", &query).unwrap();
+        assert_eq!(exhausted.total, 3);
+        assert!(exhausted.hits.is_empty());
+        assert!(exhausted.next_cursor.is_none());
         query.text = "different".into();
         assert!(matches!(db.query("dev", &query), Err(Error::Conflict(_))));
         query.text = "Same".into();
