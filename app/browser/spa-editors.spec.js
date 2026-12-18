@@ -70,3 +70,26 @@ test('on narrow screens a comment can be resumed, posted and edited from the men
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
 });
+
+test('saving a description preserves a literal title with date or priority notation', async ({
+  page,
+}) => {
+  await login(page);
+  const task = await createTask(page);
+  await page.goto('/tasks/' + task.id);
+  await button(page, task.title).click();
+  const title = 'Feedback tomorrow !!';
+  const form = page.locator('[data-brief-form]');
+  await form.getByLabel('Task title').fill(title);
+  await button(form, 'Use literal text').click();
+  await button(form, 'Save changes').click();
+  await expect(button(page, title)).toBeVisible();
+  await button(page, 'Add description').click();
+  await form.getByLabel('Task description').fill('Keep the original wording.');
+  await button(form, 'Save changes').click();
+  await expect(page.locator('[data-saved-description]')).toContainText(
+    'Keep the original wording.',
+  );
+  await page.reload();
+  await expect(button(page, title)).toBeVisible();
+});

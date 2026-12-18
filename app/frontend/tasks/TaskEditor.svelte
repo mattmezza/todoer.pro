@@ -15,6 +15,8 @@
     busy,
     onsubmit,
     oncancel,
+    originalTitle,
+    literal = $bindable(false),
     section = false,
     creating = false,
     full = false,
@@ -28,6 +30,7 @@
   let descriptionInput = $state();
   let interpretation = $derived(
     !section &&
+      title !== originalTitle &&
       parseCapture(title, { now: captureToday(appState.session?.prefs?.timezone) }),
   );
 
@@ -79,12 +82,20 @@
       use:autosize={title}></textarea>
     {#if interpretation && (interpretation.spans.length || interpretation.warnings.length)}
       <div class="editor-preview" aria-live="polite">
-        {#each interpretation.spans as span}<span class="inbox-tag">
-            {spanLabel(span)}
-          </span>{/each}
-        {#each interpretation.warnings as warning}<span role="alert">
-            {warning}
-          </span>{/each}
+        {#if !literal}{#each interpretation.spans as span}<span class="inbox-tag">
+              {spanLabel(span)}
+            </span>{/each}
+          {#each interpretation.warnings as warning}<span role="alert">
+              {warning}
+            </span>{/each}{/if}
+        <button
+          type="button"
+          class="quiet"
+          disabled={busy}
+          onclick={() => (literal = !literal)}
+        >
+          {literal ? 'Interpret notation' : 'Use literal text'}
+        </button>
       </div>
     {/if}
     <textarea

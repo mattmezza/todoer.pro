@@ -13,7 +13,10 @@ export function captureMetadata(parsed) {
   };
 }
 
-export function structuredEdit(task, change, timezone) {
+export function structuredEdit(task, change, timezone, literal = false) {
+  // Changing the description must not reinterpret an existing title as a date or tag.
+  if (literal || change.title === task.title)
+    return api(taskPath(task.id), 'PATCH', change);
   const parsed = parseCapture(change.title, { now: captureToday(timezone) });
   if (/(^|\s)[@#$]/u.test(change.title))
     throw Error('Use Move to change a task’s destination.');

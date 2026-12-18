@@ -197,3 +197,14 @@
     padding-inline: 0;
   }
 }
+
+.capture-formatting .markdown-tools {
+  border: 0;
+  padding: 0;
+  margin-inline: -4px;
+}
+@container (max-width: 390px) {
+  .capture-formatting .markdown-format-hint {
+    display: none;
+  }
+}

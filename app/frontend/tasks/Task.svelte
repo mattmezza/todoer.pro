@@ -60,9 +60,11 @@
   let editTitle = $state('');
   let editDescription = $state('');
   let editRevision = $state(null);
+  let editLiteral = $state(false);
   let editFocus = $state('title');
   let titleButton = $state();
   let addChild = $state(false);
+  let childButton = $state();
   let showSchedule = $state('');
   let detailsTab = $state('');
   let activityLoading = $state(false);
@@ -167,6 +169,7 @@
       title: editTitle,
       description: editDescription,
       revision: editRevision,
+      literal: editLiteral,
     };
     try {
       if (
@@ -257,6 +260,7 @@
     } catch {
       /* Storage may be disabled. */
     }
+    editLiteral = saved?.literal ?? false;
     editTitle = saved?.title ?? task.title;
     editDescription = saved?.description ?? task.description ?? '';
     editRevision = saved?.revision ?? task.revision;
@@ -288,6 +292,7 @@
         task,
         { revision: editRevision, title: editTitle, description: editDescription },
         appState.session?.prefs?.timezone,
+        editLiteral,
       );
       discardEdit();
       originalTask = { ...originalTask, ...updated };
@@ -720,6 +725,8 @@
       {#if problem && !editing}<p role="alert">{problem}</p>{/if}
       {#if editing}
         <TaskEditor
+          originalTitle={task.title}
+          bind:literal={editLiteral}
           full
           bind:title={editTitle}
           bind:description={editDescription}
@@ -811,8 +818,10 @@
               listId={task.list_id}
               parentId={task.id}
               inline
-              onclose={() => {
+              onclose={async () => {
                 addChild = false;
+                await tick();
+                childButton?.focus({ preventScroll: true });
               }}
             />
           {:else}
@@ -820,6 +829,7 @@
               type="button"
               class="add-action"
               data-child-composer
+              bind:this={childButton}
               onclick={() => {
                 addChild = true;
               }}

@@ -5,6 +5,7 @@
   import FormActions from '../FormActions.svelte';
   import { autosize, formKeys, revealComposer } from '../forms.js';
   import Icon from '../Icon.svelte';
+  import MarkdownTools from './MarkdownTools.svelte';
   import { appState, toast } from '../state.svelte.js';
   import { queueCapture, syncCapture } from './capture-queue.js';
   import { captureToday } from '../../assets/capture-dates.mjs';
@@ -57,14 +58,22 @@
       if (title || description || priority || planned || due)
         sessionStorage.setItem(
           draftKey,
-          JSON.stringify({ title, description, priority, planned, due, selected }),
+          JSON.stringify({
+            title,
+            description,
+            priority,
+            planned,
+            due,
+            selected,
+            literal,
+          }),
         );
       else sessionStorage.removeItem(draftKey);
     } catch {
       /* Private browsing may disable session storage. */
     }
   });
-  let literal = $state(untrack(() => literalTitle));
+  let literal = $state(untrack(() => draft?.literal ?? literalTitle));
   let selected = $state(
     untrack(() => {
       const available = appState.session?.lists || [];
@@ -81,6 +90,9 @@
     }),
   );
   let titleInput = $state();
+  let descriptionInput = $state();
+  let tools;
+  let formatting = $state(false);
   let showOptions = $state(false);
   let caret = $state(0);
   let activeSuggestion = $state(0);
@@ -208,7 +220,7 @@
     }
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
-      event.currentTarget.form.requestSubmit();
+      if (!event.repeat) event.currentTarget.form.requestSubmit();
     }
   }
 
@@ -257,6 +269,7 @@
     }
     title = '';
     description = '';
+    formatting = false;
     priority = '';
     planned = '';
     due = '';
@@ -365,6 +378,9 @@
     </label>
     <textarea
       id={`${uid}-desc`}
+      bind:this={descriptionInput}
+      onfocus={() => (formatting = true)}
+      onkeydown={(event) => tools?.shortcut(event)}
       name="description"
       class="composer-description"
       use:autosize={description}
@@ -372,6 +388,14 @@
       bind:value={description}
       rows="1"
       maxlength="100000"></textarea>
+    {#if formatting || description}<div class="capture-formatting">
+        <MarkdownTools
+          bind:this={tools}
+          input={descriptionInput}
+          bind:value={description}
+          {busy}
+        />
+      </div>{/if}
     <div id={`${uid}-interpretation`} class="smart-capture" aria-live="polite">
       {#if title.trim() && (parsed.spans.length || parsed.warnings.length || literal)}
         <div class="capture-result">

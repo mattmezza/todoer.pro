@@ -46,6 +46,7 @@
   let editing = $state(false);
   let titleLink = $state();
   let editRevision = $state(null);
+  let editLiteral = $state(false);
   let title = $state('');
   let description = $state('');
   let error = $state('');
@@ -100,6 +101,7 @@
     title = task.title;
     description = task.description || '';
     editRevision = task.revision;
+    editLiteral = false;
     editing = true;
     error = '';
   }
@@ -118,8 +120,9 @@
         task,
         { revision: editRevision, title, description },
         appState.session?.prefs?.timezone,
+        editLiteral,
       );
-      editing = false;
+      await cancelEdit();
       refresh();
     });
   }
@@ -226,6 +229,8 @@
   >
     {#if editing}
       <TaskEditor
+        originalTitle={task.title}
+        bind:literal={editLiteral}
         bind:title
         bind:description
         {busy}
