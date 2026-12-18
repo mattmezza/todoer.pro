@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test';
-import { button, createTask, link, login, openPanel, panel, row } from './spa-support.js';
+import {
+  button,
+  createTask,
+  link,
+  login,
+  openPanel,
+  panel,
+  row,
+  unique,
+  write,
+} from './spa-support.js';
 
 async function reference(page, task) {
   const response = await page.request.get('/api/v1/tasks/' + task.id + '/details');
@@ -101,4 +111,41 @@ test('quick add and keyboard Undo preserve the current screen', async ({ page })
     'aria-current',
     'page',
   );
+});
+
+test('a shared section and task remain selected when following an old list bookmark', async ({
+  page,
+}) => {
+  await login(page);
+  const { space } = await write(page, 'organization/spaces', { title: unique() });
+  const list = await write(page, 'lists', { workspace_id: space.id, title: unique() });
+  const section = await write(page, 'lists/' + list.id + '/sections', {
+    title: unique(),
+  });
+  const [task] = await write(page, 'capture', {
+    list_id: list.id,
+    section_id: section.id,
+    tasks: [{ title: unique() }],
+  });
+  const taskRef = await reference(page, task);
+  await page.goto('/lists/' + list.id + '?section=' + section.id + '&task=' + task.id);
+  await expect(panel(page).getByRole('heading', { name: task.title })).toBeVisible();
+  await expect(page).toHaveURL(
+    new RegExp(
+      '/lists/' + list.reference + '\\?section=[a-z0-9]{7}&task=' + taskRef + '$',
+    ),
+  );
+  await button(page, 'Close task details').click();
+  await expect(page).toHaveURL(
+    new RegExp('/lists/' + list.reference + '\\?section=[a-z0-9]{7}$'),
+  );
+  const marker = page.locator(
+    '[data-section-id="' + section.id + '"] .section-reference',
+  );
+  await expect(marker).toHaveText('$' + new URL(page.url()).searchParams.get('section'));
+  await page.goto('/workspaces/' + space.id + '/settings');
+  await expect(page).toHaveURL('/workspaces/' + space.reference + '/settings');
+  await expect(
+    page.locator('main a[href="/space/' + space.reference + '"]').first(),
+  ).toBeVisible();
 });
