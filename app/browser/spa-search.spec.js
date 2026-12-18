@@ -17,12 +17,23 @@ test('quick search carries text into filters and clearing an empty result preser
   await expect(query).toHaveValue(task.title);
   await expect(results).toContainText(task.title);
   await main.locator('summary').filter({ hasText: 'Filters' }).click();
+  const selected = main.locator('.search-filters option:checked');
+  const defaults = [
+    'Everything',
+    'All spaces',
+    'All lists',
+    'Open and completed',
+    'Any priority',
+    'All tasks',
+    'Relevance',
+  ];
+  await expect(selected).toHaveText(defaults);
   await main.getByRole('combobox', { name: 'Status' }).selectOption('completed');
   await expect(results).toContainText('No matching items.');
   await button(results, 'Clear filters').click();
   await expect(query).toHaveValue(task.title);
   await expect(results).toContainText(task.title);
-  await expect(main.getByRole('combobox', { name: 'Status' })).toHaveValue('all');
+  await expect(selected).toHaveText(defaults);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);

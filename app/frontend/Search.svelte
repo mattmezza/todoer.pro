@@ -9,7 +9,16 @@
   import TaskIndicators from './TaskIndicators.svelte';
 
   let { modal = false } = $props();
-  const defaults = { text: '', status: 'all', sort: 'relevance' };
+  const defaults = {
+    text: '',
+    status: 'all',
+    sort: 'relevance',
+    entities: '',
+    workspace_id: '',
+    list_id: '',
+    priority: '',
+    recurrence: '',
+  };
   const filters = [
     'workspace_id',
     'list_id',
