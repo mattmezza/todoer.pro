@@ -41,7 +41,16 @@
   );
   let spaces = $derived(params.get('spaces') || '');
   let priority = $state('');
-  let view = $state('Week');
+  let view = $derived({ day: 'Day', month: 'Month' }[params.get('view')] || 'Week');
+  let dragged = $state(null);
+  let overDate = $state('');
+  function drop(event, date) {
+    if (!dragged) return;
+    event.preventDefault();
+    if (dragged.schedule.planned?.date !== date) quick(dragged, date);
+    dragged = null;
+    overDate = '';
+  }
   let completed = $state(false);
   let busy = $state(false),
     loading = $state(true),
@@ -214,8 +223,21 @@
   }
   async function settle(task, settled = true) {
     await api('/tasks/' + task.id + '/inbox', 'PUT', { settled });
-    if (settled) toast('Settled · ' + task.title, () => settle(task, false));
-    refresh();
+    if (settled)
+      toast('Settled · ' + task.title, () => action(() => settle(task, false)));
+  }
+  function positionChoices(event) {
+    const menu = event.currentTarget;
+    if (!menu.open) return;
+    const choices = menu.querySelector('.inbox-plan-choices');
+    const bounds = menu.getBoundingClientRect();
+    const nav = document.querySelector('.reference-mobile-bar')?.getBoundingClientRect();
+    const bottom = nav?.height && nav.top > 0 ? nav.top : innerHeight;
+    const below = bottom - bounds.bottom - 6;
+    const above = bounds.top - 6;
+    const flip = below < choices.scrollHeight && above > below;
+    choices.classList.toggle('is-above', flip);
+    choices.classList.toggle('align-left', bounds.right < choices.offsetWidth + 8);
   }
   function planTask(entry, date) {
     edit = {
@@ -289,7 +311,7 @@
 </script>
 
 <svelte:head><title>{title} · Todoer</title></svelte:head>
-<header class="workbench-heading planning-welcome">
+<header data-workbench-toolbar class="workbench-heading planning-welcome">
   <div>
     <h1>{title}</h1>
     {#if inbox}<p class="planning-intro">
@@ -331,7 +353,7 @@
   <div class="spa-filters">
     {#each ['Day', 'Week', 'Month'] as mode}<button
         aria-pressed={view === mode}
-        onclick={() => (view = mode)}
+        onclick={() => navigate(href({ view: mode.toLowerCase() }))}
       >
         {mode}
       </button>{/each}
@@ -379,7 +401,9 @@
     </nav>{/if}
 {/if}
 {#if error}<p role="alert">{error} <button onclick={refresh}>Retry</button></p>{/if}
-{#if loading && !model}<p role="status">Loading…</p>{/if}
+{#if loading && !model}<p role="status">
+    <span class="loading-spinner"></span> Loading…
+  </p>{/if}
 {#if model}
   {#if recurring}
     {#each model as { series, task, writable } (series.id)}
@@ -411,7 +435,18 @@
       aria-busy={loading}
     >
       {#each groups as [date, rows] (date)}
-        <section class="spa-date">
+        <!-- svelte-ignore a11y_no_static_element_interactions (every row has a keyboard-accessible Plan button) -->
+        <section
+          class="spa-date"
+          class:drop-date={overDate === date}
+          ondragover={(e) => {
+            if (dragged) {
+              e.preventDefault();
+              overDate = date;
+            }
+          }}
+          ondrop={(e) => drop(e, date)}
+        >
           <h2 class="inbox-group-heading">
             {label(date)}{#if plan}
               · {date}{/if}
@@ -421,7 +456,22 @@
             {@const canWrite =
               entry.writable ?? writableList(appState.session, task.list_id)}
             <div class="spa-entry" data-task-id={task.id}>
-              <TaskRow {entry} {task} {canWrite} onmove={(task) => (moving = task)} />
+              <TaskRow
+                {entry}
+                {task}
+                {canWrite}
+                draggable={plan}
+                ondragstart={(e) => {
+                  dragged = entry;
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', task.title);
+                }}
+                ondragend={() => {
+                  dragged = null;
+                  overDate = '';
+                }}
+                onmove={(task) => (moving = task)}
+              />
               {#if canWrite}
                 <div class="spa-actions">
                   {#if entry.local_time}<span class="muted">{entry.local_time}</span>{/if}
@@ -429,7 +479,11 @@
                       {entry.duration_minutes} min
                     </span>{/if}
                   {#if inbox}
-                    <details class="inbox-plan-menu">
+                    <details
+                      name="inbox-plan"
+                      class="inbox-plan-menu"
+                      ontoggle={positionChoices}
+                    >
                       <summary>Plan…</summary>
                       <div class="inbox-plan-choices">
                         {#each [['Today', today], ['Tomorrow', add(today, 1)], ['Next week', add(calendarDays(today, 'Week', prefs.week_start)[0], 7)], ['In 2 weeks', add(today, 14)], ['Next month', add(calendarDays(today, 'Month', 1).at(-1), 1)]] as [name, day]}

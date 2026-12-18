@@ -11,7 +11,7 @@
 
   let { listId, canWrite = true, showCompleted = false } = $props();
   const uid = $props.id();
-  let board = $state(null);
+  let board = $state.raw(null);
   let loading = $state(true);
   let error = $state('');
   let actionError = $state('');
@@ -50,7 +50,7 @@
     error = '';
     api(`${current}/board`, 'GET', undefined, {}, controller.signal)
       .then((result) => {
-        board = { ...result, list_id: listId };
+        if (!controller.signal.aborted) board = { ...result, list_id: listId };
       })
       .catch((failure) => {
         if (!controller.signal.aborted) error = failure.message;

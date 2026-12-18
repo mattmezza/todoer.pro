@@ -277,6 +277,7 @@
         {/if}
         <a
           class="sidebar-add"
+          aria-label={path === '/spaces' ? 'Add space' : 'Add list'}
           href={path === '/spaces'
             ? '/spaces?add=space'
             : space

@@ -28,6 +28,7 @@
     ondragend,
     ongripdown,
     reorderable = false,
+    draggable = false,
     compact = false,
     rowClass = '',
   } = $props();
@@ -208,7 +209,7 @@
     data-parent-id={task.parent_id || ''}
     data-complete={task.complete}
     aria-busy={busy}
-    draggable={reorderable && canWrite && !editing}
+    draggable={(draggable || reorderable) && canWrite && !editing}
     onclick={rowClick}
     oncontextmenu={(event) => {
       if (canWrite && event.target.closest('.task-content')) {

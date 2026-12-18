@@ -65,6 +65,9 @@
   </button>
 </div>
 {#if error}<p role="alert">{error} <button onclick={() => load()}>Retry</button></p>{/if}
+{#if pending && !result}<p role="status">
+    <span class="loading-spinner"></span> Loading notifications…
+  </p>{/if}
 {#if result}
   {#each result.items as item (item.id)}
     <button

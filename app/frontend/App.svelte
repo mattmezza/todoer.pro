@@ -61,6 +61,7 @@
       path.startsWith('/settings') || path.startsWith('/admin') ? 'settings-page' : '',
       task ? 'dedicated-task-page' : '',
       appState.drawer ? 'navigation-open' : '',
+      panel ? 'planning-detail-open' : '',
     ].join(' ');
     document.body.dataset.ready = String(!!appState.session);
     document.body.dataset.list = list ? path.split('/')[2] : '';
@@ -111,7 +112,6 @@
     }
   }
   function saved() {
-    refresh();
     toast('Task added.');
   }
 </script>
@@ -200,9 +200,10 @@
       {notice.message}
       {#if notice.undo}<button
           onclick={async () => {
+            const undo = notice.undo;
             appState.notice = null;
             try {
-              await notice.undo();
+              await undo();
             } catch (e) {
               toast(e.message);
             }

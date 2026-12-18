@@ -60,6 +60,10 @@
   font-size: 1rem;
   margin: 1.5rem 0 0.45rem;
 }
+.spa-date.drop-date {
+  outline: 2px solid var(--accent);
+  background: var(--selection);
+}
 .spa-calendar {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
@@ -130,4 +134,19 @@
   .spa-actions .inbox-plan-menu summary {
     min-height: 2.75rem;
   }
+}
+
+.spa-actions .inbox-plan-choices.is-above {
+  top: auto;
+  bottom: 100%;
+}
+.spa-actions .inbox-plan-choices.align-left {
+  inset-inline: 0 auto;
+}
+.spa-entry:has(details[open]) {
+  z-index: 2;
+}
+
+body.planning-detail-open .notification-bell {
+  visibility: hidden;
 }

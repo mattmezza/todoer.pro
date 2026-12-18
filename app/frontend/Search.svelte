@@ -44,6 +44,9 @@
   });
   $effect(() => {
     const value = JSON.stringify(query);
+    response = undefined;
+    pending = true;
+    error = '';
     const timer = setTimeout(() => search(JSON.parse(value)), 180);
     return () => {
       clearTimeout(timer);
@@ -107,6 +110,12 @@
       class="min-w-0 flex-1"
       bind:this={input}
       type="search"
+      onkeydown={(e) => {
+        if (e.key === 'ArrowDown' && response?.hits.length) {
+          e.preventDefault();
+          document.querySelector('.spa-results a')?.focus();
+        }
+      }}
       aria-label="Search"
       placeholder="Search tasks, lists, spaces and more…"
       bind:value={query.text}
@@ -182,10 +191,25 @@
   {#if error}<p role="alert">
       {error} <button onclick={() => search(query)}>Retry</button>
     </p>
+  {:else if pending && !response}
+    <p role="status"><span class="loading-spinner"></span> Searching…</p>
   {:else if response}
     <p class="muted" role="status">{response.total} results</p>
     {#each response.hits as hit (hit.kind + hit.id)}
-      <a class="block py-3 border-b border-current/15 wrap-anywhere" href={link(hit)}>
+      <a
+        class="block py-3 border-b border-current/15 wrap-anywhere"
+        href={link(hit)}
+        onkeydown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          e.preventDefault();
+          const target =
+            e.key === 'ArrowDown'
+              ? e.currentTarget.nextElementSibling
+              : e.currentTarget.previousElementSibling;
+          if (target?.matches('a,button')) target.focus();
+          else if (e.key === 'ArrowUp') input.focus();
+        }}
+      >
         <small class="muted">
           {[hit.kind, ...(hit.context || []).map((item) => item.title)].join(' / ')}
         </small>
