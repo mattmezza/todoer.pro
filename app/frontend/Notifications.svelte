@@ -127,7 +127,7 @@
     title="Notification settings"
   >
     <Icon name="settings" size={18} />
-    {#if !compact}Settings{/if}
+    {#if !compact}<span class="notification-settings-label">Settings</span>{/if}
   </a>
 {/snippet}
 
@@ -267,7 +267,12 @@
     </a>
   </footer>
 {:else}
-  <PageHeader title="Notifications" icon="bell" subtitle={unreadLabel}>
+  <PageHeader
+    title="Notifications"
+    icon="bell"
+    subtitle={unreadLabel}
+    class="discovery-heading"
+  >
     {#snippet actions()}{@render settingsLink()}{/snippet}
   </PageHeader>
   <section

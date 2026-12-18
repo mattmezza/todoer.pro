@@ -4,6 +4,7 @@
   --discovery-surface: var(--form-surface);
 }
 
+.discovery-heading,
 .discovery-page {
   max-width: 880px;
   min-width: 0;
@@ -500,6 +501,9 @@ body :is(.notification-popover > footer, .notification-toolbar) > .quiet {
 }
 
 @media (max-width: 640px) {
+  .notification-settings-label {
+    display: none;
+  }
   .notification-popover {
     inset-block-start: 48px;
     width: calc(100dvw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right));

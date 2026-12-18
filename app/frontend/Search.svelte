@@ -331,7 +331,7 @@
     </a>
   </footer>
 {:else}
-  <PageHeader title="Search" icon="search" />
+  <PageHeader title="Search" icon="search" class="discovery-heading" />
   <div class="discovery-page">
     <form
       class="search-filter-form"
