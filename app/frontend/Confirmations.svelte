@@ -1,5 +1,5 @@
 <script>
-  import Dialog from '../Dialog.svelte';
+  import Dialog from './Dialog.svelte';
   import { answerQuestion, questions } from './confirmation.svelte.js';
   let question = $derived(questions.queue[0]);
 </script>

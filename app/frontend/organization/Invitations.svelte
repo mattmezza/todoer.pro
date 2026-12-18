@@ -2,7 +2,7 @@
   import EmptyState from '../EmptyState.svelte';
   import { api } from '../api.js';
   import { appState, toast } from '../state.svelte.js';
-  import { confirmAction } from '../tasks/confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
 
   let kind = $derived(appState.url.searchParams.get('target_kind') || '');
   let id = $derived(appState.url.searchParams.get('target_id') || '');

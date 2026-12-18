@@ -1,8 +1,5 @@
-import { reauthenticate } from './reauth.js';
-
-let renewedCsrf;
 // Bound requests without retrying writes: a lost response may still have committed.
-export async function request(input, options = {}) {
+export async function request(input, options = {}, reauthenticate) {
   const method = (options.method || 'GET').toUpperCase();
   const writing = !['GET', 'HEAD', 'OPTIONS'].includes(method);
   const uploading = options.body instanceof Blob || options.body instanceof FormData;
@@ -12,11 +9,9 @@ export async function request(input, options = {}) {
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
   try {
     const headers = new Headers(options.headers);
-    if (renewedCsrf && headers.has('X-CSRF-Token'))
-      headers.set('X-CSRF-Token', renewedCsrf);
     const response = await globalThis.fetch(input, { ...options, headers, signal });
     if (
-      !options.reauthenticated &&
+      reauthenticate &&
       [401, 403].includes(response.status) &&
       String(input).startsWith('/api/')
     ) {
@@ -27,8 +22,8 @@ export async function request(input, options = {}) {
       if (['reauthentication_required', 'unauthorized'].includes(data?.error?.code)) {
         const csrf = await reauthenticate();
         if (csrf) {
-          renewedCsrf = csrf;
-          return request(input, { ...options, reauthenticated: true });
+          if (headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
+          return request(input, { ...options, headers });
         }
         throw Error('Sign-in cancelled. Your unfinished work is still here.');
       }

@@ -3,7 +3,7 @@
   import Menu from '../Menu.svelte';
   import Export from '../organization/Export.svelte';
   import { toast } from '../state.svelte.js';
-  import { confirmAction } from './confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import { archiveTask, taskHref, trashTask } from './task-actions.js';
   let {
     task,

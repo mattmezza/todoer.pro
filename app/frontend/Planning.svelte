@@ -10,7 +10,7 @@
   import Loading from './Loading.svelte';
   import SpaceFilters from './SpaceFilters.svelte';
   import StreamTask from './StreamTask.svelte';
-  import { confirmAction } from './tasks/confirmation.svelte.js';
+  import { confirmAction } from './confirmation.svelte.js';
   import MoveDialog from './tasks/MoveDialog.svelte';
   import PlacementDialog from './tasks/PlacementDialog.svelte';
   import { addDays, localParts, momentDate, savePlacement } from './tasks/placement.js';

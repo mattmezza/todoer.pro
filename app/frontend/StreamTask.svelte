@@ -9,7 +9,7 @@
     writableList,
     priorityNames,
   } from './tasks/task-actions.js';
-  import { confirmAction } from './tasks/confirmation.svelte.js';
+  import { confirmAction } from './confirmation.svelte.js';
   import { momentDate } from './tasks/placement.js';
 
   let { entry, inbox, actions, onmove, rollObserver } = $props();

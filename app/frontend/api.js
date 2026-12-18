@@ -1,4 +1,5 @@
 import { request } from '../assets/request.js';
+import { reauthenticate } from './Reauthentication.svelte';
 
 export async function api(path, method = 'GET', body, extraHeaders = {}, signal) {
   const url = path.startsWith('/api/') ? path : '/api/v1' + path;
@@ -14,13 +15,17 @@ export async function api(path, method = 'GET', body, extraHeaders = {}, signal)
       body = JSON.stringify(body);
     }
   }
-  const response = await request(url, {
-    method,
-    headers,
-    body,
-    signal,
-    mode: 'same-origin',
-  });
+  const response = await request(
+    url,
+    {
+      method,
+      headers,
+      body,
+      signal,
+      mode: 'same-origin',
+    },
+    reauthenticate,
+  );
   if (response.status === 204) return;
   const result = await response.json().catch(() => null);
   if (!response.ok) {

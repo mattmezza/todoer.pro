@@ -14,10 +14,11 @@
   import Pwa from './Pwa.svelte';
   import Playful from './settings/Playful.svelte';
   import Sidebar from './Sidebar.svelte';
-  import Confirmations from './tasks/Confirmations.svelte';
+  import Confirmations from './Confirmations.svelte';
   import PendingCaptures from './tasks/PendingCaptures.svelte';
   import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
+  import Reauthentication from './Reauthentication.svelte';
 
   let path = $derived(appState.url.pathname);
   let page = $derived(route(path)?.());
@@ -248,3 +249,4 @@
     {:else}<Loading label="Opening Todoer" />{/if}
   </main>
 {/if}
+<Reauthentication />

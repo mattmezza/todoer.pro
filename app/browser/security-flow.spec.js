@@ -1,15 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { button, listWithTask, login, openPanel } from './spa-support.js';
+
+test.use({ serviceWorkers: 'block' });
 
 test('sign-out follows the successful redirect without an error', async ({ page }) => {
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.evaluate(() =>
-    import(
-      (document.querySelector('meta[name="asset-base"]')?.content || '/assets/') +
-        'site.js'
-    ).then(() => true),
-  );
+  await login(page);
   await page.locator('.account-menu summary').click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/signin$/);
@@ -25,17 +21,9 @@ test('sign-out follows the successful redirect without an error', async ({ page 
 });
 
 async function securityPage(page) {
-  const template = await readFile('app/templates/account-security.html', 'utf8');
-  await page.route('**/settings/security', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      body: (await response.text()).replace(
-        '<p>Account security is available on the real authentication instance.</p>',
-        template.replace('data-auth-policy-panel', 'data-auth-policy-panel hidden'),
-      ),
-    });
-  });
+  await page.route('**/api/v1/account/settings', (route) =>
+    route.fulfill({ json: { account_security: true } }),
+  );
   await page.route('**/api/v1/account/security', (route) =>
     route.fulfill({
       json: {
@@ -47,9 +35,7 @@ async function securityPage(page) {
       },
     }),
   );
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.goto('/settings/security');
+  await login(page, '/settings/security');
 }
 
 test('expired security proof opens sign-in and resumes the original action', async ({
@@ -71,7 +57,7 @@ test('expired security proof opens sign-in and resumes the original action', asy
     });
   });
   await securityPage(page);
-  await page.locator('[data-totp-start]').click();
+  await button(page, 'Set up authenticator').click();
   const modal = page.getByRole('dialog', { name: 'Confirm it’s you' });
   const opened = page.waitForEvent('popup');
   await modal.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -82,7 +68,7 @@ test('expired security proof opens sign-in and resumes the original action', asy
   await expect(page).toHaveURL(/\/settings\/security$/);
   await popup.goto(next, { waitUntil: 'commit' });
   await expect(modal).toBeHidden();
-  await expect(page.locator('[data-totp-form]')).toBeVisible();
+  await expect(page.getByLabel('Verification code')).toBeVisible();
   expect(attempts).toBe(2);
   expect(popup.isClosed()).toBe(true);
 });
@@ -93,14 +79,14 @@ test('displayed recovery codes download as a text file', async ({ page }) => {
     route.fulfill({ json: { recovery_codes: codes } }),
   );
   await securityPage(page);
-  await page.locator('[data-recovery-generate]').click();
+  await button(page, 'Generate recovery codes').click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Confirm', exact: true })
     .click();
-  await expect(page.locator('[data-recovery-codes]')).toContainText(codes[0]);
+  await expect(page.locator('main pre')).toContainText(codes[0]);
   const downloadEvent = page.waitForEvent('download');
-  await page.locator('[data-download-recovery]').click();
+  await page.getByRole('link', { name: 'Download recovery codes' }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe('todoer-recovery-codes.txt');
   const text = await readFile(await download.path(), 'utf8');
@@ -119,8 +105,8 @@ test('password modal validates confirmation and releases controls after failure'
     });
   });
   await securityPage(page);
-  await page.locator('[data-open-password]').click();
-  const modal = page.locator('[data-password-dialog]');
+  await button(page, 'Change password').click();
+  const modal = page.getByRole('dialog', { name: 'Change password' });
   await expect(modal).toBeVisible();
   await modal.getByLabel('Current password', { exact: true }).fill('wrong password');
   await modal
@@ -130,39 +116,62 @@ test('password modal validates confirmation and releases controls after failure'
     .getByLabel('Confirm new password', { exact: true })
     .fill('another sufficiently long password');
   await modal.getByRole('button', { name: 'Save password', exact: true }).click();
+  await expect(modal.getByRole('alert')).toContainText('New passwords do not match');
   expect(requests).toBe(0);
   await modal
     .getByLabel('Confirm new password', { exact: true })
     .fill('a sufficiently long new password');
   await modal.getByRole('button', { name: 'Save password', exact: true }).click();
-  await expect(page.locator('.toast')).toContainText('Current password did not match');
+  await expect(modal.getByRole('alert')).toContainText('Current password did not match');
   await expect(
     modal.getByRole('button', { name: 'Save password', exact: true }),
   ).toBeEnabled();
-  await modal.getByRole('button', { name: 'Close password settings' }).click();
+  await modal.getByRole('button', { name: 'Close' }).click();
   await expect(modal).not.toBeVisible();
-  await expect(page.locator('[data-totp-start]')).toBeEnabled();
+  await expect(button(page, 'Set up authenticator')).toBeEnabled();
+});
+
+test('cancelling a sign-in challenge leaves the original form and draft intact', async ({
+  page,
+}) => {
+  let attempts = 0;
+  await page.route('**/api/v1/account/password', (route) => {
+    attempts++;
+    return route.fulfill({
+      status: 403,
+      json: { error: { code: 'reauthentication_required' } },
+    });
+  });
+  await securityPage(page);
+  await button(page, 'Change password').click();
+  const form = page.getByRole('dialog', { name: 'Change password' });
+  await form.getByLabel('Current password').fill('synthetic draft');
+  for (const name of ['New password', 'Confirm new password']) {
+    await form.getByLabel(name, { exact: true }).fill('a sufficiently long new password');
+  }
+  await button(form, 'Save password').click();
+  const challenge = page.getByRole('dialog', { name: 'Confirm it’s you' });
+  await expect(challenge).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(challenge).toHaveCount(0);
+  await expect(form.getByRole('alert')).toContainText('Sign-in cancelled');
+  await expect(form.getByLabel('Current password')).toHaveValue('synthetic draft');
+  await expect(button(form, 'Save password')).toBeEnabled();
+  expect(attempts).toBe(1);
 });
 
 test('notification bell follows the edge of a right dock', async ({ page }) => {
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
+  const task = await listWithTask(page);
   const bell = page.locator('[data-notification-bell]');
   const before = await bell.boundingBox();
-  await page.evaluate(() => {
-    const panel = document.createElement('div');
-    panel.className = 'planning-detail-panel';
-    panel.style.cssText =
-      'position:fixed;right:0;top:0;width:320px;height:100vh;animation:none;transform:none';
-    document.body.append(panel);
-  });
+  const panel = await openPanel(page, task.title);
+  await expect(panel).toBeVisible();
   await expect
     .poll(async () => (await bell.boundingBox()).x)
     .toBeLessThan(before.x - 300);
-  const panel = await page.locator('.planning-detail-panel').boundingBox();
   const shifted = await bell.boundingBox();
-  expect(shifted.x + shifted.width).toBeLessThan(panel.x);
-  await page.locator('.planning-detail-panel').evaluate((el) => el.remove());
+  expect(shifted.x + shifted.width).toBeLessThan((await panel.boundingBox()).x);
+  await button(panel, 'Close task details').click();
   await expect
     .poll(async () => Math.abs((await bell.boundingBox()).x - before.x))
     .toBeLessThan(2);

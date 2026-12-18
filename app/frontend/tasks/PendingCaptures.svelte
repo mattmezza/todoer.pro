@@ -1,7 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import { appState, toast } from '../state.svelte.js';
-  import { confirmAction } from './confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import { removePendingCapture, syncCaptures } from './capture-queue.js';
   import { listPending } from './offline.js';
 

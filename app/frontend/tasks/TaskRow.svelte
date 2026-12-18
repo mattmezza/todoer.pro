@@ -4,7 +4,7 @@
   import TaskMenu from './TaskMenu.svelte';
   import TaskIndicators from '../TaskIndicators.svelte';
   import { openTask, refresh, appState, toast } from '../state.svelte.js';
-  import { confirmAction } from './confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import {
     archiveTask,
     changeCompletion,

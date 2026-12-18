@@ -10,7 +10,7 @@
   import Capture from './Capture.svelte';
   import MoveDialog from './MoveDialog.svelte';
   import TaskRow from './TaskRow.svelte';
-  import { confirmAction } from './confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import { applyBulk } from './task-actions.js';
 
   let { listId, canWrite = true, showCompleted = false } = $props();

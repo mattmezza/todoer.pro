@@ -1,4 +1,5 @@
 <script>
+  import { confirmAction } from '../confirmation.svelte.js';
   import EmptyState from '../EmptyState.svelte';
   import { onMount } from 'svelte';
   import { api } from '../api.js';
@@ -41,8 +42,8 @@
       rows = await api('/credentials');
     }, 'Credential created.');
   }
-  function revoke(id) {
-    if (confirm('Revoke access for this credential?'))
+  async function revoke(id) {
+    if (await confirmAction('Revoke access for this credential?'))
       run(async () => {
         await api('/credentials/' + encodeURIComponent(id) + '/revoke', 'POST', {});
         rows = await api('/credentials');

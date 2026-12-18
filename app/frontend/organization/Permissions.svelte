@@ -1,7 +1,7 @@
 <script>
   import { api } from '../api.js';
   import { appState, refresh, toast } from '../state.svelte.js';
-  import { confirmAction } from '../tasks/confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
 
   let { kind, item } = $props();
   const id = $props.id();

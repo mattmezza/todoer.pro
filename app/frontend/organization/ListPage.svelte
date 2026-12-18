@@ -1,7 +1,7 @@
 <script>
   import { api } from '../api.js';
   import { appState, refresh, refreshSession, toast } from '../state.svelte.js';
-  import { confirmAction } from '../tasks/confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import TaskList from '../tasks/TaskList.svelte';
   import Loading from '../Loading.svelte';
   import Icon from '../Icon.svelte';

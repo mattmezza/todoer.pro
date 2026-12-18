@@ -1,4 +1,5 @@
 <script>
+  import { confirmAction } from '../confirmation.svelte.js';
   import { onMount } from 'svelte';
   import { api } from '../api.js';
   import { navigate, appState } from '../state.svelte.js';
@@ -305,8 +306,8 @@
             type="button"
             class="secondary"
             disabled={status.busy}
-            onclick={() => {
-              if (confirm('Remove your OpenRouter key?'))
+            onclick={async () => {
+              if (await confirmAction('Remove your OpenRouter key?'))
                 run(async () => {
                   await api(base + '/key', 'DELETE');
                   await loadPolicy();

@@ -3,7 +3,7 @@
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
   import { refresh } from '../state.svelte.js';
-  import { confirmAction } from './confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
 
   let { taskId, onclose } = $props();
   let suggestions = $state([]);

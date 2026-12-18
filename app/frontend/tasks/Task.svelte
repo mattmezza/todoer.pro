@@ -14,7 +14,7 @@
   import ScheduleDialog from './ScheduleDialog.svelte';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
-  import { confirmAction } from './confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import {
     archiveTask,
     changeCompletion,

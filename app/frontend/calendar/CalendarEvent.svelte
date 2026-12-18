@@ -3,7 +3,7 @@
   import TaskMenu from '../tasks/TaskMenu.svelte';
   import TaskIndicators from '../TaskIndicators.svelte';
   import { appState, openTask, refresh, toast } from '../state.svelte.js';
-  import { confirmAction } from '../tasks/confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import { changeCompletion, taskHref, writableList } from '../tasks/task-actions.js';
   import { pixelsAt } from './layout.js';
 

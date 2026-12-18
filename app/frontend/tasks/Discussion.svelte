@@ -5,7 +5,7 @@
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
   import { appState } from '../state.svelte.js';
-  import { confirmAction } from './confirmation.svelte.js';
+  import { confirmAction } from '../confirmation.svelte.js';
   import { taskPath } from './task-actions.js';
 
   let { taskId, onchanged } = $props();

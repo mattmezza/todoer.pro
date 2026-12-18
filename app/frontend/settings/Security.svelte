@@ -1,4 +1,5 @@
 <script>
+  import { confirmAction } from '../confirmation.svelte.js';
   import EmptyState from '../EmptyState.svelte';
   import { onMount } from 'svelte';
   import { api } from '../api.js';
@@ -7,7 +8,6 @@
   import Feedback from './Feedback.svelte';
   import { settingsAction, values } from './actions.svelte.js';
   import { passkey } from '../../assets/passkeys.js';
-  import { reauthenticate } from '../../assets/reauth.js';
 
   const { status, run } = settingsAction();
   const base = '/account';
@@ -30,18 +30,9 @@
   }
   onMount(load);
 
-  async function authorized(path, body, method = 'POST') {
-    try {
-      return await api(path, method, body);
-    } catch (error) {
-      if (error.code !== 'reauthentication_required' || !(await reauthenticate()))
-        throw error;
-      return api(path, method, body);
-    }
-  }
   function action(path, body, message) {
     run(async () => {
-      const result = await authorized(base + path, body);
+      const result = await api(base + path, 'POST', body);
       if (path === '/password') passwordDialog = false;
       if (result.redirect) location.assign(result.redirect);
       else {
@@ -64,7 +55,7 @@
     event.preventDefault();
     const input = values(event.currentTarget);
     run(async () => {
-      const challenge = await authorized(base + '/passkeys/start', input);
+      const challenge = await api(base + '/passkeys/start', 'POST', input);
       const credential = await passkey(challenge.options, true);
       const result = await api(base + '/passkeys/finish', 'POST', {
         challenge_id: challenge.challenge_id,
@@ -85,19 +76,18 @@
   function savePolicy(event) {
     event.preventDefault();
     run(async () => {
-      policy = await authorized('/admin/auth-policy', $state.snapshot(policy), 'PUT');
+      policy = await api('/admin/auth-policy', 'PUT', $state.snapshot(policy));
     }, 'Authentication settings saved.');
   }
-  function downloadCodes() {
+  let codesUrl = $state();
+  $effect(() => {
+    if (!codes.length) return;
     const url = URL.createObjectURL(
       new Blob([codes.join('\n') + '\n'], { type: 'text/plain' }),
     );
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'todoer-recovery-codes.txt';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+    codesUrl = url;
+    return () => URL.revokeObjectURL(url);
+  });
 </script>
 
 {#if available === false}
@@ -196,8 +186,12 @@
         type="button"
         class="secondary"
         disabled={status.busy || signedOut}
-        onclick={() => {
-          if (confirm('Disable your authenticator app? You will need to sign in again.'))
+        onclick={async () => {
+          if (
+            await confirmAction(
+              'Disable your authenticator app? You will need to sign in again.',
+            )
+          )
             action('/totp/disable', {});
         }}
       >
@@ -210,7 +204,7 @@
         disabled={status.busy || signedOut}
         onclick={() =>
           run(async () => {
-            setup = await authorized(base + '/totp/start', {});
+            setup = await api(base + '/totp/start', 'POST', {});
           })}
       >
         Set up authenticator
@@ -227,8 +221,8 @@
             type="button"
             class="secondary"
             disabled={status.busy || signedOut}
-            onclick={() => {
-              if (confirm('Remove this passkey?'))
+            onclick={async () => {
+              if (await confirmAction('Remove this passkey?'))
                 action('/passkeys/remove', { id: key.id }, 'Passkey removed.');
             }}
           >
@@ -252,8 +246,12 @@
       type="button"
       class="secondary"
       disabled={status.busy || signedOut}
-      onclick={() => {
-        if (confirm('Generate new recovery codes? Existing codes will stop working.'))
+      onclick={async () => {
+        if (
+          await confirmAction(
+            'Generate new recovery codes? Existing codes will stop working.',
+          )
+        )
           action('/recovery-codes', {});
       }}
     >
@@ -262,9 +260,9 @@
     {#if codes.length}
       <p>Save these one-time codes somewhere safe.</p>
       <pre>{codes.join('\n')}</pre>
-      <button type="button" class="secondary" onclick={downloadCodes}>
+      <a class="secondary" href={codesUrl} download="todoer-recovery-codes.txt">
         Download recovery codes
-      </button>
+      </a>
       {#if signedOut}<a href="/signin?next=%2Fsettings%2Fsecurity">Sign in again</a>{/if}
     {/if}
   </section>
@@ -286,5 +284,5 @@
     </section>
   {/if}
 {/if}
-<Feedback {status} />
+{#if !passwordDialog}<Feedback {status} />{/if}
 {#if status.error && !security}<button onclick={load}>Retry loading</button>{/if}

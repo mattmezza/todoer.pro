@@ -1,4 +1,5 @@
 <script>
+  import { confirmAction } from '../confirmation.svelte.js';
   import { onMount } from 'svelte';
   import { api } from '../api.js';
   import { appState } from '../state.svelte.js';
@@ -134,37 +135,43 @@
       await load();
     }, 'User access updated.');
   }
-  function billing(event) {
+  async function billing(event) {
     event.preventDefault();
+    const account = user;
     const form = values(event.currentTarget);
     if (
       form.forgive_debt &&
-      !confirm('Record a write-off for this account’s outstanding debt?')
+      !(await confirmAction('Record a write-off for this account’s outstanding debt?'))
     )
       return;
     run(async () => {
-      await api('/api/admin/billing/users/' + encodeURIComponent(user.user_id), 'PUT', {
-        blocked: !!form.blocked,
-        forgive_debt: !!form.forgive_debt,
-        reason: form.reason,
-      });
-      await selectAccount(user.user_id);
+      await api(
+        '/api/admin/billing/users/' + encodeURIComponent(account.user_id),
+        'PUT',
+        {
+          blocked: !!form.blocked,
+          forgive_debt: !!form.forgive_debt,
+          reason: form.reason,
+        },
+      );
+      await selectAccount(account.user_id);
     }, 'Billing restriction saved.');
   }
-  function adjust(event) {
+  async function adjust(event) {
     event.preventDefault();
     const element = event.currentTarget;
+    const account = user;
     const form = values(element);
     if (
-      !user ||
-      !confirm(
+      !account ||
+      !(await confirmAction(
         (screen === 'credits' ? 'Grant' : 'Adjust') +
           ' ' +
           money(micro(form.amount)) +
           ' for ' +
-          accountName(user) +
+          accountName(account) +
           '?',
-      )
+      ))
     )
       return;
     run(
@@ -175,7 +182,7 @@
           /* Keep the reference in memory. */
         }
         await api(base + (screen === 'credits' ? '/grants' : '/adjustments'), 'POST', {
-          user_id: user.user_id,
+          user_id: account.user_id,
           amount_micro: micro(form.amount),
           reason: form.reason,
           reference,
@@ -231,10 +238,12 @@
       await loadModels();
     }, 'Provider controls saved.');
   }
-  function reconcile(event) {
+  async function reconcile(event) {
     event.preventDefault();
     const form = values(event.currentTarget);
-    if (confirm('Reconcile this purchase with the specified Stripe payment?')) {
+    if (
+      await confirmAction('Reconcile this purchase with the specified Stripe payment?')
+    ) {
       run(
         () => api('/api/admin/billing/reconcile', 'POST', form),
         'Payment reconciliation recorded.',
@@ -415,8 +424,8 @@
               type="button"
               class="secondary"
               disabled={status.busy}
-              onclick={() => {
-                if (confirm('Remove ' + model.name + ' from the catalog?'))
+              onclick={async () => {
+                if (await confirmAction('Remove ' + model.name + ' from the catalog?'))
                   run(async () => {
                     await api(base + '/models', 'DELETE', {
                       id: model.id,
@@ -639,8 +648,8 @@
           type="button"
           class="secondary"
           disabled={status.busy}
-          onclick={() => {
-            if (confirm('Release expired AI holds?'))
+          onclick={async () => {
+            if (await confirmAction('Release expired AI holds?'))
               run(async () => {
                 const value = await api(base + '/reconcile', 'POST', {});
                 status.message = 'Released ' + value.released + ' expired holds.';
@@ -653,8 +662,8 @@
           type="button"
           class="secondary"
           disabled={status.busy}
-          onclick={() => {
-            if (confirm('Rotate encryption for stored OpenRouter keys?'))
+          onclick={async () => {
+            if (await confirmAction('Rotate encryption for stored OpenRouter keys?'))
               run(async () => {
                 const value = await api(base + '/keys/rotate', 'POST', {});
                 status.message = 'Keys rotated: ' + value.rotated;
