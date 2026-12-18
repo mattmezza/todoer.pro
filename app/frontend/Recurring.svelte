@@ -46,9 +46,6 @@
   let rows = $derived(
     filter ? model.filter(({ series }) => series.state === filter) : model,
   );
-  let subtitle = $derived(
-    model ? 'Each series keeps one occurrence open at a time.' : '',
-  );
 
   $effect(() => {
     appState.revision;
@@ -156,7 +153,11 @@
 
 <svelte:head><title>Recurring · Todoer</title></svelte:head>
 
-<PageHeader title="Recurring" icon="repeat" {subtitle} />
+<PageHeader
+  title="Recurring"
+  icon="repeat"
+  subtitle="Each series can have one open occurrence at a time."
+/>
 {#if error}
   <p role="alert" class="planning-filter-error">
     {error} <button type="button" onclick={refresh}>Retry</button>
