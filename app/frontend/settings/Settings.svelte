@@ -1,5 +1,6 @@
 <script>
   import Preferences from './Preferences.svelte';
+  import Loading from '../Loading.svelte';
   import Welcome from './Welcome.svelte';
 
   let { path } = $props();
@@ -54,7 +55,7 @@
   <div class="settings-screen-content">
     {#if panel}
       {#await panel}
-        <p role="status">Loading {titles[screen]?.toLowerCase() || 'settings'}…</p>
+        <Loading label="Loading settings" />
       {:then entry}
         {@const Panel = entry.default}
         <Panel {screen} />

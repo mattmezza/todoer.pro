@@ -138,18 +138,9 @@ export class ChaseMotion {
   }
 }
 
-export function welcomeChase() {
-  const desktop = matchMedia(
-    '(min-width: 1024px) and (pointer: fine), (min-width: 1024px) and (pointer: none)',
-  );
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const canvas = document.createElement('canvas');
+export function welcomeChase(canvas, { onphase, onheight, messageTop }) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return { finish: () => Promise.resolve(), remove() {} };
-  canvas.className = 'welcome-chase';
-  canvas.setAttribute('aria-hidden', 'true');
-  canvas.dataset.phase = 'chase';
-  canvas.dataset.complete = 'false';
   const motion = new ChaseMotion(innerWidth);
   const ink = '#aab6c7';
   let frame,
@@ -162,7 +153,12 @@ export function welcomeChase() {
     height = 128,
     landingLift = 0;
   let disposed = false;
-  const enabled = () => !disposed && desktop.matches && !reduced.matches;
+  let phase = 'chase';
+  function setPhase(next) {
+    if (phase === next) return;
+    phase = next;
+    onphase(phase, motion.caughtAt !== null);
+  }
   function resize() {
     // Use the rendered width so a page scrollbar cannot squash thin strokes.
     motion.width = canvas.getBoundingClientRect().width || innerWidth;
@@ -170,12 +166,10 @@ export function welcomeChase() {
     const ratio = Math.max(2, Math.min(devicePixelRatio || 1, 3));
     canvas.width = Math.round(motion.width * ratio);
     height = motion.finishing ? innerHeight : 128;
-    canvas.style.height = `${height}px`;
+    onheight(height);
     canvas.height = Math.round(height * ratio);
-    const message = document.querySelector('[data-welcome-complete]');
-    const messageTop = message?.getBoundingClientRect().top || innerHeight * 0.45;
-    // Leave a calm gap between the completed card and the welcome message.
-    landingLift = Math.max(0, innerHeight - messageTop + 64);
+    // Leave a gap between the completed card and the welcome message.
+    landingLift = Math.max(0, innerHeight - (messageTop?.() ?? innerHeight * 0.45) + 64);
     ctx.setTransform(canvas.width / motion.width, 0, 0, ratio, 0, 0);
   }
   function ellipse(x, y, rx, ry, fill) {
@@ -372,20 +366,17 @@ export function welcomeChase() {
       resolveFinish();
       resolveFinish = null;
     }
-    canvas.dataset.phase = 'done';
+    setPhase('done');
   }
   function tick(now) {
     frame = null;
-    if (!enabled() || document.hidden) return;
+    if (disposed || document.hidden) return;
     const dt = Math.min((now - (last || now)) / 1000, 0.04);
     last = now;
     const wasCaught = motion.caughtAt !== null;
     motion.advance(dt);
-    if (!wasCaught && motion.caughtAt !== null) {
-      canvas.dataset.complete = 'true';
-      confetti();
-    }
-    canvas.dataset.phase = motion.phase;
+    if (!wasCaught && motion.caughtAt !== null) confetti();
+    setPhase(motion.phase);
     ctx.clearRect(0, 0, motion.width, height);
     const celebration =
       motion.caughtAt === null ? 0 : motion.time - motion.caughtAt + 0.001;
@@ -420,49 +411,47 @@ export function welcomeChase() {
     ctx.globalAlpha = 1;
     if (celebration > 1.7) {
       // Freeze the finished scene, leaving time to read before opening the app.
-      canvas.dataset.phase = 'settled';
+      setPhase('settled');
       finishHold = setTimeout(done, 3000);
       return;
     }
-    if (canvas.dataset.phase !== 'done') frame = requestAnimationFrame(tick);
+    if (phase !== 'done') frame = requestAnimationFrame(tick);
   }
-  function sync() {
-    if (frame) cancelAnimationFrame(frame);
+  function pause() {
+    if (frame != null) cancelAnimationFrame(frame);
     frame = null;
     last = null;
-    if (enabled()) {
-      if (!canvas.isConnected) document.body.append(canvas);
-      resize();
-      if (!document.hidden && !['done', 'settled'].includes(canvas.dataset.phase))
-        frame = requestAnimationFrame(tick);
-    } else canvas.remove();
-    if ((!enabled() || document.hidden) && finishPromise) done();
   }
-  desktop.addEventListener('change', sync);
-  reduced.addEventListener('change', sync);
-  document.addEventListener('visibilitychange', sync);
-  window.addEventListener('resize', resize);
-  function remove() {
-    disposed = true;
-    if (frame) cancelAnimationFrame(frame);
-    canvas.remove();
-    desktop.removeEventListener('change', sync);
-    reduced.removeEventListener('change', sync);
-    document.removeEventListener('visibilitychange', sync);
-    window.removeEventListener('resize', resize);
-    window.removeEventListener('pagehide', remove);
-    done();
+  function sync() {
+    pause();
+    if (disposed) return;
+    if (document.hidden) {
+      if (finishPromise) done();
+      return;
+    }
+    resize();
+    if (phase !== 'done' && phase !== 'settled') frame = requestAnimationFrame(tick);
   }
-  window.addEventListener('pagehide', remove, { once: true });
+  const events = new AbortController();
+  const options = { signal: events.signal };
+  document.addEventListener('visibilitychange', sync, options);
+  window.addEventListener('resize', resize, options);
+  window.addEventListener('pagehide', pause, options);
+  window.addEventListener('pageshow', sync, options);
   sync();
   return {
-    remove,
+    remove() {
+      disposed = true;
+      pause();
+      events.abort();
+      done();
+    },
     finish() {
-      if (!enabled() || document.hidden) return Promise.resolve();
+      if (disposed || document.hidden) return Promise.resolve();
       if (finishPromise) return finishPromise;
       motion.finish();
       resize();
-      canvas.dataset.phase = 'catch';
+      setPhase('catch');
       finishPromise = new Promise((resolve) => (resolveFinish = resolve));
       finishTimeout = setTimeout(done, 9000);
       return finishPromise;

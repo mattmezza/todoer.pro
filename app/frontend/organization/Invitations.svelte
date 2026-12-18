@@ -1,4 +1,5 @@
 <script>
+  import EmptyState from '../EmptyState.svelte';
   import { api } from '../api.js';
   import { appState, toast } from '../state.svelte.js';
   import { confirmAction } from '../tasks/confirmation.svelte.js';
@@ -172,7 +173,7 @@
               Revoke
             </button>{/if}
         </li>
-      {:else}<li>No invitations.</li>{/each}
+      {:else}<li><EmptyState inline icon="inbox" title="No invitations." /></li>{/each}
     </ul>
   </section>
 {/if}

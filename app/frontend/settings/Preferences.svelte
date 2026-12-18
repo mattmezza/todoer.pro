@@ -1,8 +1,9 @@
 <script>
-  import { onMount, tick } from 'svelte';
-  import { wireInstallButtons } from '../../assets/pwa.js';
+  import { onMount } from 'svelte';
+  import { install, promptInstall } from '../install.svelte.js';
   import { api } from '../api.js';
   import { appState } from '../state.svelte.js';
+  import { soundEnabled, setSoundEnabled } from '../tasks/completion-sound.js';
   import Icon from '../Icon.svelte';
   import Feedback from './Feedback.svelte';
   import { savePreferences, settingsAction, weekdays } from './actions.svelte.js';
@@ -54,10 +55,6 @@
         duration = account.session_until_sign_out ? 'until_sign_out' : 'thirty_days';
       } else {
         prefs = await api('/notification-preferences');
-        if (screen === 'general') {
-          await tick();
-          wireInstallButtons();
-        }
       }
     });
   }
@@ -185,8 +182,16 @@
       <button class="primary" disabled={status.busy}>Save preferences</button>
     </form>
   </section>
-  <section class="general-settings playful-settings">
+  <section class="general-settings playful-settings" data-play-preferences>
     <h2>A little play</h2>
+    <label class="play-preference-toggle">
+      <input
+        type="checkbox"
+        checked={soundEnabled()}
+        onchange={(e) => setSoundEnabled(e.currentTarget.checked)}
+      />
+      Play a sound when completing tasks on this device
+    </label>
     <label class="play-preference-toggle">
       <input
         type="checkbox"
@@ -217,13 +222,27 @@
       <div class="settings-extra-icon"><Icon name="download" /></div>
       <div class="settings-extra-body">
         <h2>Keep Todoer close</h2>
-        <p data-install-status>
-          Use your browser’s “Install app” or “Add to Home Screen” option for quicker
-          access.
+        <p data-install-status aria-live="polite">
+          {#if install.installed}
+            Todoer is installed and opens as its own app.
+          {:else if install.failed}
+            Use your browser’s Add to Home Screen option to install Todoer.
+          {:else}
+            Use your browser’s “Install app” or “Add to Home Screen” option for quicker
+            access.
+          {/if}
         </p>
-        <button type="button" class="settings-extra-action" data-install-app hidden>
-          Install Todoer
-        </button>
+        {#if install.prompt}
+          <button
+            type="button"
+            class="settings-extra-action"
+            data-install-app
+            disabled={install.busy}
+            onclick={promptInstall}
+          >
+            Install Todoer
+          </button>
+        {/if}
         <details class="settings-install-help">
           <summary>How to install</summary>
           <p>
@@ -452,5 +471,5 @@
     </div>
   </form>
 {/if}
-<Feedback {status} />
+<Feedback kind={!prefs && !account ? 'form' : 'spinner'} {status} />
 {#if status.error && !prefs && !account}<button onclick={load}>Retry loading</button>{/if}

@@ -1,4 +1,5 @@
 <script>
+  import EmptyState from '../EmptyState.svelte';
   import { onMount } from 'svelte';
   import { api } from '../api.js';
   import { appState } from '../state.svelte.js';
@@ -121,11 +122,11 @@
         </details>
       </article>
     {:else}<section class="settings-preference-card settings-empty delivery-empty">
-        <h2>{activeFilter ? 'No matching deliveries' : 'Nothing to send yet'}</h2>
-        <p>
-          Reminders, summaries, and invitations appear here when there’s something to
-          send.
-        </p>
+        <EmptyState
+          icon="paper-plane"
+          title={activeFilter ? 'No matching deliveries' : 'Nothing to send yet'}
+          description="Reminders, summaries, and invitations appear here when there’s something to send."
+        />
       </section>{/each}
   </div>
   {#if cursor || page.next_cursor}<nav

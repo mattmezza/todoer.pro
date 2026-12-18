@@ -1,4 +1,5 @@
 <script>
+  import EmptyState from '../EmptyState.svelte';
   import { onMount } from 'svelte';
   import { api } from '../api.js';
   import { appState } from '../state.svelte.js';
@@ -156,7 +157,9 @@
                 Revoke access
               </button>{/if}
           </li>
-        {:else}<li>No connected tools yet.</li>{/each}
+        {:else}<li>
+            <EmptyState inline icon="link" title="No connected tools yet." />
+          </li>{/each}
       </ul>
     </details>
   {/if}

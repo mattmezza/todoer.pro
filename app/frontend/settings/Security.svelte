@@ -1,7 +1,9 @@
 <script>
+  import EmptyState from '../EmptyState.svelte';
   import { onMount } from 'svelte';
   import { api } from '../api.js';
   import { appState } from '../state.svelte.js';
+  import Dialog from '../Dialog.svelte';
   import Feedback from './Feedback.svelte';
   import { settingsAction, values } from './actions.svelte.js';
   import { passkey } from '../../assets/passkeys.js';
@@ -15,7 +17,7 @@
   let setup = $state();
   let codes = $state([]);
   let signedOut = $state(false);
-  let passwordDialog = $state();
+  let passwordDialog = $state(false);
 
   function load() {
     run(async () => {
@@ -40,6 +42,7 @@
   function action(path, body, message) {
     run(async () => {
       const result = await authorized(base + path, body);
+      if (path === '/password') passwordDialog = false;
       if (result.redirect) location.assign(result.redirect);
       else {
         if (result.recovery_codes) codes = result.recovery_codes;
@@ -111,62 +114,60 @@
       type="button"
       class="secondary"
       disabled={status.busy || signedOut}
-      onclick={() => passwordDialog.showModal()}
+      onclick={() => (passwordDialog = true)}
     >
       {security.has_password ? 'Change password' : 'Set password'}
     </button>
   </section>
-  <dialog
-    class="quick-dialog"
-    bind:this={passwordDialog}
-    aria-label={security.has_password ? 'Change password' : 'Set password'}
-  >
-    <form onsubmit={password}>
-      <h2>{security.has_password ? 'Change password' : 'Set password'}</h2>
-      {#if security.has_password}<label>
-          Current password<input
+  {#if passwordDialog}
+    <Dialog
+      title={security.has_password ? 'Change password' : 'Set password'}
+      onclose={() => (passwordDialog = false)}
+    >
+      <form onsubmit={password}>
+        {#if security.has_password}<label>
+            Current password<input
+              type="password"
+              name="current_password"
+              autocomplete="current-password"
+              required
+            />
+          </label>{/if}
+        <label>
+          New password<input
             type="password"
-            name="current_password"
-            autocomplete="current-password"
+            name="password"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="256"
             required
           />
-        </label>{/if}
-      <label>
-        New password<input
-          type="password"
-          name="password"
-          autocomplete="new-password"
-          minlength="12"
-          maxlength="256"
-          required
-        />
-      </label>
-      <label>
-        Confirm new password<input
-          type="password"
-          name="password_confirmation"
-          autocomplete="new-password"
-          minlength="12"
-          maxlength="256"
-          required
-        />
-      </label>
-      <Feedback {status} />
-      <div class="confirmation-actions">
-        <button
-          type="button"
-          onclick={() => {
-            passwordDialog.querySelector('form').reset();
-            passwordDialog.close();
-          }}
-        >
-          Cancel
-        </button><button class="primary" disabled={status.busy || signedOut}>
-          Save password
-        </button>
-      </div>
-    </form>
-  </dialog>
+        </label>
+        <label>
+          Confirm new password<input
+            type="password"
+            name="password_confirmation"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="256"
+            required
+          />
+        </label>
+        <Feedback {status} />
+        <div class="confirmation-actions">
+          <button
+            type="button"
+            onclick={() => {
+              passwordDialog = false;
+            }}
+          >
+            Cancel
+          </button><button class="primary" disabled={status.busy || signedOut}>
+            Save password
+          </button>
+        </div>
+      </form>
+    </Dialog>{/if}
   <section class="security-card" id="totp">
     <h2>Authenticator app</h2>
     {#if setup}
@@ -234,7 +235,7 @@
             Remove
           </button>
         </li>
-      {:else}<li>No passkeys yet.</li>{/each}
+      {:else}<li><EmptyState inline icon="shield" title="No passkeys yet." /></li>{/each}
     </ul>
     <form onsubmit={addKey}>
       <label>

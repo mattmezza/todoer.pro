@@ -1,5 +1,5 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import {
     appState,
     refreshSession,
@@ -10,11 +10,13 @@
     toast,
   } from './state.svelte.js';
   import { route } from './routes.js';
-  import { setupPwa, wireInstallButtons } from '../assets/pwa.js';
+  import { installedApp, offerInstall } from './install.svelte.js';
+  import Pwa from './Pwa.svelte';
   import Playful from './settings/Playful.svelte';
   import Sidebar from './Sidebar.svelte';
   import Confirmations from './tasks/Confirmations.svelte';
   import PendingCaptures from './tasks/PendingCaptures.svelte';
+  import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
 
   let path = $derived(appState.url.pathname);
@@ -29,7 +31,6 @@
     try {
       await refreshSession();
       if (!appState.session) return;
-      setupPwa(appState.session.account_id, () => location.replace('/signin'));
       if (window.parent !== window) window.parent.postMessage('todoer-panel-ready', '*');
       if (!window.EventSource) return;
       events = new EventSource('/api/v1/events?after=' + appState.session.cursor);
@@ -61,11 +62,13 @@
       path.startsWith('/settings') || path.startsWith('/admin') ? 'settings-page' : '',
       task ? 'dedicated-task-page' : '',
       appState.drawer ? 'navigation-open' : '',
-      panel ? 'planning-detail-open' : '',
+      panel && !task ? 'planning-detail-open' : '',
+      appState.taskDocked ? 'task-settings-docked-open' : '',
+      panel || appState.taskDocked ? 'navigation-collapsed' : '',
+      path === '/search' ? 'search-page' : '',
     ].join(' ');
     document.body.dataset.ready = String(!!appState.session);
     document.body.dataset.list = list ? path.split('/')[2] : '';
-    tick().then(wireInstallButtons);
   });
   $effect(() => {
     document.body.dataset.connected = String(live);
@@ -119,6 +122,8 @@
 <svelte:window
   onclick={click}
   onpopstate={syncUrl}
+  onbeforeinstallprompt={offerInstall}
+  onappinstalled={installedApp}
   onkeydown={keydown}
   ononline={() => {
     appState.online = true;
@@ -135,7 +140,13 @@
   <main
     id="main"
     tabindex="-1"
+    data-timezone={appState.session.prefs.timezone}
     data-workbench={['/plan', '/inbox'].includes(path) ? path.slice(1) : undefined}
+    data-planning-today={['/today', '/upcoming', '/inbox', '/plan', '/search'].includes(
+      path,
+    )
+      ? ''
+      : undefined}
     inert={appState.drawer}
   >
     {#if !appState.online}<p role="status">
@@ -144,7 +155,7 @@
     {#key path}
       <svelte:boundary>
         {#await page}
-          <p role="status" class="muted">Loading…</p>
+          <Loading label="Loading page" />
         {:then screen}
           {@const Screen = screen.default}
           <Screen
@@ -167,14 +178,21 @@
   </main>
   {#if panel && !path.startsWith('/tasks/')}
     {#key panel}
-      {#await import('./tasks/Task.svelte') then module}
+      {#await import('./tasks/Task.svelte')}
+        <aside class="planning-detail-panel" aria-label="Task details">
+          <Loading kind="task" label="Loading task" />
+        </aside>
+      {:then module}
         <module.default id={panel} panel />
       {:catch err}<p role="alert">{err.message}</p>{/await}
     {/key}
   {/if}
   {#if appState.capture}
     <Dialog title="Add a task" onclose={() => (appState.capture = null)}>
-      {#await import('./tasks/Capture.svelte') then module}
+      {#await import('./tasks/Capture.svelte')}<Loading
+          kind="form"
+          label="Loading capture"
+        />{:then module}
         <module.default
           {...appState.capture}
           onsaved={saved}
@@ -184,14 +202,23 @@
     </Dialog>
   {/if}
   {#if appState.search}
-    <Dialog title="Search" onclose={() => (appState.search = false)}>
-      {#await import('./Search.svelte') then module}<module.default modal />{:catch err}<p
-          role="alert"
-        >
+    <Dialog
+      title="Quick search"
+      data-search-dialog
+      variant="search-omnibar"
+      customHeader
+      onclose={() => (appState.search = false)}
+    >
+      {#await import('./Search.svelte')}<Loading
+          label="Loading search"
+        />{:then module}<module.default modal />{:catch err}<p role="alert">
           {err.message}
         </p>{/await}
     </Dialog>
   {/if}
+  {#key appState.session.account_id}
+    <Pwa scope={appState.session.account_id} />
+  {/key}
   <Playful />
   <Confirmations />
   {#if appState.notice}
@@ -218,6 +245,6 @@
   <main class="mx-auto p-8">
     {#if error}<p role="alert">{error}</p>
       <button onclick={start}>Retry</button> <a href="/signin">Sign in</a>
-    {:else}<p role="status">Opening Todoer…</p>{/if}
+    {:else}<Loading label="Opening Todoer" />{/if}
   </main>
 {/if}

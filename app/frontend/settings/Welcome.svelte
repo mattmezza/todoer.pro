@@ -13,7 +13,8 @@
   let selected = $state({ personal: [], work: [] });
   let heading = $state();
   let complete = $state(false);
-  let chase;
+  let chase = $state();
+  let completeMessage = $state();
   const { status, run } = settingsAction();
   const options = [
     ['personal', 'Personal', 'Everyday life, plans, and things to remember.', 'home'],
@@ -51,18 +52,6 @@
   }
   onMount(() => {
     load();
-    let mounted = true;
-    if (appState.session?.prefs.fun_animations) {
-      import('../../assets/welcome-chase.js')
-        .then(({ welcomeChase }) => {
-          if (mounted) chase = welcomeChase();
-        })
-        .catch(() => {});
-    }
-    return () => {
-      mounted = false;
-      chase?.remove();
-    };
   });
 
   async function go(next) {
@@ -93,6 +82,7 @@
         !/[\\\x00-\x1f\x7f]/.test(target) &&
         target.length <= 2048;
       complete = true;
+      await tick();
       await chase?.finish();
       await refreshSession();
       await navigate(
@@ -221,6 +211,19 @@
       {#if status.error}<button onclick={load}>Reload saved progress</button>
         <a href="/inbox">Open the app instead →</a>{/if}
     </section>
-    {#if complete}<p class="welcome-complete" role="status">Your setup is ready.</p>{/if}
+    {#if complete}<p class="welcome-complete" role="status" bind:this={completeMessage}>
+        Your setup is ready.
+      </p>{/if}
   </div>
 </div>
+
+{#if appState.session?.prefs.fun_animations}
+  {#await import('./PlayfulChase.svelte') then module}
+    <module.default
+      bind:this={chase}
+      messageTop={() => completeMessage?.getBoundingClientRect().top}
+    />
+  {:catch}
+    <!-- A loading failure cannot delay onboarding. -->
+  {/await}
+{/if}

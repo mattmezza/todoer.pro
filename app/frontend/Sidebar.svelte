@@ -1,5 +1,7 @@
 <script>
+  import Dropdown from './Dropdown.svelte';
   import { onMount, tick } from 'svelte';
+  import Loading from './Loading.svelte';
   import Icon from './Icon.svelte';
   import Dialog from './Dialog.svelte';
   import { api } from './api.js';
@@ -19,7 +21,15 @@
     session.spaces.find(
       (s) =>
         s.id === list?.workspace_id ||
-        ['/space/' + s.id, '/workspaces/' + s.id].includes(path),
+        [s.id, s.reference].some(
+          (id) =>
+            id &&
+            [
+              '/space/' + id,
+              '/workspaces/' + id,
+              '/workspaces/' + id + '/settings',
+            ].includes(path),
+        ),
     ),
   );
   let lists = $derived(
@@ -29,13 +39,15 @@
         (space ? l.workspace_id === space.id : !l.workspace_id),
     ),
   );
-  let account = $state(),
+  let accountOpen = $state(false),
     nav = $state(),
     about = $state(false),
     drag,
     saving = $state(false);
   let bell = $state(false),
-    unread = $state(0),
+    unread = $derived(appState.unread),
+    arrived = $state(false),
+    bellToggle = $state(),
     bellBox = $state();
   const primary = [
     ['inbox', 'Inbox', 'inbox'],
@@ -68,20 +80,37 @@
     ['admin/audit', 'Audit', 'clock'],
     ['admin/email', 'Email', 'paper-plane'],
   ];
+  let latest,
+    inFlight = false;
   async function count() {
-    if (document.hidden || !navigator.onLine) return;
+    if (document.hidden || !navigator.onLine || inFlight) return;
+    const before = appState.notificationsRevision;
+    inFlight = true;
     try {
       const result = await api('/notifications?limit=1');
-      unread = result.unread;
-      if (navigator.setAppBadge) await navigator.setAppBadge(unread);
-    } catch {}
+      if (before !== appState.notificationsRevision) return;
+      if (latest != null && result.latest_id > latest && result.unread) {
+        arrived = true;
+        appState.notificationsRevision++;
+      }
+      latest = result.latest_id;
+      appState.unread = result.unread;
+    } catch {
+      // A background badge refresh can retry on the next tick.
+    } finally {
+      inFlight = false;
+    }
   }
+  $effect(() => {
+    if (navigator.setAppBadge) navigator.setAppBadge(unread).catch(() => {});
+  });
   onMount(() => {
     count();
-    const timer = setInterval(count, 60000);
+    const timer = setInterval(count, 20000);
     return () => clearInterval(timer);
   });
-  $effect(() => {
+  const build = document.querySelector('meta[name="asset-base"]').content.split('/')[2];
+  let palettes = $derived.by(() => {
     const colors = [
       ...new Set(
         session.lists
@@ -90,29 +119,24 @@
           .map((c) => c.slice(1)),
       ),
     ];
-    const links = [];
-    const build = document.querySelector('meta[name="asset-base"]').content.split('/')[2];
-    while (colors.length) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = '/palette/' + build + '/' + colors.splice(0, 128).join(',');
-      document.head.append(link);
-      links.push(link);
-    }
-    return () => links.forEach((l) => l.remove());
+    const urls = [];
+    while (colors.length)
+      urls.push('/palette/' + build + '/' + colors.splice(0, 128).join(','));
+    return urls;
   });
   $effect(() => {
     appState.url;
-    if (account) account.open = false;
+    accountOpen = false;
     bell = false;
   });
   function outside(e) {
-    if (!account?.contains(e.target)) account.open = false;
     if (!bellBox?.contains(e.target)) bell = false;
   }
   function escape(e) {
-    if (e.key === 'Escape') {
-      account.open = false;
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (bell) bellToggle.focus();
+
+      accountOpen = false;
       bell = false;
       if (appState.drawer) document.getElementById('nav-toggle')?.focus();
     }
@@ -157,7 +181,15 @@
   }
 </script>
 
-<svelte:window onpointerdown={outside} onkeydown={escape} />
+<svelte:head>
+  {#each palettes as href (href)}<link rel="stylesheet" {href} />{/each}
+</svelte:head>
+<svelte:window
+  onpointerdown={outside}
+  onkeydown={escape}
+  ononline={count}
+  onfocus={count}
+/>
 {#snippet links(items)}
   {#each items as [url, label, icon]}
     <a
@@ -316,7 +348,7 @@
                 {#if item}{@render dot(item)}{:else}<span
                     class="list-dot favorite-space-avatar"
                   >
-                    {favorite.title.slice(0, 2).toUpperCase()}
+                    {favorite.title.slice(0, 1).toUpperCase()}
                   </span><span>@{favorite.title}</span>{/if}
               </a>
             {/each}
@@ -325,8 +357,12 @@
       {/if}
     {/if}
   </div>
-  <details class="account-menu" bind:this={account}>
-    <summary aria-label="Open account and workspace menu">
+  <Dropdown
+    class="account-menu"
+    bind:open={accountOpen}
+    summary={{ 'aria-label': 'Open account and workspace menu' }}
+  >
+    {#snippet trigger()}
       <span class="avatar profile-avatar">
         <span>{session.user_name[0]?.toUpperCase()}</span>{#if session.avatar_url}<img
             src={session.avatar_url}
@@ -342,7 +378,7 @@
           {space ? '@' + space.slug : session.account_label}
         </small>
       </span><Icon name="chevrons" />
-    </summary>
+    {/snippet}
     <div class="account-menu-panel">
       <div class="nav-heading">Spaces</div>
       {#each session.spaces.slice(0, 10) as item (item.id)}<a
@@ -358,7 +394,7 @@
       <button
         onclick={() => {
           about = true;
-          account.open = false;
+          accountOpen = false;
         }}
       >
         <Icon name="info" />About
@@ -367,28 +403,41 @@
         <Icon name="logout" />Sign out
       </button>
     </div>
-  </details>
+  </Dropdown>
 </aside>
 <div class="notification-bell" data-notification-bell bind:this={bellBox}>
   <button
+    bind:this={bellToggle}
     class="notification-bell-toggle"
+    class:has-unread={unread > 0}
+    class:notification-arrived={arrived}
+    onanimationend={() => (arrived = false)}
+    aria-controls={bell ? 'notification-popover' : undefined}
     aria-expanded={bell}
-    aria-label="Notifications"
+    aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'}
     data-notification-toggle
     onclick={() => (bell = !bell)}
   >
-    <Icon name="bell" />{#if unread}<span class="notification-badge">{unread}</span>{/if}
+    <Icon name="bell" />{#if unread}<span
+        class="notification-badge"
+        data-notification-badge
+      >
+        {unread > 99 ? '99+' : unread}
+      </span>{/if}
   </button>
-  {#if bell}<section class="notification-popover" id="notification-popover">
-      {#await import('./Notifications.svelte') then module}<module.default
-          compact
-          onread={count}
-        />{/await}
+  {#if bell}<section
+      class="notification-popover"
+      aria-label="Recent notifications"
+      id="notification-popover"
+    >
+      {#await import('./Notifications.svelte')}<Loading label="Loading notifications" />
+      {:then module}<module.default compact />
+      {:catch e}<p role="alert">{e.message}</p>{/await}
     </section>{/if}
 </div>
 {#if about}
   <Dialog title="About Todoer" onclose={() => (about = false)}>
-    {#await api('/capabilities') then data}<p>
+    {#await api('/capabilities')}<Loading label="Loading version" />{:then data}<p>
         Todoer Pro · {data.version}
       </p>{:catch error}<p>{error.message}</p>{/await}
     <a href="https://docs.todoer.pro" target="_blank" rel="noreferrer">Documentation</a>

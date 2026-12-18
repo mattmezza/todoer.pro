@@ -1,3 +1,4 @@
+import { prepareSound, playCompletion } from './completion-sound.js';
 import { api } from '../api.js';
 import { refresh, toast } from '../state.svelte.js';
 import { captureToday } from '../../assets/capture-dates.mjs';
@@ -76,9 +77,11 @@ export async function completionChange(task, complete, forceSubtree, confirmActi
 }
 
 export async function changeCompletion(task, complete, forceSubtree, confirmAction) {
+  if (complete) prepareSound();
   const change = await completionChange(task, complete, forceSubtree, confirmAction);
   if (!change) return;
   const updated = await api(taskPath(task.id), 'PATCH', change);
+  if (complete) playCompletion();
   refresh();
   return updated;
 }

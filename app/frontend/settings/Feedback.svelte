@@ -1,5 +1,6 @@
 <script>
-  let { status } = $props();
+  import Loading from '../Loading.svelte';
+  let { status, kind = 'spinner' } = $props();
 </script>
 
 {#if status.error}
@@ -11,8 +12,8 @@
       </a>
     {/if}
   </p>
-{:else}
-  <p role="status" aria-live="polite">
-    {status.message || (status.busy ? 'Working…' : '')}
-  </p>
+{:else if status.busy}
+  <Loading {kind} label="Working…" />
+{:else if status.message}
+  <p role="status">{status.message}</p>
 {/if}

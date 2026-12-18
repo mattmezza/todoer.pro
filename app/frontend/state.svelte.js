@@ -7,6 +7,9 @@ export const appState = $state({
   capture: null,
   notice: null,
   drawer: false,
+  taskDocked: false,
+  unread: 0,
+  notificationsRevision: 0,
   search: false,
   online: navigator.onLine,
 });
