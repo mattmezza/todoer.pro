@@ -1,7 +1,12 @@
 export async function setupPwa(scope, { onLogout, onWaiting, signal }) {
   if (window.top !== window || !('serviceWorker' in navigator)) return;
   const workers = navigator.serviceWorker;
-  const notify = () => workers.controller?.postMessage({ type: 'SET_SCOPE', scope });
+  let notified;
+  const notify = () => {
+    if (!workers.controller || notified === workers.controller) return;
+    notified = workers.controller;
+    notified.postMessage({ type: 'SET_SCOPE', scope });
+  };
   try {
     const registration = await workers.register('/sw.js', {
       scope: '/',
@@ -12,7 +17,8 @@ export async function setupPwa(scope, { onLogout, onWaiting, signal }) {
     workers.addEventListener(
       'message',
       (event) => {
-        if (event.data?.type === 'ACCOUNT_CLEARED') onLogout();
+        if (event.data?.type === 'ACCOUNT_CLEARED' && event.data.scope === scope)
+          onLogout();
       },
       { signal },
     );

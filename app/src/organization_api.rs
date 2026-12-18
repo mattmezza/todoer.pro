@@ -259,10 +259,11 @@ async fn list(
     h: HeaderMap,
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
-) -> Result<Json<ListHeading>, ApiError> {
+) -> Result<(HeaderMap, Json<ListHeading>), ApiError> {
     let actor = s.auth(&h, false)?;
-    Ok(Json(
-        s.run(move |db| {
+    let headers = super::spa::offline_headers(&h, &actor);
+    let data = s
+        .run(move |db| {
             let id = crate::defaults::resolve(&db.conn, "list", &id)?;
             let info = db.list_info(&actor, &id)?;
             let rank = db.list_permission(&actor, &id)?;
@@ -334,6 +335,6 @@ async fn list(
                 move_destinations,
             })
         })
-        .await?,
-    ))
+        .await?;
+    Ok((headers, Json(data)))
 }

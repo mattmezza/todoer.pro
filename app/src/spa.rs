@@ -36,12 +36,28 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/recurring", get(recurring))
 }
 
-async fn session(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Value>, ApiError> {
+// The three offline reads already have an authenticated actor. Reuse it
+// instead of authenticating again in response middleware.
+pub(super) fn offline_headers(request: &HeaderMap, actor: &str) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    if !request.contains_key(header::AUTHORIZATION)
+        && let Ok(scope) = actor.parse()
+    {
+        headers.insert("x-todoer-account", scope);
+    }
+    headers
+}
+
+async fn session(
+    State(s): State<AppState>,
+    h: HeaderMap,
+) -> Result<(HeaderMap, Json<Value>), ApiError> {
     let actor = s.auth(&h, false)?;
-    Ok(Json(
-        s.run(move |db| super::sidebar_ui::session(db, &actor))
-            .await?,
-    ))
+    let headers = offline_headers(&h, &actor);
+    let data = s
+        .run(move |db| super::sidebar_ui::session(db, &actor))
+        .await?;
+    Ok((headers, Json(data)))
 }
 
 // Read related fields under the same store lock so the editor never mixes
@@ -74,15 +90,16 @@ async fn board(
     State(s): State<AppState>,
     h: HeaderMap,
     Path(id): Path<String>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<(HeaderMap, Json<Value>), ApiError> {
     let actor = s.auth(&h, false)?;
-    Ok(Json(
-        s.run(move |db| {
+    let headers = offline_headers(&h, &actor);
+    let data = s
+        .run(move |db| {
             let id = crate::defaults::resolve(&db.conn, "list", &id)?;
             board_data(db, &actor, &id)
         })
-        .await?,
-    ))
+        .await?;
+    Ok((headers, Json(data)))
 }
 
 fn board_data(db: &Store, actor: &str, id: &str) -> Result<Value, Error> {

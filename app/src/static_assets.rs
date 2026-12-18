@@ -1,4 +1,4 @@
-//! Release-specific URLs keep the entire ES module graph in one browser cache.
+//! Release-specific entry points link to independently fingerprinted resources.
 use super::*;
 
 pub(super) const PALETTE_BASE: &str = concat!("/palette/", env!("TODOER_ASSET_VERSION"), "/");
@@ -11,6 +11,47 @@ pub(super) const SCRIPT_BASE: &str = concat!(
     "/",
     env!("TODOER_SCRIPT_PREFIX")
 );
+
+pub(super) fn style_url() -> &'static str {
+    option_env!("TODOER_BUNDLE_STYLE").unwrap_or(concat!(
+        "/static/",
+        env!("TODOER_ASSET_VERSION"),
+        "/app.css"
+    ))
+}
+
+pub(super) fn numeric_url() -> &'static str {
+    option_env!("TODOER_BUNDLE_NUMERIC").unwrap_or(concat!(
+        "/static/",
+        env!("TODOER_ASSET_VERSION"),
+        "/numeric-mono.woff2"
+    ))
+}
+
+// Only generated, content-addressed names are immutable. In particular, the
+// unversioned site.js and account-auth.js aliases must always revalidate.
+pub(super) fn hashed_bundle(path: &str) -> bool {
+    let Some((name, ext)) = path
+        .strip_prefix("/assets/bundles/")
+        .and_then(|file| file.rsplit_once('.'))
+    else {
+        return false;
+    };
+    let Some((stem, hash)) = name.rsplit_once('-') else {
+        return false;
+    };
+    !stem.contains('/')
+        && match ext {
+            "js" => {
+                hash.len() == 8
+                    && hash
+                        .bytes()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            }
+            "css" | "woff2" => hash.len() == 16 && hash.bytes().all(|c| c.is_ascii_hexdigit()),
+            _ => false,
+        }
+}
 
 pub(super) fn fingerprinted_image(filename: &str) -> Option<&'static str> {
     // Direct Cargo builds without the Node assets step retain revalidating aliases.
@@ -59,7 +100,12 @@ pub(super) fn directory() -> &'static str {
     }
 }
 
+#[cfg(test)]
 pub(super) fn version_html(html: &str) -> String {
+    version_page(html, "")
+}
+
+fn version_page(html: &str, destination: &str) -> String {
     // Only asset attributes are rewritten. Task text and user-provided URLs keep
     // their meaning; installation metadata retains its revalidating public URL.
     let mut result = html.to_owned();
@@ -71,7 +117,11 @@ pub(super) fn version_html(html: &str) -> String {
             output.push_str(&rest[..start]);
             let path = rest[end..].split('"').next().unwrap_or_default();
             let filename = path.split(['?', '#']).next().unwrap_or_default();
-            if let Some(url) = fingerprinted_image(filename) {
+            let fingerprinted = match filename {
+                "app.css" => Some(style_url()),
+                _ => fingerprinted_image(filename),
+            };
+            if let Some(url) = fingerprinted {
                 output.push_str(&attribute[..attribute.len() - "/assets/".len()]);
                 output.push_str(url);
                 rest = &rest[end + filename.len()..];
@@ -117,24 +167,50 @@ pub(super) fn version_html(html: &str) -> String {
             )
         })
         .collect::<String>();
-    let font = if html.contains("data-font=\"inter\"") {
-        "inter"
+    let (font, url) = if html.contains("data-font=\"inter\"") {
+        ("inter", option_env!("TODOER_BUNDLE_INTER"))
     } else {
-        "geist"
+        ("geist", option_env!("TODOER_BUNDLE_GEIST"))
     };
+    let font_url = url
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("{BASE}fonts/{font}-latin-wght-normal.woff2"));
     let font_preload = format!(
-        "<link rel=\"preload\" as=\"font\" href=\"{BASE}fonts/{font}-latin-wght-normal.woff2\" type=\"font/woff2\" crossorigin>"
+        "<link rel=\"preload\" as=\"font\" href=\"{font_url}\" type=\"font/woff2\" crossorigin>"
     );
+    let mut modules = String::new();
+    if html.contains("src=\"/assets/site.js\"")
+        && let Some(imports) = option_env!("TODOER_BUNDLE_PRELOAD")
+    {
+        let path = destination.split('?').next().unwrap_or_default();
+        // These are preload hints only. The Svelte router decides what mounts.
+        let screen = match path {
+            "/inbox" | "/today" | "/upcoming" | "/recurring" => {
+                option_env!("TODOER_BUNDLE_PLANNING")
+            }
+            "/plan" => option_env!("TODOER_BUNDLE_CALENDAR"),
+            "/search" => option_env!("TODOER_BUNDLE_SEARCH"),
+            p if p.starts_with("/lists/") => option_env!("TODOER_BUNDLE_LISTPAGE"),
+            p if p.starts_with("/tasks/") => option_env!("TODOER_BUNDLE_TASK"),
+            _ => None,
+        };
+        for url in imports
+            .split(',')
+            .chain(screen.into_iter().flat_map(|s| s.split(',')))
+        {
+            modules.push_str(&format!("<link rel=\"modulepreload\" href=\"{url}\">"));
+        }
+    }
     result.replacen(
         "</head>",
         &format!(
-            "{palette}{font_preload}<meta name=\"asset-base\" content=\"{SCRIPT_BASE}\"></head>"
+            "{palette}{font_preload}{modules}<meta name=\"asset-base\" content=\"{SCRIPT_BASE}\"></head>"
         ),
         1,
     )
 }
 
-pub(super) async fn version_response(mut response: Response) -> Response {
+pub(super) async fn version_response(mut response: Response, destination: &str) -> Response {
     if !response
         .headers()
         .get(header::CONTENT_TYPE)
@@ -147,7 +223,7 @@ pub(super) async fn version_response(mut response: Response) -> Response {
     match axum::body::to_bytes(body, usize::MAX).await {
         Ok(bytes) => {
             let html = String::from_utf8_lossy(&bytes);
-            *response.body_mut() = axum::body::Body::from(version_html(&html));
+            *response.body_mut() = axum::body::Body::from(version_page(&html, destination));
             response.headers_mut().remove(header::CONTENT_LENGTH);
         }
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -174,6 +250,26 @@ mod tests {
                 format!("{SCRIPT_BASE}site.js"),
                 StatusCode::OK,
                 "public, max-age=31536000, immutable",
+            ),
+            (
+                style_url().to_owned(),
+                StatusCode::OK,
+                "public, max-age=31536000, immutable",
+            ),
+            (
+                numeric_url().to_owned(),
+                StatusCode::OK,
+                "public, max-age=31536000, immutable",
+            ),
+            (
+                "/assets/bundles/site.js".into(),
+                StatusCode::OK,
+                "public, no-cache",
+            ),
+            (
+                "/assets/bundles/chunk-AAAAAAAA.js".into(),
+                StatusCode::NOT_FOUND,
+                "no-store",
             ),
             (
                 format!("{BASE}numeric-mono.woff2"),
@@ -230,6 +326,69 @@ mod tests {
                 .unwrap();
             assert_eq!(response.status(), status, "{path}");
             assert_eq!(response.headers()[header::CACHE_CONTROL], policy, "{path}");
+        }
+    }
+
+    #[test]
+    fn preload_only_the_current_screen_and_static_dependencies() {
+        let shell = r#"<head><script type="module" src="/assets/site.js"></script></head>"#;
+        let Some(planning) = option_env!("TODOER_BUNDLE_PLANNING") else {
+            return;
+        };
+        let inbox = version_page(shell, "/inbox?task=sample");
+        for path in planning.split(',') {
+            assert!(hashed_bundle(path));
+            assert_eq!(inbox.matches(path).count(), 1, "{path}");
+        }
+        assert!(inbox.contains("/Planning-"));
+        assert!(!inbox.contains("/Calendar-"));
+        assert!(!inbox.contains("/MoveDialog-"));
+        let plan = version_page(shell, "/plan");
+        assert!(plan.contains("/Calendar-"));
+        assert!(!plan.contains("/Planning-"));
+        assert!(!version_page("<head></head>", "/plan").contains("modulepreload"));
+    }
+
+    #[tokio::test]
+    async fn select_precompressed_files_and_vary_identity_as_well() {
+        use tower::ServiceExt;
+        let Some(url) = option_env!("TODOER_BUNDLE_STYLE") else {
+            return;
+        };
+        let app = router(AppState::new(
+            Arc::new(Mutex::new(Store::memory().unwrap())),
+            "synthetic-compression-test-token".into(),
+            "http://127.0.0.1:8092".into(),
+        ));
+        for (accept, suffix) in [("br", ".br"), ("gzip", ".gz"), ("identity", "")] {
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(url)
+                        .header(header::ACCEPT_ENCODING, accept)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()[header::VARY], "accept-encoding");
+            if suffix.is_empty() {
+                assert!(!response.headers().contains_key(header::CONTENT_ENCODING));
+            } else {
+                assert_eq!(response.headers()[header::CONTENT_ENCODING], accept);
+            }
+            let file = format!(
+                "{}{}{suffix}",
+                directory(),
+                url.strip_prefix("/assets").unwrap()
+            );
+            let expected = std::fs::read(file).unwrap();
+            let actual = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert!(actual.as_ref() == expected, "{accept}");
         }
     }
 
@@ -301,7 +460,7 @@ mod tests {
             "<head><script src=\"/assets/site.js\"></script><link href=\"/assets/app.css\"><link href=\"/assets/manifest.webmanifest\"></head><img src=\"/assets/icon192-v2.png\"><p>/assets/site.js</p>",
         );
         assert!(html.contains(&format!("src=\"{SCRIPT_BASE}site.js\"")));
-        assert!(html.contains(&format!("href=\"{BASE}app.css\"")));
+        assert!(html.contains(&format!("href=\"{}\"", style_url())));
         assert!(html.contains("href=\"/assets/manifest.webmanifest\""));
         let image = fingerprinted_image("icon192-v2.png")
             .map(str::to_owned)

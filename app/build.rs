@@ -13,6 +13,12 @@ fn main() {
     };
     println!("cargo:rustc-env=TODOER_SCRIPT_PREFIX={script_prefix}");
     println!("cargo:rustc-env=TODOER_BUNDLED_ENTRIES={bundled_entries}");
+    if let Ok(index) = std::fs::read_to_string("assets/bundles/assets.txt") {
+        for line in index.lines() {
+            let (key, url) = line.split_once('=').expect("asset index entry");
+            println!("cargo:rustc-env=TODOER_BUNDLE_{key}={url}");
+        }
+    }
     for (filename, variable) in [
         ("icons.svg", "TODOER_ICONS_URL"),
         ("icon192-v2.png", "TODOER_ICON_URL"),

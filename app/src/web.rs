@@ -352,10 +352,17 @@ pub fn router(state: AppState) -> Router {
         )
         .nest_service(
             static_assets::BASE.trim_end_matches('/'),
-            ServeDir::new(static_assets::directory()),
+            ServeDir::new(static_assets::directory())
+                .precompressed_br()
+                .precompressed_gzip(),
         )
         .route("/assets/manifest.webmanifest", get(static_assets::manifest))
-        .nest_service("/assets", ServeDir::new(static_assets::directory()))
+        .nest_service(
+            "/assets",
+            ServeDir::new(static_assets::directory())
+                .precompressed_br()
+                .precompressed_gzip(),
+        )
         .nest_service("/legacy-assets", ServeDir::new("app/assets/icons"))
         .layer(DefaultBodyLimit::max(128 * 1024))
         .merge(spa::routes())
@@ -1223,21 +1230,9 @@ async fn response_security(
         .unwrap_or_else(|| "/".into());
     let versioned_asset = req.uri().path().starts_with(static_assets::BASE)
         || req.uri().path().starts_with(static_assets::PALETTE_BASE)
+        || static_assets::hashed_bundle(req.uri().path())
         || req.uri().path() == env!("TODOER_ICONS_URL")
         || req.uri().path() == env!("TODOER_ICON_URL");
-    // Only selected list reads may be stored for offline browser access.
-    // Never attach a browser scope to requests carrying agent credentials.
-    let path = req.uri().path();
-    let offline_account = if method == "GET"
-        && !req.headers().contains_key(header::AUTHORIZATION)
-        && (path == "/api/v1/session"
-            || path.starts_with("/api/v1/organization/lists/")
-            || (path.starts_with("/api/v1/lists/") && path.ends_with("/board")))
-    {
-        s.auth(req.headers(), false).ok()
-    } else {
-        None
-    };
     let public_asset =
         req.uri().path().starts_with("/assets/") || req.uri().path() == "/favicon.ico";
     let browser_page = method == "GET"
@@ -1280,13 +1275,15 @@ async fn response_security(
         "{}",
         json!({"event":"http","request_id":request_id,"method":method,"status":res.status().as_u16(),"duration_ms":started.elapsed().as_millis()})
     );
-    if let Some(account) = offline_account
-        && res.status().is_success()
-        && let Ok(value) = account.parse()
-    {
-        res.headers_mut().insert("x-todoer-account", value);
-    }
     let cacheable = res.status().is_success() || res.status() == StatusCode::NOT_MODIFIED;
+    // ServeDir negotiates precompressed files before CompressionLayer. Include
+    // the identity response too so intermediaries key both variants correctly.
+    if (versioned_asset || public_asset) && cacheable {
+        res.headers_mut().insert(
+            header::VARY,
+            header::HeaderValue::from_static("accept-encoding"),
+        );
+    }
     let cache_policy = if versioned_asset && cacheable {
         "public, max-age=31536000, immutable"
     } else if public_asset && cacheable {
@@ -1300,7 +1297,7 @@ async fn response_security(
         "x-todoer-build",
         env!("TODOER_ASSET_VERSION").parse().unwrap(),
     );
-    res = static_assets::version_response(res).await;
+    res = static_assets::version_response(res, &destination).await;
     res.headers_mut()
         .insert("x-content-type-options", "nosniff".parse().unwrap());
     res.headers_mut()
@@ -1330,7 +1327,10 @@ async fn service_worker() -> impl IntoResponse {
                 "/",
             ),
         ],
-        include_str!("../assets/sw.js").replace("__TODOER_BUILD__", env!("TODOER_ASSET_VERSION")),
+        include_str!("../assets/sw.js")
+            .replace("__TODOER_BUILD__", env!("TODOER_ASSET_VERSION"))
+            .replace("__TODOER_STYLE__", static_assets::style_url())
+            .replace("__TODOER_NUMERIC__", static_assets::numeric_url()),
     )
 }
 

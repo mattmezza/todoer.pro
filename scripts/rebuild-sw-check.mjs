@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const build = 'a'.repeat(64);
-const workerSource = (await readFile('app/assets/sw.js', 'utf8')).replaceAll('__TODOER_BUILD__', build);
+const workerSource = (await readFile('app/assets/sw.js', 'utf8')).replaceAll('__TODOER_BUILD__', build)
+  .replaceAll('__TODOER_STYLE__', '/assets/bundles/app-0123456789abcdef.css')
+  .replaceAll('__TODOER_NUMERIC__', '/assets/bundles/numeric-mono-0123456789abcdef.woff2');
 const assetBase = `/static/${build}/`;
 const handlers = new Map();
 const notices = [], opened = [];
@@ -66,6 +68,12 @@ let offline = false;
 let redirectedURL;
 let automaticActivations = 0;
 let claims = 0;
+const requests = [];
+const messages = [];
+let replyBuild = build;
+let status = 200;
+let hold;
+const metadata = 'todoer-offline-meta-v1';
 const keyOf = (request) => typeof request === 'string' ? request : request.url;
 const cacheStore = (name) => {
   if (!stores.has(name)) stores.set(name, new Map());
@@ -75,7 +83,10 @@ const cacheStore = (name) => {
       if (name === 'todoer-offline-meta-v1') return pageScope ? new Response(pageScope) : undefined;
       return entries.get(keyOf(request))?.clone();
     },
-    put: async (request, response) => entries.set(keyOf(request), response),
+    put: async (request, response) => {
+      if (name === metadata) pageScope = await response.clone().text();
+      entries.set(keyOf(request), response);
+    },
     delete: async (request) => entries.delete(keyOf(request)),
     keys: async () => [...entries.keys()],
   };
@@ -84,7 +95,10 @@ const pageContext = vm.createContext({
   URL, Promise, Map, Response,
   caches: {
     open: async (name) => cacheStore(name),
-    delete: async (name) => stores.delete(name),
+    delete: async (name) => {
+      if (name === metadata) pageScope = null;
+      return stores.delete(name);
+    },
     keys: async () => [...stores.keys()],
     match: async (request) => {
       for (const entries of stores.values()) {
@@ -94,10 +108,19 @@ const pageContext = vm.createContext({
     },
   },
   fetch: async (req) => {
+    requests.push(keyOf(req));
     if (offline) throw Error('Offline fixture');
+    if (hold) {
+      const wait = hold;
+      hold = null;
+      await wait;
+    }
+    if (/\/(assets|static)\//.test(keyOf(req))) return new Response('public asset', {
+      status, headers: { 'X-Todoer-Build': replyBuild, 'Cache-Control': 'public, max-age=31536000, immutable' },
+    });
     const data = req.url?.includes('/api/');
     const response = new Response(data ? '{"tasks":[]}' : '<main id="main">Synthetic offline page</main>', {
-      headers: { 'Content-Type': data ? 'application/json' : 'text/html', 'X-Todoer-Account': pageScope, 'X-Todoer-Build': build },
+      status, headers: { 'Content-Type': data ? 'application/json' : 'text/html', 'X-Todoer-Account': pageScope, 'X-Todoer-Build': replyBuild },
     });
     if (redirectedURL) Object.defineProperties(response, {
       redirected: { value: true }, url: { value: redirectedURL },
@@ -109,7 +132,10 @@ const pageContext = vm.createContext({
     addEventListener: (name, fn) => pageHandlers.set(name, fn),
     registration: { active: {} },
     skipWaiting: async () => { automaticActivations++; },
-    clients: { claim: async () => { claims++; } },
+    clients: {
+      claim: async () => { claims++; },
+      matchAll: async () => [{ id: 'other-tab', postMessage: (data) => messages.push(data) }],
+    },
   },
 });
 vm.runInContext(workerSource, pageContext);
@@ -162,3 +188,81 @@ await listPage();
 offline = true;
 assert.equal((await listPage()).status, 503);
 console.log('Service worker verified list snapshots, redirects and account isolation');
+
+async function message(type, scope, path = '/inbox') {
+  let work;
+  pageHandlers.get('message')({
+    source: { id: 'synthetic-client', url: 'https://tasks.example.invalid' + path },
+    data: { type, scope }, waitUntil: (value) => { work = value; },
+  });
+  await work;
+}
+offline = false;
+redirectedURL = undefined;
+const previous = 'b'.repeat(64);
+const chunk = '/assets/bundles/Planning-ABCDEF12.js';
+const entry = assetBase + 'bundles/site.js';
+replyBuild = previous;
+await pageFetch(entry);
+await pageFetch(chunk);
+offline = true;
+const count = requests.length;
+assert.equal((await pageFetch(chunk)).status, 200, 'an unchanged content hash survives a release');
+assert.equal(requests.length, count, 'no fetch on a warm hit');
+assert.equal((await pageFetch(entry)).status, 503, 'mismatched release never fills a versioned entry');
+assert.equal((await pageFetch(chunk.replace('12', '13'))).status, 503, 'a changed hash misses');
+assert.equal(await pageFetch('/assets/bundles/site.js'), undefined);
+assert.equal(await pageFetch(chunk + '?x=1'), undefined);
+offline = false;
+replyBuild = build;
+await pageFetch(entry);
+await listPage();
+const beforeScope = requests.length;
+await message('SET_SCOPE', pageScope, '/lists/example');
+assert.equal(requests.length, beforeScope, 'a controlled list load does not refetch the document');
+await pageFetch(board);
+await message('SET_SCOPE', 'second-user');
+assert.ok(![...stores.keys()].some((k) => k.startsWith('todoer-page-')));
+assert.equal(messages.at(-1).scope, 'redirect-synthetic-user');
+await pageFetch(board);
+offline = true;
+await assert.rejects(pageFetch(board, { 'X-Todoer-Account': 'redirect-synthetic-user' }));
+assert.deepEqual(await (await pageFetch(board, { 'X-Todoer-Account': 'second-user' })).json(), { tasks: [] });
+offline = false;
+for (const denied of [401, 403, 404, 'signin']) {
+  await listPage();
+  await pageFetch('/api/v1/session');
+  await pageFetch(board);
+  if (denied === 'signin') redirectedURL = 'https://tasks.example.invalid/signin?next=/lists/example';
+  else status = denied;
+  await pageFetch('/api/v1/organization/lists/example');
+  redirectedURL = undefined;
+  status = 200;
+  offline = true;
+  await assert.rejects(pageFetch(board));
+  await assert.rejects(pageFetch('/api/v1/session'));
+  assert.equal((await listPage()).status, 503);
+  offline = false;
+}
+let release;
+hold = new Promise((resolve) => { release = resolve; });
+const delayed = pageFetch(board);
+await message('CLEAR_SCOPE', 'second-user');
+assert.equal(pageScope, null);
+assert.equal(messages.at(-1).type, 'ACCOUNT_CLEARED');
+await message('SET_SCOPE', 'second-user');
+release();
+await delayed;
+offline = true;
+await assert.rejects(pageFetch(board), 'an older in-flight read cannot refill a cleared account');
+assert.equal((await pageFetch(entry)).status, 200, 'public assets survive logout');
+offline = false;
+await pageFetch(board);
+await cacheStore('todoer-static-' + 'c'.repeat(64)).put('old', new Response('old'));
+await cacheStore('todoer-static-' + previous).put('previous', new Response('previous'));
+await cacheStore('todoer-page-' + previous + '-user').put('old', new Response('private'));
+await lifecycle('activate');
+assert.deepEqual([...stores.keys()].filter((name) => name.startsWith('todoer-static-')),
+  ['todoer-static-' + build, 'todoer-static-' + previous]);
+assert.ok(!stores.has('todoer-page-' + previous + '-user'));
+console.log('Verified warm reads, release changes, account switches, revocation and delayed logout responses');
