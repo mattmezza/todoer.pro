@@ -18,6 +18,7 @@
 @import '../frontend/discovery.css';
 @import '../frontend/calendar.css';
 @import '../frontend/settings/settings.css';
+@import '../frontend/settings/welcome.css';
 @source '../frontend';
 @source '../src';
 @source "../templates";
@@ -57,10 +58,10 @@
 :root:has(#main[data-corners='large']) {
   --corner-scale: 1.6;
 }
-:root:has(#navigation[data-theme='light']) {
+:root:has(:is(#navigation, .welcome-shell)[data-theme='light']) {
   color-scheme: light;
 }
-:root:has(#navigation[data-theme='dark']) {
+:root:has(:is(#navigation, .welcome-shell)[data-theme='dark']) {
   color-scheme: dark;
 }
 * {
@@ -4084,7 +4085,7 @@ main > .page-heading h1,
   outline: 2px solid var(--accent) !important;
   outline-offset: 2px;
 }
-:is(.welcome-choice, .appearance-font):has(input:focus-visible) {
+.appearance-font:has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -4595,345 +4596,6 @@ main.auth-shell {
   height: 40px;
   margin: 0 auto 16px;
   opacity: 0.65;
-}
-
-/* Two small choices, with the hierarchy taught through their destinations. */
-.welcome-page {
-  min-height: 100dvh;
-  background: radial-gradient(ellipse at 85% 8%, #253e593d, transparent 65%), var(--bg);
-}
-.welcome-shell {
-  max-width: 1040px;
-  margin: 0 auto !important;
-  padding: max(28px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 120px
-    max(32px, env(safe-area-inset-left));
-}
-.welcome-top {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  margin-bottom: 40px;
-}
-.welcome-content {
-  width: 100%;
-  max-width: 680px;
-  margin: 0 auto;
-}
-.welcome-progress {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 12px;
-  margin-bottom: 22px;
-}
-.welcome-progress span {
-  margin-right: 8px;
-}
-.welcome-progress i {
-  width: 22px;
-  height: 3px;
-  background: var(--field);
-  border-radius: calc(4px * var(--corner-scale));
-}
-.welcome-progress i.active {
-  background: var(--accent);
-}
-.welcome-content h1 {
-  font: 600 clamp(30px, 3.6vw, 42px)/1.15 var(--font-sans);
-  letter-spacing: -1px;
-  margin: 0;
-  text-wrap: balance;
-}
-.welcome-intro {
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.65;
-  margin: 18px 0 30px;
-  max-width: 480px;
-}
-.welcome-content form {
-  display: grid;
-  gap: 20px;
-}
-.welcome-choices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-.welcome-choice {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 26px;
-  background:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--accent) 7%, transparent),
-      transparent 75%
-    ),
-    var(--field);
-  border: 1px solid transparent;
-  border-radius: calc(14px * var(--corner-scale));
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-  min-width: 0;
-}
-.welcome-choice:hover {
-  background:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--accent) 10%, transparent),
-      transparent 75%
-    ),
-    var(--hover);
-}
-.welcome-choice:has(input:checked) {
-  background:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--accent) 16%, transparent),
-      color-mix(in srgb, var(--accent) 4%, transparent)
-    ),
-    var(--field);
-  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
-}
-.welcome-choice input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  margin: 0;
-}
-.welcome-choice strong {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 18px;
-  font-size: 16px;
-  font-weight: 600;
-}
-.welcome-choice small {
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.5;
-}
-.welcome-choice-mark {
-  position: absolute;
-  right: 17px;
-  top: 20px;
-  width: 17px;
-  height: 17px;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
-  border-radius: calc(5px * var(--corner-scale));
-  color: transparent;
-  font-size: 12px;
-}
-.welcome-choice:has(input:checked) .welcome-choice-mark {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: white;
-}
-.welcome-destination {
-  font: 11px/1.5 var(--font-mono, monospace);
-  color: var(--muted);
-  margin-top: auto;
-  overflow-wrap: anywhere;
-}
-.welcome-hint {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 0;
-}
-.welcome-continue {
-  min-height: 46px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  border-radius: calc(10px * var(--corner-scale));
-  width: 100%;
-}
-[data-welcome-list-groups] {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 24px;
-}
-.welcome-list-group {
-  border: 0;
-  padding: 0;
-  min-width: 0;
-  margin: 0;
-}
-.welcome-list-group:last-child {
-  margin-bottom: 0;
-}
-.welcome-list-group > legend {
-  font: 13px/1.5 var(--font-mono, monospace);
-  color: var(--muted);
-  margin-bottom: 12px;
-}
-.welcome-list-choices {
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-.welcome-list-choices .welcome-choice {
-  padding: 18px 20px;
-  gap: 8px;
-}
-.welcome-list-choices .welcome-choice strong {
-  font-size: 14px;
-}
-.welcome-list-choices .welcome-choice small {
-  display: none;
-}
-.welcome-list-choices .welcome-choice-mark {
-  top: 21px;
-  right: 18px;
-}
-.welcome-list-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.swatch-blue {
-  background: #60a5fa;
-}
-.swatch-violet {
-  background: #a78bfa;
-}
-.swatch-green {
-  background: #34d399;
-}
-.swatch-amber {
-  background: #fbbf24;
-}
-.swatch-pink {
-  background: #f472b6;
-}
-.welcome-custom {
-  margin-top: 14px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.welcome-custom summary {
-  width: fit-content;
-  cursor: pointer;
-}
-.welcome-custom label {
-  display: grid;
-  gap: 8px;
-  margin-top: 14px;
-}
-.welcome-custom input {
-  width: 100%;
-  padding: 12px 14px;
-  border-radius: calc(10px * var(--corner-scale));
-  background: var(--field);
-}
-.welcome-later,
-.welcome-back {
-  color: var(--muted);
-  font-size: 13px;
-}
-.welcome-back {
-  justify-self: start;
-}
-.welcome-chase {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 128px;
-  pointer-events: none;
-  z-index: 4;
-}
-.welcome-complete {
-  position: fixed;
-  top: 45%;
-  left: 24px;
-  right: 24px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 17px;
-}
-.welcome-shell[data-ready='true'] .welcome-content {
-  animation: welcome-depart 0.55s cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-.welcome-shell[data-ready='true'] .welcome-complete {
-  animation: welcome-arrive 0.5s 0.55s both;
-}
-@keyframes welcome-depart {
-  to {
-    opacity: 0;
-    transform: translateY(60px);
-  }
-}
-@keyframes welcome-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@media (max-width: 640px) {
-  .welcome-shell {
-    padding: 24px max(20px, env(safe-area-inset-right)) 40px
-      max(20px, env(safe-area-inset-left));
-  }
-  .welcome-top {
-    margin-bottom: 40px;
-  }
-  .welcome-choice {
-    padding: 18px;
-  }
-  .welcome-choice small {
-    font-size: 12px;
-  }
-  .welcome-list-choices {
-    grid-template-columns: 1fr;
-  }
-  .welcome-list-choices .welcome-choice small {
-    display: none;
-  }
-  .welcome-content h1 {
-    font-size: 32px;
-  }
-  .welcome-chase {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .welcome-choice {
-    transition: none;
-  }
-  .welcome-shell[data-ready='true'] .welcome-content {
-    animation: none;
-    opacity: 0;
-  }
-  .welcome-shell[data-ready='true'] .welcome-complete {
-    animation: none;
-  }
-  .welcome-chase {
-    display: none;
-  }
 }
 
 /* Secondary settings use the same compact card and action treatment. */
@@ -5711,7 +5373,7 @@ form[data-load-failed],
   margin-left: 0;
 }
 
-body:has(#navigation[data-font='inter']) {
+body:has(:is(#navigation, .welcome-shell)[data-font='inter']) {
   --font-sans: 'Todoer Numeric', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 .appearance-font {

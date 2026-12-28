@@ -5,13 +5,13 @@ async function enter(page) {
   await page.getByRole('button', { name: 'Enter development workspace' }).click();
   await page.goto('/welcome');
   // A previous scenario may have left a resumable draft.
-  const back = page.locator('[data-welcome-back]');
-  await expect(page.locator('[data-welcome-loading]')).toBeHidden();
+  const back = page.getByRole('button', { name: 'Back' });
+  await expect(page.getByRole('button', { name: /^(Continue|Back)$/ })).toBeVisible();
   if (await back.isVisible()) await back.click();
-  const form = page.locator('[data-welcome-setup]');
-  await expect(form).toBeVisible();
-  for (const input of await form.locator('input').all()) await input.uncheck();
-  return form;
+  const setup = page.getByRole('region', { name: 'Choose your spaces' });
+  await expect(setup).toBeVisible();
+  for (const input of await setup.getByRole('checkbox').all()) await input.uncheck();
+  return setup;
 }
 async function inventory(page) {
   return (await (await page.request.get('/api/v1/lists')).json()).map((l) => l.id).sort();
@@ -26,24 +26,47 @@ test('two-question welcome defers creation, resumes, and safely retries completi
   await expect(
     form.getByRole('button', { name: 'Continue', exact: true }),
   ).toBeDisabled();
-  await form.getByRole('checkbox', { name: 'Personal', exact: false }).check();
-  await form.getByRole('checkbox', { name: 'Work', exact: false }).check();
+  const preview = page.getByRole('region', { name: 'Workspace preview' });
+  const personalChoice = form.getByRole('checkbox', { name: 'Personal' });
+  await personalChoice.focus();
+  await personalChoice.press('Space');
+  await expect(personalChoice).toBeChecked();
+  await expect(preview.getByRole('heading', { name: 'Work', exact: true })).toHaveCount(
+    0,
+  );
+  await form.getByRole('checkbox', { name: 'Work', exact: true }).check();
   await page.screenshot({
     path: '.local/rebuild/welcome-desktop.png',
     fullPage: true,
     animations: 'disabled',
   });
   await form.getByRole('button', { name: 'Continue', exact: true }).click();
-  const lists = page.locator('[data-welcome-lists]');
+  const lists = page.getByRole('region', { name: 'Add your first lists' });
   await expect(lists).toBeVisible();
+  await expect(lists.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(
+    page.getByRole('list', { name: 'Setup progress' }).locator('[aria-current="step"]'),
+  ).toHaveText('2 Lists');
   expect(await inventory(page)).toEqual(original);
   await page.reload();
   await expect(lists).toBeVisible();
-  const personal = lists.getByRole('group', { name: '@personal', exact: true });
-  const work = lists.getByRole('group', { name: '@work', exact: true });
+  const personal = lists.getByRole('group', { name: 'Personal', exact: true });
+  const work = lists.getByRole('group', { name: 'Work', exact: true });
   await personal.getByRole('checkbox', { name: 'Groceries', exact: false }).check();
   await personal.getByRole('checkbox', { name: 'Home chores', exact: false }).check();
   await work.getByRole('checkbox', { name: 'Weekly priorities', exact: false }).check();
+  await expect(preview.getByText('Groceries', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Personal goals', { exact: true })).toHaveCount(0);
+  await personal.locator('summary').click();
+  const customName = personal.getByRole('textbox', { name: 'List name in Personal' });
+  await customName.fill('Garden plans');
+  await expect(preview.getByText('Garden plans', { exact: true })).toBeVisible();
+  await lists.getByRole('button', { name: 'Back' }).click();
+  await expect(personalChoice).toBeChecked();
+  await form.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(customName).toHaveValue('Garden plans');
+  await personal.locator('summary').click();
+  await expect(personal.locator('summary')).toHaveText('Garden plans');
   await page.screenshot({
     path: '.local/rebuild/welcome-lists-desktop.png',
     fullPage: true,
@@ -56,8 +79,8 @@ test('two-question welcome defers creation, resumes, and safely retries completi
     await route.fetch();
     await route.abort('failed');
   });
-  await lists.getByRole('button', { name: 'Start organizing' }).click();
-  await expect(page.locator('[data-welcome-error]')).toBeVisible();
+  await lists.getByRole('button', { name: 'Open Todoer' }).click();
+  await expect(lists.getByRole('alert')).toBeVisible();
   await expect(
     personal.getByRole('checkbox', { name: 'Groceries', exact: false }),
   ).toBeChecked();
@@ -65,9 +88,11 @@ test('two-question welcome defers creation, resumes, and safely retries completi
     'data-complete',
     'false',
   );
-  await lists.getByRole('button', { name: 'Start organizing' }).click();
+  await lists.getByRole('button', { name: 'Open Todoer' }).click();
   await expect(page).toHaveURL(/\/lists\//, { timeout: 12000 });
   const after = await inventory(page);
+  const savedLists = await (await page.request.get('/api/v1/lists')).json();
+  expect(savedLists.some((list) => list.title === 'garden-plans')).toBe(true);
   const workspaces = await (await page.request.get('/api/v1/workspaces')).json();
   for (const title of ['personal', 'work']) {
     const space = workspaces.find((item) => item.title.toLowerCase() === title);
@@ -82,18 +107,20 @@ test('two-question welcome defers creation, resumes, and safely retries completi
   await form.getByRole('checkbox', { name: 'Work', exact: false }).check();
   await form.getByRole('button', { name: 'Continue', exact: true }).click();
   await lists
-    .getByRole('group', { name: '@personal', exact: true })
+    .getByRole('group', { name: 'Personal', exact: true })
     .getByRole('checkbox', { name: 'Groceries', exact: false })
     .check();
   await lists
-    .getByRole('group', { name: '@personal', exact: true })
+    .getByRole('group', { name: 'Personal', exact: true })
     .getByRole('checkbox', { name: 'Home chores', exact: false })
     .check();
   await lists
-    .getByRole('group', { name: '@work', exact: true })
+    .getByRole('group', { name: 'Work', exact: true })
     .getByRole('checkbox', { name: 'Weekly priorities', exact: false })
     .check();
-  await lists.getByRole('button', { name: 'Start organizing' }).click();
+  await personal.locator('summary').click();
+  await customName.fill('Garden plans');
+  await lists.getByRole('button', { name: 'Open Todoer' }).click();
   await expect(page).toHaveURL(/\/lists\//, { timeout: 12000 });
   expect(await inventory(page)).toEqual(after);
   expect(errors).toEqual([]);
@@ -116,13 +143,11 @@ test('desktop runner rests, never completes early, and celebrates on completion'
   await expect(canvas).toHaveAttribute('data-complete', 'false');
   await expect(canvas).toHaveAttribute('data-phase', 'chase', { timeout: 7000 });
   await page
-    .locator('[data-welcome-setup]')
+    .getByRole('region', { name: 'Choose your spaces' })
     .getByRole('checkbox', { name: 'Personal', exact: false })
     .check();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  // Hold navigation to observe the actual completion ceremony.
-  await page.route('**/space/*', (route) => route.abort());
-  await page.getByRole('button', { name: 'I’ll decide on lists later' }).click();
+  await page.getByRole('button', { name: 'Skip lists' }).click();
   await expect(page.locator('[data-welcome]')).toHaveAttribute('data-ready', 'true');
   await expect(canvas).toHaveAttribute('data-phase', 'celebrate', { timeout: 4000 });
   await expect(canvas).toHaveAttribute('data-complete', 'true');
@@ -132,7 +157,7 @@ test('desktop runner rests, never completes early, and celebrates on completion'
     ),
   ).toBeLessThan(1);
   await expect(page.locator('.welcome-content')).toHaveCSS('opacity', '0');
-  await expect(page.locator('[data-welcome-complete]')).toBeVisible();
+  await expect(page.getByText('Your setup is ready.', { exact: true })).toBeVisible();
   await page.screenshot({
     path: '.local/rebuild/welcome-chase-celebrate.png',
     fullPage: true,
@@ -140,18 +165,19 @@ test('desktop runner rests, never completes early, and celebrates on completion'
   await expect(canvas).toHaveAttribute('data-phase', 'settled', { timeout: 2500 });
   await page.waitForTimeout(1800);
   await expect(canvas).toHaveAttribute('data-phase', 'settled');
-  await expect(page.locator('[data-welcome-complete]')).toBeVisible();
+  await expect(page.getByText('Your setup is ready.', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/space\//);
 });
 test('reduced motion skips the runner and completion delay', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await enter(page);
   await expect(page.locator('canvas.welcome-chase')).toHaveCount(0);
   await page
-    .locator('[data-welcome-setup]')
+    .getByRole('region', { name: 'Choose your spaces' })
     .getByRole('checkbox', { name: 'Work', exact: false })
     .check();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('button', { name: 'I’ll decide on lists later' }).click();
+  await page.getByRole('button', { name: 'Skip lists' }).click();
   await expect(page).toHaveURL(/\/space\//);
 });
 test('mobile stays simple, defers installation, and has no runner', async ({
@@ -173,6 +199,7 @@ test('mobile stays simple, defers installation, and has no runner', async ({
   });
   const form = await enter(page);
   await expect(page.locator('.pwa-install-notice')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Workspace preview' })).toBeHidden();
   await expect(page.locator('canvas.welcome-chase')).toHaveCount(0);
   await form.getByRole('checkbox', { name: 'Personal', exact: false }).check();
   await page.screenshot({
@@ -181,8 +208,8 @@ test('mobile stays simple, defers installation, and has no runner', async ({
     animations: 'disabled',
   });
   await form.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.locator('[data-welcome-lists]')).toBeVisible();
-  await expect(page.getByRole('group', { name: '@work', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Add your first lists' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Work', exact: true })).toHaveCount(0);
   await page.screenshot({
     path: '.local/rebuild/welcome-lists-mobile.png',
     fullPage: true,
@@ -192,7 +219,7 @@ test('mobile stays simple, defers installation, and has no runner', async ({
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
   const original = await inventory(page);
-  await page.getByRole('button', { name: 'I’ll decide on lists later' }).click();
+  await page.getByRole('button', { name: 'Skip lists' }).click();
   await expect(page).not.toHaveURL(/\/welcome/);
   expect(await inventory(page)).toEqual(original);
   await context.close();
