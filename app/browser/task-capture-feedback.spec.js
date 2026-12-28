@@ -28,11 +28,36 @@ test('capture closes before the response and shows a pending task in Inbox', asy
     await expect(dialog).toHaveCount(0);
     await expect(pending).toContainText('Saving');
     await expect(link(inbox, title)).toHaveCount(0);
+    await expect(page.locator('#pending-captures')).toHaveCount(0);
+    await expect(page.getByText('Saving task…', { exact: true })).toHaveCount(0);
   } finally {
     capture.release();
   }
   await expect(link(inbox, title)).toHaveCount(1);
   await expect(pending).toHaveCount(0);
+});
+
+test('capture shows progress in the queue when its destination is offscreen', async ({
+  page,
+}) => {
+  await login(page, '/recurring');
+  const capture = await pauseRequest(page, '**/api/v1/capture');
+  const title = unique();
+  await page.keyboard.press('q');
+  const dialog = page.getByRole('dialog', { name: 'Add a task' });
+  await dialog.getByLabel('Task', { exact: true }).fill(title);
+  await button(dialog, 'Add task').click();
+  await capture.started;
+  const queue = page.locator('#pending-captures');
+  try {
+    await expect(dialog).toHaveCount(0);
+    await expect(queue).toContainText(title);
+    await expect(queue).toContainText('Saving');
+    await expect(queue.getByRole('button', { name: /Discard/ })).toHaveCount(0);
+  } finally {
+    capture.release();
+  }
+  await expect(queue).toHaveCount(0);
 });
 
 test('inline capture closes and settles in its section without duplicating a live update', async ({

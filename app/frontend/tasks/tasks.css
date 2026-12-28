@@ -1019,11 +1019,17 @@ body dialog.app-dialog.task-inspector-dialog {
 }
 
 @media (max-width: 360px) {
-  .task-planning-quick .task-property {
+  .task-planning-quick:not(.task-planning-timed) .task-property {
     display: grid;
     justify-items: start;
     align-content: start;
     gap: 3px;
+  }
+}
+
+@media (max-width: 640px) {
+  .task-planning-timed {
+    grid-template-columns: 1fr;
   }
 }
 

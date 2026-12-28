@@ -21,6 +21,11 @@
   import Sidebar from './Sidebar.svelte';
   import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
+  import {
+    loadCaptureQueue,
+    loadPendingCaptureView,
+    syncCaptures,
+  } from './tasks/capture-queue.js';
 
   let path = $derived(appState.url.pathname);
   let page = $derived(route(path)?.());
@@ -38,6 +43,13 @@
       page?.catch(() => {});
       await refreshSession();
       if (!appState.session) return;
+      const account = appState.session.account_id;
+      void loadCaptureQueue(account)
+        .then((count) => {
+          if (count && navigator.onLine && account === appState.session?.account_id)
+            return syncCaptures(account);
+        })
+        .catch(() => {});
       if (window.parent !== window) window.parent.postMessage('todoer-panel-ready', '*');
       if (!window.EventSource) return;
       events = new EventSource('/api/v1/events?after=' + appState.session.cursor);
@@ -148,6 +160,8 @@
     appState.online = true;
     refresh();
     if (!appState.session) start();
+    else if (appState.pendingCaptures.length)
+      void syncCaptures(appState.session.account_id).catch(() => {});
   }}
   onoffline={() => (appState.online = false)}
 />
@@ -194,9 +208,13 @@
         {/snippet}
       </svelte:boundary>
     {/key}
-    {#await import('./tasks/PendingCaptures.svelte') then module}
-      <module.default />
-    {/await}
+    {#if appState.pendingCaptures.length}
+      {#await loadPendingCaptureView() then module}
+        <module.default />
+      {:catch}
+        <p role="status">Captures are queued on this device.</p>
+      {/await}
+    {/if}
   </main>
   {#if panel && !path.startsWith('/tasks/')}
     {#key panel}

@@ -8,7 +8,7 @@
   import Icon from '../Icon.svelte';
   import MarkdownTools from './MarkdownTools.svelte';
   import { appState, toast } from '../state.svelte.js';
-  import { queueCapture, syncCapture } from './capture-queue.js';
+  import { loadPendingCaptureView, queueCapture, syncCapture } from './capture-queue.js';
   import { captureToday } from '../../assets/capture-dates.mjs';
   import { parseCapture } from '../../assets/smart-capture-parser.mjs';
   import { priorityNames } from './task-actions.js';
@@ -161,6 +161,7 @@
   $effect(() => {
     const scope = account;
     if (!scope) return;
+    void loadPendingCaptureView().catch(() => {});
     let active = true;
     api('/capture/options')
       .then((data) => {
@@ -308,12 +309,20 @@
     if (retainForm) titleInput?.focus();
     else if (onqueued) onqueued({ listId: target });
     else onclose?.();
-    toast(
-      navigator.onLine
-        ? 'Saving task…'
-        : 'Task saved on this device. It will sync when connected.',
-    );
-    if (!navigator.onLine) return;
+    if (!navigator.onLine) {
+      toast('Task saved on this device. It will sync when connected.');
+      return;
+    }
+    await tick();
+    const row = document.querySelector(`[data-pending-capture="${record.key}"]`);
+    const bounds = row?.getBoundingClientRect();
+    if (
+      !bounds ||
+      bounds.bottom <= 0 ||
+      bounds.top >= innerHeight ||
+      row.closest('[inert]')
+    )
+      toast('Saving task…');
     try {
       const pending = await syncCapture(scope, record.key);
       if (pending) {

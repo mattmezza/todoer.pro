@@ -810,7 +810,12 @@
 {/snippet}
 
 {#snippet dateFields(quick = false)}
-  <div class="task-planning-fields" class:task-planning-quick={quick}>
+  <div
+    class="task-planning-fields"
+    class:task-planning-quick={quick}
+    class:task-planning-timed={quick &&
+      (planned?.kind === 'timed' || due?.kind === 'timed')}
+  >
     {#each dates as { label, icon, value, empty } (label)}
       <button
         type="button"

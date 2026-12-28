@@ -14,7 +14,10 @@ body dialog.app-dialog:has(> .capture-composer) {
     --capture-top: max(12px, env(safe-area-inset-top));
     inset-block: calc(var(--capture-offset, 0px) + var(--capture-top)) auto;
     margin-block: 0;
-    max-height: calc(var(--capture-height, 100dvh) - var(--capture-top) - 12px);
+    max-height: calc(
+      var(--capture-height, 100dvh) - var(--capture-top) -
+        max(12px, env(safe-area-inset-bottom))
+    );
   }
 }
 
@@ -30,6 +33,17 @@ body dialog.app-dialog:has(> .capture-composer) {
 
 .pending-task > small {
   flex: none;
+  color: var(--muted);
+}
+
+#pending-captures li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+#pending-captures li small {
   color: var(--muted);
 }
 
@@ -223,7 +237,7 @@ dialog .capture-composer .capture-footer {
   }
 }
 
-@container (max-width: 320px) {
+@container (max-width: 375px) {
   .capture-tools > .capture-shortcuts span {
     display: none;
   }

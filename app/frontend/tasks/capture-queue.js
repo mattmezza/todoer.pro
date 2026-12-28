@@ -8,7 +8,17 @@ import {
 } from './offline.js';
 
 const replaying = new Map();
-export const queueChanged = () => window.dispatchEvent(new Event('todoer:captures'));
+let latestRead = 0;
+
+export async function loadCaptureQueue(account) {
+  const request = ++latestRead;
+  const records = await listPending(account);
+  if (request === latestRead && account === appState.session?.account_id)
+    appState.pendingCaptures = records;
+  return records.length;
+}
+
+export const loadPendingCaptureView = () => import('./PendingCaptures.svelte');
 
 export function capturesFor({ listId, sectionId = null, parentId = null }) {
   return appState.pendingCaptures.filter(
@@ -32,14 +42,14 @@ export function syncCaptures(account) {
       sent = result.sent > 0;
       return result;
     })
-    .finally(() => {
+    .finally(async () => {
+      await loadCaptureQueue(account).catch(() => {});
       replaying.delete(account);
       if (account === appState.session?.account_id) {
         appState.captureSyncing = false;
         if (sent || appState.changesDuringCapture) refresh();
         appState.changesDuringCapture = false;
       }
-      queueChanged();
     });
   replaying.set(account, promise);
   return promise;
@@ -49,11 +59,13 @@ export async function queueCapture(account, payload, replaces) {
   const record = await enqueueCapture(account, payload, replaces);
   if (account === appState.session?.account_id) {
     appState.pendingCaptures = [
-      ...appState.pendingCaptures.filter(({ key }) => key !== replaces),
+      ...appState.pendingCaptures.filter(
+        ({ key }) => key !== replaces && key !== record.key,
+      ),
       record,
     ];
+    void loadCaptureQueue(account).catch(() => {});
   }
-  queueChanged();
   return record;
 }
 
@@ -73,5 +85,5 @@ export async function syncCapture(account, key) {
 
 export async function removePendingCapture(account, key) {
   await discardCapture(account, key);
-  queueChanged();
+  await loadCaptureQueue(account);
 }
