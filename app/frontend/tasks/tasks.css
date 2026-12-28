@@ -189,6 +189,14 @@
   background: var(--task-panel-card);
 }
 
+.task-panel-header .panel-heading-tools > .task-actions {
+  margin: 0;
+}
+
+.task-panel-header .panel-heading-tools .task-actions > .menu-trigger {
+  height: auto;
+}
+
 .task-panel-header .entity-reference {
   display: inline-flex;
   align-items: center;
