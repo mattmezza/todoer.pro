@@ -241,11 +241,12 @@
   box-shadow: inset 0 -3px var(--accent);
 }
 
-.list-workspace .list-board .task-section:not([data-section-id='']) {
+.list-workspace .list-board:not(.list-columns) .task-section:not([data-section-id='']) {
   margin-block-start: 20px;
 }
 
-.list-board .task-section[data-section-id='']:has(> .section-tasks:empty) {
+.list-board:not(.list-columns)
+  .task-section[data-section-id='']:has(> .section-tasks:empty) {
   display: none;
 }
 
@@ -304,13 +305,14 @@
   place-items: center;
   width: 40px;
   min-height: 44px;
+  padding: 0;
   list-style: none;
   border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
 }
 
 .list-board .section-collapse > summary::-webkit-details-marker,
-.list-workspace .list-board .section-collapse > summary::before {
+.list-board .section-collapse > summary::marker {
   display: none;
 }
 
@@ -486,6 +488,77 @@
 
 .list-board-empty > .planning-empty h2 {
   font-size: 19px;
+}
+
+.list-columns .list-sections {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(19rem, 88%);
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-block: 2px 12px;
+  scrollbar-width: thin;
+}
+
+.list-workspace .list-columns .task-section {
+  min-block-size: 11rem;
+  margin-block-start: 0;
+  border: 1px solid var(--list-divider);
+  border-radius: calc(12px * var(--corner-scale));
+  background: color-mix(in srgb, var(--field) 58%, var(--bg));
+}
+
+.list-workspace .list-columns .task-section[data-column-drop] {
+  border-color: var(--accent);
+  background: var(--list-active);
+}
+
+.list-workspace .list-columns .section-heading {
+  padding-inline-start: 12px;
+}
+
+.list-columns .section-tasks {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+}
+
+.list-columns .section-tasks:empty {
+  padding: 0;
+}
+
+.list-columns .section-tasks > .task-branch {
+  background: var(--bg);
+  border: 1px solid var(--list-divider);
+  border-radius: calc(8px * var(--corner-scale));
+  min-width: 0;
+}
+
+.list-workspace .list-columns .task-branch > .task {
+  padding-inline: 3px;
+  border-radius: calc(7px * var(--corner-scale));
+  touch-action: pan-x pan-y;
+}
+
+.list-workspace .list-columns .task-branch > .task.is-reorderable {
+  padding-inline-start: 24px;
+}
+
+.list-workspace .list-columns .task-branch > .task > .task-drag-grip {
+  inset-inline-start: 0;
+  width: 24px;
+  min-width: 24px;
+  cursor: grab;
+}
+
+.list-columns .task-branch > .task > .task-indicators {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.list-columns .task-tree-toggle {
+  margin-inline-start: 12px;
 }
 
 @container (max-width: 550px) {

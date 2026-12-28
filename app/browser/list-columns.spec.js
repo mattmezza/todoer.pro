@@ -1,0 +1,80 @@
+import { test, expect } from '@playwright/test';
+import { button, createTask, link, login, panel, unique, write } from './spa-support.js';
+
+test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+
+async function listAction(page, action) {
+  await button(page, 'List actions').click();
+  await button(page, action).click();
+}
+
+test('columns create and open cards and move a task subtree between sections', async ({
+  page,
+}) => {
+  await login(page);
+  const space = await write(page, 'workspaces', { title: unique() });
+  const list = await write(page, 'lists', { workspace_id: space.id, title: 'Release' });
+  const ready = await write(page, `lists/${list.id}/sections`, { title: 'Ready' });
+  await write(page, `lists/${list.id}/sections`, { title: 'Doing' });
+  await page.goto('/lists/' + list.id);
+  await page.locator('.list-header h1').click({ button: 'right' });
+  await button(page, 'Switch to columns').click();
+
+  const unsectioned = page.getByRole('region', { name: 'No section', exact: true });
+  const source = page.getByRole('region', { name: 'Ready', exact: true });
+  const destination = page.getByRole('region', { name: 'Doing', exact: true });
+  const title = 'Check the release';
+  const cardIn = (column, name = title) =>
+    column.locator('article.task').filter({ has: link(page, name) });
+  await expect(source).toHaveCSS('margin-top', '0px');
+  await button(source, 'Add task to Ready').click();
+  await source.getByLabel('Task name').fill(title);
+  await button(source, 'Add task').click();
+  await expect(cardIn(source)).toBeVisible();
+  const board = await (await page.request.get(`/api/v1/lists/${list.id}/board`)).json();
+  const task = board.tasks.find((item) => item.title === title);
+  expect(task.section_id).toBe(ready.id);
+  const child = await createTask(page, { list_id: list.id, parent_id: task.id });
+  await page.reload();
+  await expect(page.locator('#task-list')).not.toHaveClass(/list-columns/);
+
+  await listAction(page, 'Switch to columns');
+  await listAction(page, 'Make columns the default');
+  await page.reload();
+  const card = cardIn(source);
+  await card.getByRole('link', { name: title }).click();
+  await expect(panel(page).getByRole('heading', { name: title })).toBeVisible();
+  await button(panel(page), 'Close task details').click();
+  await expect(panel(page)).toHaveCount(0);
+
+  await card.dragTo(destination);
+  await expect(cardIn(destination)).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await button(destination, 'Toggle sub-tasks for ' + title).click();
+  await expect(cardIn(destination, child.title)).toBeVisible();
+
+  await cardIn(destination).dragTo(unsectioned);
+  await expect(cardIn(unsectioned)).toBeVisible();
+  const updated = await (await page.request.get(`/api/v1/lists/${list.id}/board`)).json();
+  for (const id of [task.id, child.id])
+    expect(updated.tasks.find((item) => item.id === id).section_id).toBeNull();
+
+  const otherList = await write(page, 'lists', {
+    workspace_id: space.id,
+    title: 'Notes',
+  });
+  await page.goto('/lists/' + otherList.id);
+  await expect(page.locator('#task-list')).not.toHaveClass(/list-columns/);
+
+  await page.goto('/lists/' + list.id);
+  await expect(cardIn(unsectioned)).toBeVisible();
+  const { revision } = await (await page.request.get('/api/v1/lists/' + list.id)).json();
+  await write(page, 'lists/' + list.id, { revision, archived: true }, 'PATCH');
+  await page.reload();
+  await expect(cardIn(unsectioned)).toHaveAttribute('draggable', 'false');
+  await expect(page.getByRole('button', { name: /^Add task/ })).toHaveCount(0);
+  await listAction(page, 'Switch to list');
+  await listAction(page, 'Make list the default');
+  await page.reload();
+  await expect(page.locator('#task-list')).not.toHaveClass(/list-columns/);
+});

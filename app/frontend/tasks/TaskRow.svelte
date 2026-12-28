@@ -35,6 +35,7 @@
     rowClass = '',
     openInPanel = false,
     showMetadata = true,
+    swipeable = true,
   } = $props();
 
   let task = $derived(suppliedTask || entry?.task);
@@ -128,6 +129,7 @@
   function pointerdown(event) {
     if (
       !canWrite ||
+      !swipeable ||
       editing ||
       event.pointerType === 'mouse' ||
       event.target.closest('button,summary,form')

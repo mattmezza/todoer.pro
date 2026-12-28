@@ -24,6 +24,12 @@
   let preferenceKey = $derived(
     'todoer:' + appState.session?.account_id + ':hide-completed',
   );
+  let layoutKey = $derived(
+    'todoer:' + appState.session?.account_id + ':list-layout:' + list?.id,
+  );
+  let defaultLayout = $state('list');
+  let layoutOverride = $state(null);
+  let layout = $derived(layoutOverride ?? defaultLayout);
   let showCompleted = $state(false);
   let favorite = $derived(
     appState.session?.favorites?.some(
@@ -36,6 +42,15 @@
       showCompleted = localStorage.getItem(preferenceKey) === 'false';
     } catch {
       showCompleted = false;
+    }
+  });
+
+  $effect(() => {
+    layoutOverride = null;
+    try {
+      defaultLayout = storedLayout(localStorage.getItem(layoutKey));
+    } catch {
+      defaultLayout = 'list';
     }
   });
 
@@ -73,6 +88,22 @@
   function storageChanged(event) {
     if (event.key === preferenceKey || event.key === null)
       showCompleted = event.newValue === 'false';
+    if (event.key === layoutKey || event.key === null)
+      defaultLayout = storedLayout(event.newValue);
+  }
+
+  function storedLayout(value) {
+    return value === 'columns' ? 'columns' : 'list';
+  }
+
+  function saveDefaultLayout() {
+    defaultLayout = layout;
+    layoutOverride = null;
+    try {
+      localStorage.setItem(layoutKey, defaultLayout);
+    } catch {
+      // The selected default still applies while the list is open.
+    }
   }
 
   async function listAction(action, message) {
@@ -248,6 +279,30 @@
                 >
                   <Icon name="edit" /> Rename &amp; description…
                 </button>{/if}
+              <button
+                type="button"
+                onclick={() => {
+                  done();
+                  layoutOverride = layout === 'list' ? 'columns' : 'list';
+                }}
+              >
+                <Icon name={layout === 'list' ? 'panel' : 'list'} />
+                {layout === 'list' ? 'Switch to columns' : 'Switch to list'}
+              </button>
+              {#if layout !== defaultLayout}
+                <button
+                  type="button"
+                  onclick={() => {
+                    done();
+                    saveDefaultLayout();
+                  }}
+                >
+                  <Icon name="star" />
+                  {layout === 'list'
+                    ? 'Make list the default'
+                    : 'Make columns the default'}
+                </button>
+              {/if}
               <button
                 type="button"
                 onclick={() => {
@@ -428,6 +483,7 @@
         listId={list.id}
         canWrite={list.can_write}
         {showCompleted}
+        {layout}
         onfilter={setCompleted}
       />
     {/if}
