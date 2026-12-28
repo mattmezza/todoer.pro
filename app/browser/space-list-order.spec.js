@@ -1,22 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { button, login, unique, write } from './spa-support.js';
+
+test.use({ serviceWorkers: 'block' });
 
 test('space list cards reorder and persist', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
-  const post = async (path, data) => {
-    const response = await page.request.post(path, {
-      headers: { 'x-csrf-token': csrf, 'Idempotency-Key': randomUUID() },
-      data,
-    });
-    expect(response.ok(), await response.text()).toBeTruthy();
-    return response.json();
-  };
-  const space = await post('/api/v1/workspaces', { title: `Ordering ${randomUUID()}` });
-  const a = await post('/api/v1/lists', { workspace_id: space.id, title: 'First list' });
-  const b = await post('/api/v1/lists', { workspace_id: space.id, title: 'Second list' });
+  await login(page);
+  const space = await write(page, 'workspaces', { title: unique() });
+  const a = await write(page, 'lists', { workspace_id: space.id, title: 'First list' });
+  const b = await write(page, 'lists', { workspace_id: space.id, title: 'Second list' });
   await page.goto(`/space/${space.id}`);
   const grid = page.locator('[data-list-order-enabled]');
   const first = grid.locator(`[data-list-order-id="${a.id}"]`);
@@ -25,13 +17,12 @@ test('space list cards reorder and persist', async ({ page, browserName }) => {
     await grid.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-    const from = await first.boundingBox(),
+    const from = await button(first, 'Reorder First list').boundingBox(),
       to = await second.boundingBox();
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: [{ x: from.x + 30, y: from.y + 30 }],
+      touchPoints: [{ x: from.x + from.width / 2, y: from.y + from.height / 2 }],
     });
-    await page.waitForTimeout(500);
     const saved = page.waitForResponse((response) =>
       response.url().endsWith('/reorder-visible'),
     );
@@ -39,6 +30,7 @@ test('space list cards reorder and persist', async ({ page, browserName }) => {
       type: 'touchMove',
       touchPoints: [{ x: to.x + 30, y: to.y + to.height - 10 }],
     });
+    await expect(second).toHaveAttribute('data-drop-edge', 'bottom');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect((await saved).status()).toBe(200);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
@@ -63,10 +55,17 @@ test('space list cards reorder and persist', async ({ page, browserName }) => {
   const desktopSaved = page.waitForResponse((response) =>
     response.url().endsWith('/reorder-visible'),
   );
+  await second.scrollIntoViewIfNeeded();
+  const source = await second.boundingBox();
   const target = await first.boundingBox();
-  await second.dragTo(first, {
-    targetPosition: { x: target.width * 0.85, y: target.height / 2 },
-  });
+  const x = target.x + target.width * 0.75;
+  const y = target.y + target.height / 2;
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 10 });
+  await page.mouse.move(x + 1, y);
+  await expect(first).toHaveAttribute('data-drop-edge', 'end');
+  await page.mouse.up();
   expect((await desktopSaved).status()).toBe(200);
   await expect(grid.locator('[data-list-order-id]').first()).toHaveAttribute(
     'data-list-order-id',
@@ -74,10 +73,9 @@ test('space list cards reorder and persist', async ({ page, browserName }) => {
   );
   const add = grid.getByRole('button', { name: 'Add list' });
   await add.click();
-  const dialog = page.locator('#list-create-dialog');
+  const dialog = page.getByRole('dialog', { name: 'Add a new list' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[name="workspace_id"]')).toHaveValue(space.id);
-  await dialog.getByRole('button', { name: 'Close new list' }).click();
+  await button(dialog, 'Cancel').click();
   await page.route('**/lists/reorder-visible', (route) =>
     route.fulfill({ status: 409, json: { error: { message: 'Stale order' } } }),
   );

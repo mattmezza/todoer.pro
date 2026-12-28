@@ -1,40 +1,36 @@
 import { test, expect } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { button, login, unique, write } from './spa-support.js';
 
-test('undocked space settings fit a phone and keep their controls usable', async ({
+test('space settings keep member names and controls usable at desktop and phone widths', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
-  const result = await page.request.post('/api/v1/workspaces', {
-    headers: { 'x-csrf-token': csrf, 'Idempotency-Key': randomUUID() },
-    data: { title: `Mobile settings ${randomUUID()}` },
-  });
-  expect(result.ok()).toBeTruthy();
-  const space = await result.json();
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await login(page);
+  const space = await write(page, 'workspaces', { title: unique() });
   await page.goto(`/space/${space.id}`);
-  await page.locator('.space-overview-heading .entity-menu summary').click();
-  await page.locator('.space-overview-heading [data-workspace-settings-open]').click();
-  const panel = page.getByRole('dialog', { name: 'Space settings' });
-  await expect(panel).toBeVisible();
-  await expect(
-    panel.getByRole('heading', { name: 'Members', exact: true }),
-  ).toBeVisible();
-  await expect(panel.getByLabel('Add a member')).toBeVisible();
-  await expect(
-    panel.getByRole('link', { name: 'Invite by email…', exact: true }),
-  ).toBeVisible();
-  await expect(panel.getByRole('heading', { name: 'Public access' })).toBeVisible();
-  const sizes = await panel.evaluate((element) => ({
-    scroll: element.scrollWidth,
-    width: element.clientWidth,
-  }));
-  expect(sizes.scroll).toBeLessThanOrEqual(sizes.width + 1);
-  const form = panel.locator('.member-add');
-  const box = await form.boundingBox(),
-    input = await panel.getByLabel('Add a member').boundingBox();
-  expect(input.x).toBeGreaterThan(box.x);
-  expect(input.x + input.width).toBeLessThanOrEqual(box.x + box.width);
+  await button(page, 'Space actions').click();
+  const menu = page.getByRole('group', { name: 'Space actions' });
+  await expect(menu.locator('a, button').last()).toHaveAccessibleName('Archive space…');
+  await menu.getByRole('link', { name: 'Space settings…' }).click();
+  await expect(page.getByRole('heading', { name: 'Space settings' })).toBeVisible();
+  const permissions = page.getByRole('region', { name: 'Members and access' });
+  await expect(permissions.getByRole('link', { name: 'Invite by email…' })).toBeVisible();
+  await expect(permissions.getByRole('heading', { name: 'Public access' })).toBeVisible();
+  const member = permissions.locator('.member-row').first();
+  const name = member.locator('strong');
+  const role = member.getByRole('combobox');
+  await expect(role).toHaveValue('owner');
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    const memberBox = await member.boundingBox();
+    const nameBox = await name.boundingBox();
+    const roleBox = await role.boundingBox();
+    expect(nameBox.height).toBeLessThan(30);
+    expect(roleBox.x + roleBox.width).toBeLessThanOrEqual(memberBox.x + memberBox.width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await permissions.getByLabel('Find an existing account').fill('alice');
+  await expect(permissions.getByLabel('Member role')).toHaveValue('viewer');
 });

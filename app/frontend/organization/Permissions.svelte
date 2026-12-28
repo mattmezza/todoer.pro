@@ -2,6 +2,7 @@
   import { api } from '../api.js';
   import { appState, refresh, toast } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
+  import Icon from '../Icon.svelte';
 
   let { kind, item } = $props();
   const id = $props.id();
@@ -179,36 +180,59 @@
   }
 </script>
 
-<section class="workspace-section grid gap-3" aria-labelledby={id}>
-  <h2 {id}>{isSpace ? 'Members and access' : 'Sharing'}</h2>
-  <a
-    class="nav-link min-h-11 justify-self-start"
-    href={'/invitations/new?' +
-      new URLSearchParams({ target_kind: kind, target_id: item.reference })}
-  >
-    Invite by email…
-  </a>
+<section
+  class="workspace-section grid gap-3"
+  class:space-settings-card={isSpace}
+  class:space-permissions={isSpace}
+  aria-labelledby={id}
+>
+  <header class="permissions-heading">
+    <h2 {id}>{isSpace ? 'Members and access' : 'Sharing'}</h2>
+    <a
+      class={isSpace ? 'secondary' : 'nav-link min-h-11 justify-self-start'}
+      href={'/invitations/new?' +
+        new URLSearchParams({ target_kind: kind, target_id: item.reference })}
+    >
+      {#if isSpace}<Icon name="paper-plane" size={16} />{/if}
+      Invite by email…
+    </a>
+  </header>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if publicAccess?.can_manage}
-    <div class="flex flex-wrap items-center gap-3">
-      <button
-        type="button"
-        class="nav-link min-h-11"
-        disabled={busy}
-        onclick={changePublic}
-      >
-        {publicAccess.enabled ? 'Disable public link' : 'Enable public link'}
-      </button>
-      {#if publicAccess.effective}<button
+    <div class="permissions-public">
+      {#if isSpace}
+        <div class="permissions-public-copy">
+          <span class="permissions-mark"><Icon name="link" size={17} /></span>
+          <div>
+            <h3>Public access</h3>
+            <p>
+              {publicAccess.enabled
+                ? 'Anyone with the link can view this space.'
+                : 'The public link is off.'}
+            </p>
+          </div>
+        </div>
+      {/if}
+      <div class="flex flex-wrap items-center gap-2">
+        <button
           type="button"
-          class="nav-link min-h-11"
-          onclick={copyPublic}
+          class={isSpace ? 'secondary' : 'nav-link min-h-11'}
+          disabled={busy}
+          onclick={changePublic}
         >
-          Copy public link
-        </button>{/if}
-      {#if publicAccess.inherited}<span class="muted">
-          Public access also applies through the space.
-        </span>{/if}
+          {publicAccess.enabled ? 'Disable public link' : 'Enable public link'}
+        </button>
+        {#if publicAccess.effective}<button
+            type="button"
+            class={isSpace ? 'secondary' : 'nav-link min-h-11'}
+            onclick={copyPublic}
+          >
+            Copy public link
+          </button>{/if}
+        {#if publicAccess.inherited}<span class="muted">
+            Public access also applies through the space.
+          </span>{/if}
+      </div>
     </div>
   {/if}
   {#if !isSpace}
@@ -243,10 +267,15 @@
     {#each grants as grant (grant.user_id)}
       {@const person = people[grant.user_id]}
       <article class="member-row">
-        <div>
-          <strong class="break-anywhere">
-            {person?.name || grant.user_id}
-          </strong>{#if person?.email}<small>{person.email}</small>{/if}
+        <div class="member-identity">
+          {#if isSpace}<span class="permissions-mark" aria-hidden="true">
+              {(person?.name || grant.user_id).charAt(0).toUpperCase()}
+            </span>{/if}
+          <div>
+            <strong class="break-anywhere">
+              {person?.name || grant.user_id}
+            </strong>{#if person?.email}<small>{person.email}</small>{/if}
+          </div>
         </div>
         {#if isSpace}
           <select
@@ -274,46 +303,51 @@
       {#if !isSpace}<p class="muted">No direct shares.</p>{/if}
     {/each}
   </div>
-  <form class="entry-form grid gap-2" onsubmit={add}>
-    {#if isSpace}
-      <label for={id + '-person'}>Find an existing account</label>
-      <input
-        id={id + '-person'}
-        type="search"
-        bind:value={query}
-        placeholder="Name or email"
-        autocomplete="off"
-        disabled={busy}
-      />
-      {#if matches.length}
-        <fieldset class="grid gap-1">
-          <legend>Choose an account</legend>
-          {#each matches as match (match.id)}
-            <label class="flex min-h-11 items-center gap-2">
-              <input type="radio" bind:group={selected} value={match.id} />
-              {match.name}
-              {match.email}
-            </label>
-          {/each}
-        </fieldset>
+  <form class="entry-form grid gap-2 permissions-add" onsubmit={add}>
+    {#if isSpace}<h3>Add a member</h3>{/if}
+    <div class="field">
+      {#if isSpace}
+        <label for={id + '-person'}>Find an existing account</label>
+        <input
+          id={id + '-person'}
+          type="search"
+          bind:value={query}
+          placeholder="Name or email"
+          autocomplete="off"
+          disabled={busy}
+        />
+        {#if matches.length}
+          <fieldset class="grid gap-1">
+            <legend>Choose an account</legend>
+            {#each matches as match (match.id)}
+              <label class="flex min-h-11 items-center gap-2">
+                <input type="radio" bind:group={selected} value={match.id} />
+                {match.name}
+                {match.email}
+              </label>
+            {/each}
+          </fieldset>
+        {/if}
+      {:else}
+        <label for={id + '-person'}>Existing user ID</label>
+        <input
+          id={id + '-person'}
+          bind:value={selected}
+          autocomplete="off"
+          required
+          disabled={busy}
+        />
       {/if}
-    {:else}
-      <label for={id + '-person'}>Existing user ID</label>
-      <input
-        id={id + '-person'}
-        bind:value={selected}
-        autocomplete="off"
-        required
-        disabled={busy}
-      />
-    {/if}
-    <label for={id + '-role'}>{isSpace ? 'Member role' : 'List role'}</label>
-    <select id={id + '-role'} bind:value={role} disabled={busy}>
-      <option value="viewer">Viewer</option><option value="editor">
-        Editor
-      </option>{#if isSpace}<option value="owner">Owner</option>{/if}
-    </select>
-    <label class="flex min-h-11 items-center gap-2">
+    </div>
+    <div class="field">
+      <label for={id + '-role'}>{isSpace ? 'Member role' : 'List role'}</label>
+      <select id={id + '-role'} bind:value={role} disabled={busy}>
+        <option value="viewer">Viewer</option><option value="editor">
+          Editor
+        </option>{#if isSpace}<option value="owner">Owner</option>{/if}
+      </select>
+    </div>
+    <label class="permissions-ack flex min-h-11 items-center gap-2">
       <input type="checkbox" bind:checked={acknowledge} required /> I approve granting the selected
       account access.
     </label>

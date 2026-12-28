@@ -208,6 +208,120 @@
 .space-detail .space-overview-description {
   margin-bottom: 20px;
 }
+.space-detail.space-settings {
+  max-width: 960px;
+}
+.space-settings .space-settings-title p,
+.space-settings-details p,
+.permissions-public-copy p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.space-settings .space-overview-heading {
+  margin-block-end: 24px;
+}
+.space-settings-card {
+  margin-block-end: 16px;
+  padding: clamp(14px, 2.5vw, 22px);
+  background: var(--form-surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.space-settings-card :is(h2, h3) {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.space-settings-card .secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.space-settings-card .secondary:hover:enabled,
+.space-settings-card a.secondary:hover {
+  background: var(--hover);
+}
+.space-settings-details,
+.space-permissions .permissions-heading,
+.space-permissions .permissions-public {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.space-settings-details .space-overview-description {
+  margin: 4px 0 0;
+}
+.space-permissions {
+  gap: 16px;
+}
+.space-permissions .permissions-public {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field);
+}
+.permissions-public-copy,
+.space-permissions .member-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.permissions-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 650;
+}
+.space-permissions .member-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 9rem) auto;
+  gap: 8px 12px;
+  padding-block: 10px;
+}
+.space-permissions .member-row + .member-row,
+.space-permissions .permissions-add {
+  border-top: 1px solid var(--line);
+}
+.space-permissions .member-row > button {
+  border-radius: 8px;
+}
+.space-permissions form.permissions-add {
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 9rem);
+  align-items: start;
+  gap: 12px;
+  padding-top: 16px;
+}
+.space-permissions .permissions-add > :is(h3, .permissions-ack) {
+  grid-column: 1 / -1;
+}
+.space-permissions .permissions-ack {
+  min-height: 36px;
+}
+@media (max-width: 520px) {
+  .space-permissions .member-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .space-permissions .member-identity {
+    grid-column: 1 / -1;
+  }
+  .space-permissions form.permissions-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .space-detail .space-overview-metrics {
   padding: clamp(14px, 3vw, 24px);
   margin: 24px 0;
@@ -400,6 +514,56 @@
   position: absolute;
   inset: 0;
   z-index: 1;
+}
+.space-list-grip {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  margin: -6px -6px -6px auto;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 19px;
+  letter-spacing: -0.18em;
+  cursor: grab;
+  touch-action: none;
+}
+.space-list-grip:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--accent);
+}
+.space-list-card[data-drag-source] {
+  opacity: 0.45;
+}
+.space-list-card[data-drop-edge]::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  border-radius: 4px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.space-list-card:is([data-drop-edge='start'], [data-drop-edge='end'])::before {
+  inset-block: 9px;
+  width: 4px;
+}
+.space-list-card[data-drop-edge='start']::before {
+  inset-inline-start: 4px;
+}
+.space-list-card[data-drop-edge='end']::before {
+  inset-inline-end: 4px;
+}
+.space-list-card:is([data-drop-edge='top'], [data-drop-edge='bottom'])::before {
+  inset-inline: 9px;
+  height: 4px;
+}
+.space-list-card[data-drop-edge='top']::before {
+  top: 4px;
+}
+.space-list-card[data-drop-edge='bottom']::before {
+  bottom: 4px;
 }
 .space-list-card:focus-within {
   outline: 2px solid var(--accent);
