@@ -33,8 +33,9 @@ async fn create(
     Input(fields): Input<ChecklistFields>,
 ) -> Result<(StatusCode, Json<Checklist>), ApiError> {
     let actor = state.auth(&headers, true)?;
+    let key = idempotency_key(&headers)?;
     let created = state
-        .run(move |db| db.create_checklist(&actor, fields))
+        .run(move |db| db.create_checklist(&actor, &key, fields))
         .await?;
     Ok((StatusCode::CREATED, Json(created)))
 }

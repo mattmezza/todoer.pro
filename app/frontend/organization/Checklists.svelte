@@ -1,3 +1,27 @@
+<script module>
+  const attempts = new Map();
+
+  function readAttempt(scope) {
+    if (attempts.has(scope)) return attempts.get(scope);
+    try {
+      return JSON.parse(sessionStorage.getItem(scope));
+    } catch {
+      return null;
+    }
+  }
+
+  function writeAttempt(scope, attempt) {
+    try {
+      if (attempt) sessionStorage.setItem(scope, JSON.stringify(attempt));
+      else sessionStorage.removeItem(scope);
+      attempts.delete(scope);
+    } catch {
+      if (attempt) attempts.set(scope, attempt);
+      else attempts.delete(scope);
+    }
+  }
+</script>
+
 <script>
   import { onMount, tick } from 'svelte';
   import { api } from '../api.js';
@@ -6,13 +30,14 @@
   import FormActions from '../FormActions.svelte';
   import { formKeys } from '../forms.js';
   import Loading from '../Loading.svelte';
-  import { refresh, toast } from '../state.svelte.js';
+  import { appState, refresh, toast } from '../state.svelte.js';
 
   let { listId, listSlug, onclose } = $props();
   const collection = '/organization/checklists';
   const read = new AbortController();
-  const retryKeys = new Map();
   const id = $props.id();
+  let accountScope = $derived(`todoer:${appState.session?.account_id}:checklists`);
+  let createScope = $derived(`${accountScope}:create`);
   let checklists = $state(null);
   let editing = $state(false);
   let original = $state(null);
@@ -45,8 +70,9 @@
 
   async function edit(checklist = null) {
     original = checklist;
-    name = checklist?.name ?? '';
-    lines = checklist?.items.join('\n') ?? '';
+    const fields = checklist ?? readAttempt(createScope)?.fields;
+    name = fields?.name ?? '';
+    lines = fields?.items.join('\n') ?? '';
     error = '';
     editing = true;
     await tick();
@@ -58,6 +84,19 @@
     error = '';
     await tick();
     newButton?.focus({ preventScroll: true });
+  }
+
+  async function create(fields) {
+    const scope = createScope;
+    const previous = readAttempt(scope);
+    const key =
+      JSON.stringify(previous?.fields) === JSON.stringify(fields)
+        ? previous.key
+        : crypto.randomUUID();
+    writeAttempt(scope, { key, fields });
+    const saved = await api(collection, 'POST', fields, { 'Idempotency-Key': key });
+    writeAttempt(scope, null);
+    return saved;
   }
 
   async function save(event) {
@@ -77,7 +116,7 @@
       const checklist = { name: name.trim(), items };
       const saved = original
         ? await api(path(original), 'PUT', { revision: original.revision, checklist })
-        : await api(collection, 'POST', checklist);
+        : await create(checklist);
       checklists = [...checklists.filter((item) => item.id !== saved.id), saved].sort(
         (a, b) => a.name.localeCompare(b.name),
       );
@@ -116,9 +155,12 @@
 
   async function add(checklist) {
     if (busy) return;
-    const attempt = `${checklist.id}:${checklist.revision}`;
-    const key = retryKeys.get(attempt) || crypto.randomUUID();
-    retryKeys.set(attempt, key);
+    const scope = `${accountScope}:${listId}:${checklist.id}`;
+    const { key, revision } = readAttempt(scope) ?? {
+      key: crypto.randomUUID(),
+      revision: checklist.revision,
+    };
+    writeAttempt(scope, { key, revision });
     busy = true;
     adding = checklist.id;
     error = '';
@@ -128,16 +170,18 @@
         'POST',
         {
           list_id: listId,
-          revision: checklist.revision,
+          revision,
         },
         { 'Idempotency-Key': key },
       );
-      retryKeys.delete(attempt);
+      writeAttempt(scope, null);
       onclose();
       refresh();
       toast(`Added ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}.`);
     } catch (problem) {
       error = problem.message;
+      if (problem.status === 409 && revision !== checklist.revision)
+        writeAttempt(scope, null);
     } finally {
       adding = '';
       busy = false;
