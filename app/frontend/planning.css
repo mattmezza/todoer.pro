@@ -129,7 +129,7 @@ body
 }
 
 .planning-empty .page-actions button.planning-empty-add {
-  min-height: 44px;
+  min-height: 48px;
   padding-inline: 14px;
   border-color: transparent;
   background: var(--accent);

@@ -502,6 +502,7 @@
 }
 
 .list-workspace .list-columns .task-section {
+  container-type: inline-size;
   min-block-size: 11rem;
   margin-block-start: 0;
   border: 1px solid var(--list-divider);
@@ -528,33 +529,26 @@
   padding: 0;
 }
 
-.list-columns .section-tasks > .task-branch {
+.list-columns .section-tasks > :is(.task-branch, .pending-task) {
   background: var(--bg);
   border: 1px solid var(--list-divider);
   border-radius: calc(8px * var(--corner-scale));
   min-width: 0;
 }
 
+.list-columns .pending-task {
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.list-columns .pending-task > small {
+  font-weight: 400;
+}
+
 .list-workspace .list-columns .task-branch > .task {
   padding-inline: 3px;
   border-radius: calc(7px * var(--corner-scale));
   touch-action: pan-x pan-y;
-}
-
-.list-workspace .list-columns .task-branch > .task.is-reorderable {
-  padding-inline-start: 24px;
-}
-
-.list-workspace .list-columns .task-branch > .task > .task-drag-grip {
-  inset-inline-start: 0;
-  width: 24px;
-  min-width: 24px;
-  cursor: grab;
-}
-
-.list-columns .task-branch > .task > .task-indicators {
-  flex-direction: column;
-  gap: 2px;
 }
 
 .list-columns .task-tree-toggle {
@@ -598,7 +592,28 @@
   }
 
   .list-workspace .list-board .task-branch > .task {
+    flex-wrap: wrap;
     padding-inline-end: 2px;
+  }
+
+  .list-workspace .list-board .task-branch > .task.is-reorderable {
+    padding-inline-start: 24px;
+  }
+
+  .list-workspace .list-board .task-branch > .task > .task-drag-grip {
+    inset-inline-start: 0;
+    width: 24px;
+    min-width: 24px;
+    cursor: grab;
+  }
+
+  .list-workspace .list-board .task-branch > .task > .task-indicators {
+    order: 1;
+    flex: 1 0 100%;
+    flex-direction: row;
+    gap: 8px;
+    padding-block-start: 0;
+    padding-inline-start: 48px;
   }
 }
 

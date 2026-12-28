@@ -36,6 +36,9 @@ test('columns create and open cards and move a task subtree between sections', a
   const cardIn = (column, name = title) =>
     column.locator('article.task').filter({ has: link(page, name) });
   await expect(source).toHaveCSS('margin-top', '0px');
+  await button(source, 'Ready').press('Shift+F10');
+  await expect(button(source, 'Copy section reference')).toBeVisible();
+  await page.keyboard.press('Escape');
   await button(source, 'Add task to Ready').click();
   await source.getByLabel('Task name').fill(title);
   const capture = await pauseRequest(page, '**/api/v1/capture');

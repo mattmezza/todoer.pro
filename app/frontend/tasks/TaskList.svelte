@@ -123,6 +123,19 @@
     return url.pathname + url.search;
   }
 
+  export function revealUnsectioned() {
+    if (columns && sectionContainer) sectionContainer.scrollLeft = 0;
+  }
+
+  async function copySectionReference(section) {
+    try {
+      await navigator.clipboard.writeText('$' + (section.reference || section.id));
+      toast('Section reference copied.');
+    } catch (failure) {
+      actionError = failure.message;
+    }
+  }
+
   function sectionStats() {
     const progress = new Map();
     for (const task of tasks) {
@@ -883,27 +896,20 @@
                   disabled={!canWrite}
                   onclick={() => editSection(section)}
                 >
-                  ${section.slug || section.title}
+                  {columns ? section.title : '$' + (section.slug || section.title)}
                 </button>
               </h3>
             </div>
-            <button
-              type="button"
-              class="entity-reference section-reference"
-              title="Copy section reference"
-              onclick={async () => {
-                try {
-                  await navigator.clipboard.writeText(
-                    '$' + (section.reference || section.id),
-                  );
-                  toast('Section reference copied.');
-                } catch (failure) {
-                  actionError = failure.message;
-                }
-              }}
-            >
-              ${section.reference || section.id}
-            </button>
+            {#if !columns}
+              <button
+                type="button"
+                class="entity-reference section-reference"
+                title="Copy section reference"
+                onclick={() => copySectionReference(section)}
+              >
+                ${section.reference || section.id}
+              </button>
+            {/if}
             {#if counts?.total}
               <span
                 class="section-progress"
@@ -943,6 +949,11 @@
                 <button type="button" onclick={() => orderSection(section, 1)}>
                   <Icon name="arrow-down" />
                   {columns ? 'Move column later' : 'Move section down'}
+                </button>
+              {/if}
+              {#if columns}
+                <button type="button" onclick={() => copySectionReference(section)}>
+                  <Icon name="copy" /> Copy section reference
                 </button>
               {/if}
               <a
