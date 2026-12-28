@@ -173,6 +173,37 @@ test('space, list and section menus keep separate actions on a narrow screen', a
   await expect(section).toHaveCount(0);
 });
 
+test('notification type composes with the unread filter and centers the empty state', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1728, height: 980 });
+  await page.route('**/api/v1/notifications?*', (route) =>
+    route.fulfill({ json: { items: [], unread: 0, latest_id: 0 } }),
+  );
+  await login(page, '/notifications');
+  const inbox = page.getByRole('region', { name: 'Notification inbox' });
+  const filter = inbox.getByRole('combobox', { name: 'Type' });
+  await button(inbox, 'Unread').click();
+  const loaded = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === '/api/v1/notifications' &&
+      url.searchParams.get('kind') === 'reminder'
+    );
+  });
+  await filter.selectOption('reminder');
+  expect(new URL((await loaded).url()).searchParams.get('unread')).toBe('true');
+  const heading = inbox.getByRole('heading', { name: 'No matching notifications.' });
+  const box = await inbox.boundingBox();
+  const empty = await heading.boundingBox();
+  expect(Math.abs(empty.x + empty.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
+  await button(inbox, 'Clear type filter').click();
+  await expect(filter).toHaveValue('');
+  await expect(
+    inbox.getByRole('heading', { name: 'You’re all caught up.' }),
+  ).toBeVisible();
+});
+
 test('the last unread alert keeps its dates, public link and keyboard return point', async ({
   page,
 }) => {

@@ -40,4 +40,15 @@ test('quick search carries text into filters and clearing an empty result preser
   await button(main, 'Clear search').click();
   await expect(query).toBeFocused();
   await expect(query).toHaveValue('');
+
+  await page.setViewportSize({ width: 1728, height: 980 });
+  await expect
+    .poll(() =>
+      results.evaluate((screen) => {
+        const mainBox = screen.closest('main').getBoundingClientRect();
+        const box = screen.getBoundingClientRect();
+        return Math.abs(box.x + box.width / 2 - (mainBox.x + mainBox.width / 2));
+      }),
+    )
+    .toBeLessThan(2);
 });

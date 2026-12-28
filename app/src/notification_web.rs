@@ -10,6 +10,23 @@ struct QueryInbox {
     before: Option<i64>,
     unread: Option<bool>,
     limit: Option<usize>,
+    kind: Option<NoticeKind>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum NoticeKind {
+    Due,
+    Reminder,
+    Update,
+}
+impl NoticeKind {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Due => "due",
+            Self::Reminder => "reminder",
+            Self::Update => "update",
+        }
+    }
 }
 fn actor(s: &AppState, h: &HeaderMap, write: bool) -> Result<String, ApiError> {
     if h.contains_key(header::AUTHORIZATION) {
@@ -25,11 +42,12 @@ async fn inbox(
     let a = actor(&s, &h, false)?;
     let result = s
         .run(move |db| {
-            db.notification_inbox(
+            db.notification_inbox_with_kind(
                 &a,
                 q.before,
                 q.unread.unwrap_or(false),
                 q.limit.unwrap_or(25),
+                q.kind.as_ref().map(NoticeKind::as_str),
             )
         })
         .await?;

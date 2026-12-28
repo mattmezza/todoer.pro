@@ -107,6 +107,17 @@ impl Store {
         unread_only: bool,
         limit: usize,
     ) -> Result<Inbox, Error> {
+        self.notification_inbox_with_kind(actor, before, unread_only, limit, None)
+    }
+
+    pub(crate) fn notification_inbox_with_kind(
+        &self,
+        actor: &str,
+        before: Option<i64>,
+        unread_only: bool,
+        limit: usize,
+        kind: Option<&str>,
+    ) -> Result<Inbox, Error> {
         let user = actor_user(&self.conn, actor, 1)?;
         let limit = limit.clamp(1, 50);
         let (unread, latest_id) = self.conn.query_row(
@@ -114,36 +125,39 @@ impl Store {
             [&user],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        let mut q = self.conn.prepare(&format!("SELECT n.id,n.kind,t.title,COALESCE((SELECT short_id FROM task_public_ids WHERE task_id=t.id),t.id),l.title,n.created_at,n.read_at IS NULL,COALESCE((SELECT name FROM users WHERE id=n.source AND n.kind='update'),''),COALESCE(json_extract(s.document,'$.priority'),3),CASE WHEN n.kind IN ('due','reminder') THEN s.document END {VISIBLE} AND (?2 IS NULL OR n.id<?2) AND (?3=0 OR n.read_at IS NULL) ORDER BY n.id DESC LIMIT ?4"))?;
+        let mut q = self.conn.prepare(&format!("SELECT n.id,n.kind,t.title,COALESCE((SELECT short_id FROM task_public_ids WHERE task_id=t.id),t.id),l.title,n.created_at,n.read_at IS NULL,COALESCE((SELECT name FROM users WHERE id=n.source AND n.kind='update'),''),COALESCE(json_extract(s.document,'$.priority'),3),CASE WHEN n.kind IN ('due','reminder') THEN s.document END {VISIBLE} AND (?2 IS NULL OR n.id<?2) AND (?3=0 OR n.read_at IS NULL) AND (?5 IS NULL OR n.kind=?5) ORDER BY n.id DESC LIMIT ?4"))?;
         let mut items = q
-            .query_map(params![user, before, unread_only, limit as i64 + 1], |r| {
-                let schedule: Schedule = r
-                    .get::<_, Option<String>>(9)?
-                    .map(|document| {
-                        serde_json::from_str(&document).map_err(|error| {
-                            rusqlite::Error::FromSqlConversionFailure(
-                                9,
-                                rusqlite::types::Type::Text,
-                                Box::new(error),
-                            )
+            .query_map(
+                params![user, before, unread_only, limit as i64 + 1, kind],
+                |r| {
+                    let schedule: Schedule = r
+                        .get::<_, Option<String>>(9)?
+                        .map(|document| {
+                            serde_json::from_str(&document).map_err(|error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    9,
+                                    rusqlite::types::Type::Text,
+                                    Box::new(error),
+                                )
+                            })
                         })
+                        .transpose()?
+                        .unwrap_or_default();
+                    Ok(Notice {
+                        id: r.get(0)?,
+                        kind: r.get(1)?,
+                        title: r.get(2)?,
+                        task_reference: r.get(3)?,
+                        list_title: r.get(4)?,
+                        created_at: r.get(5)?,
+                        unread: r.get(6)?,
+                        actor_name: r.get(7)?,
+                        priority: r.get(8)?,
+                        planned: schedule.planned,
+                        due: schedule.due,
                     })
-                    .transpose()?
-                    .unwrap_or_default();
-                Ok(Notice {
-                    id: r.get(0)?,
-                    kind: r.get(1)?,
-                    title: r.get(2)?,
-                    task_reference: r.get(3)?,
-                    list_title: r.get(4)?,
-                    created_at: r.get(5)?,
-                    unread: r.get(6)?,
-                    actor_name: r.get(7)?,
-                    priority: r.get(8)?,
-                    planned: schedule.planned,
-                    due: schedule.due,
-                })
-            })?
+                },
+            )?
             .collect::<Result<Vec<_>, _>>()?;
         let more = items.len() > limit;
         items.truncate(limit);
@@ -420,6 +434,18 @@ mod tests {
         let first = s.notification_inbox("other", None, false, 2).unwrap();
         assert_eq!(first.unread, 4);
         assert_eq!(first.items.len(), 2);
+        let filtered = s
+            .notification_inbox_with_kind("other", None, true, 2, Some("update"))
+            .unwrap();
+        assert_eq!(filtered.next_cursor, first.next_cursor);
+        assert!(filtered.items.iter().all(|item| item.kind == "update"));
+        let empty = s
+            .notification_inbox_with_kind("other", None, false, 2, Some("reminder"))
+            .unwrap();
+        assert!(empty.items.is_empty());
+        assert_eq!(empty.next_cursor, None);
+        assert_eq!(empty.unread, first.unread);
+        assert_eq!(empty.latest_id, first.latest_id);
         let next = s
             .notification_inbox("other", first.next_cursor, false, 2)
             .unwrap();
