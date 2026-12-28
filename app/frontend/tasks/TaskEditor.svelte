@@ -83,6 +83,8 @@
         aria-label={section ? 'Section name' : 'Task title'}
         placeholder={section ? 'Section name' : 'Task name'}
         rows="1"
+        autocorrect={section ? undefined : 'on'}
+        spellcheck={section ? undefined : true}
         required
         maxlength="500"
         readonly={busy}
@@ -97,6 +99,8 @@
         aria-label={section ? 'Section description' : 'Task description'}
         placeholder={section ? 'Description (optional)' : 'Add context, links or notes…'}
         rows="2"
+        autocorrect={section ? undefined : 'on'}
+        spellcheck={section ? undefined : true}
         maxlength="100000"
         readonly={busy}
         bind:this={descriptionInput}

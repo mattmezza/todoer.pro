@@ -22,6 +22,8 @@
   import { completionMotion } from './completion-motion.js';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
+  import PendingTaskRows from './PendingTaskRows.svelte';
+  import { capturesFor } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
   import { recurrenceCadence, recurrenceDates, recurrenceStates } from './recurrence.js';
@@ -156,6 +158,9 @@
   );
   let parent = $derived(crumbs.at(-1));
   let children = $derived(tree?.items.filter((item) => item.id !== task?.id) || []);
+  let pendingChildren = $derived(
+    task ? capturesFor({ listId: task.list_id, parentId: task.id }) : [],
+  );
   let byParent = $derived(Map.groupBy(children, (child) => child.parent_id));
   let leafTasks = $derived(children.filter((child) => !byParent.has(child.id)));
   let completedChildren = $derived(leafTasks.filter(({ complete }) => complete).length);
@@ -1053,7 +1058,7 @@
           aria-label="Sub-tasks"
           aria-busy={treeLoading}
         >
-          {#if children.length || addChild || treeError}
+          {#if children.length || pendingChildren.length || addChild || treeError}
             <div class="task-section-heading checklist-heading">
               <h2>
                 <Icon name="subtasks" size={17} /> Sub-tasks
@@ -1083,6 +1088,7 @@
             </p>{/if}
           {#if treeLoading && !tree}<Loading kind="rows" label="Loading sub-tasks" />{/if}
           {#if children.length}{@render childRows(byParent.get(task.id) || [])}{/if}
+          <PendingTaskRows records={pendingChildren} />
           {#if tree?.next_cursor}<button
               type="button"
               class="min-h-11"

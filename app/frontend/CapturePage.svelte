@@ -1,15 +1,11 @@
 <script>
   import { takeBrowserCapture } from '../assets/browser-capture.js';
   import Capture from './tasks/Capture.svelte';
-  import { appState, navigate, refresh, toast } from './state.svelte.js';
+  import { appState, navigate } from './state.svelte.js';
   const draft = takeBrowserCapture();
   const target = appState.url.searchParams.get('list');
   const list = appState.session.lists.find((item) => item.reference === target);
-  let sent = false;
-  function saved({ listId }) {
-    sent = true;
-    refresh();
-    toast('Task added.');
+  function queued({ listId }) {
     navigate(
       listId && listId !== appState.session.inbox_id
         ? '/lists/' +
@@ -29,9 +25,7 @@
     initialTitle={draft?.title}
     initialDescription={draft?.description}
     literalTitle={!!draft}
-    onsaved={saved}
-    onclose={() => {
-      if (!sent) navigate('/inbox');
-    }}
+    onqueued={queued}
+    onclose={() => navigate('/inbox')}
   />
 </section>

@@ -26,8 +26,22 @@
     );
   }
   onMount(() => {
+    const viewport = variant === 'capture-dialog' ? window.visualViewport : null;
+    function fitViewport() {
+      dialog.style.setProperty('--capture-height', `${viewport.height}px`);
+      dialog.style.setProperty('--capture-offset', `${viewport.offsetTop}px`);
+    }
+    if (viewport) {
+      fitViewport();
+      viewport.addEventListener('resize', fitViewport);
+      viewport.addEventListener('scroll', fitViewport);
+    }
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      viewport?.removeEventListener('resize', fitViewport);
+      viewport?.removeEventListener('scroll', fitViewport);
+      dialog.close();
+    };
   });
 </script>
 

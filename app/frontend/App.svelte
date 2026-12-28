@@ -19,7 +19,6 @@
   import Playful from './settings/Playful.svelte';
   import Toast from './Toast.svelte';
   import Sidebar from './Sidebar.svelte';
-  import PendingCaptures from './tasks/PendingCaptures.svelte';
   import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
 
@@ -51,7 +50,10 @@
       });
       events.addEventListener('changes', (event) => {
         const change = JSON.parse(event.data);
-        if (change.count || change.resync) refresh();
+        if (!change.count && !change.resync) return;
+        // The server can announce a new task before its capture response arrives.
+        if (appState.captureSyncing) appState.changesDuringCapture = true;
+        else refresh();
       });
     } catch (e) {
       error = e.message;
@@ -121,9 +123,6 @@
       e.preventDefault();
       capture({ listId: document.body.dataset.list });
     }
-  }
-  function saved() {
-    toast('Task added.');
   }
   function loadReauthentication() {
     return import('./Reauthentication.svelte').catch(() =>
@@ -195,7 +194,9 @@
         {/snippet}
       </svelte:boundary>
     {/key}
-    <PendingCaptures />
+    {#await import('./tasks/PendingCaptures.svelte') then module}
+      <module.default />
+    {/await}
   </main>
   {#if panel && !path.startsWith('/tasks/')}
     {#key panel}
@@ -209,16 +210,16 @@
     {/key}
   {/if}
   {#if appState.capture}
-    <Dialog title="Add a task" onclose={() => (appState.capture = null)}>
+    <Dialog
+      title="Add a task"
+      variant="capture-dialog"
+      onclose={() => (appState.capture = null)}
+    >
       {#await import('./tasks/Capture.svelte')}<Loading
           kind="form"
           label="Loading capture"
         />{:then module}
-        <module.default
-          {...appState.capture}
-          onsaved={saved}
-          onclose={() => (appState.capture = null)}
-        />
+        <module.default {...appState.capture} onclose={() => (appState.capture = null)} />
       {:catch err}<p role="alert">{err.message}</p>{/await}
     </Dialog>
   {/if}

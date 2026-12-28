@@ -9,6 +9,8 @@
   import Menu from '../Menu.svelte';
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
   import TaskRow from './TaskRow.svelte';
+  import PendingTaskRows from './PendingTaskRows.svelte';
+  import { capturesFor } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { applyBulk, completionNotice, taskPath } from './task-actions.js';
   import { prepareSound } from './completion-sound.js';
@@ -54,6 +56,7 @@
   let path = $derived(`/lists/${encodeURIComponent(listId)}`);
   let sections = $derived(board?.sections || []);
   let tasks = $derived(board?.tasks || []);
+  let pendingUnsectioned = $derived(capturesFor({ listId }));
   let completedCount = $derived(tasks.filter((task) => task.complete).length);
   let siblings = $derived(Map.groupBy(tasks, (task) => task.parent_id || ''));
   let groups = $derived(
@@ -671,8 +674,12 @@
   {@const id = section?.id || ''}
   {@const sectionTasks = groups.get(id) || []}
   {@const titled = Boolean(section || columns)}
-  <div class="section-tasks">{@render rows(sectionTasks)}</div>
-  {#if titled && captureSection !== id && !sectionTasks.some((task) => showCompleted || !task.complete)}
+  {@const pending = section ? capturesFor({ listId, sectionId: id }) : pendingUnsectioned}
+  <div class="section-tasks">
+    {@render rows(sectionTasks)}
+    <PendingTaskRows records={pending} />
+  </div>
+  {#if titled && !pending.length && captureSection !== id && !sectionTasks.some((task) => showCompleted || !task.complete)}
     <p class="list-section-empty">
       {sectionTasks.length ? 'No open tasks' : 'No tasks'}{columns
         ? '.'
@@ -968,7 +975,7 @@
         </section>
       {/each}
     </div>
-    {#if !columns && !sections.length && !tasks.some((task) => showCompleted || !task.complete) && captureSection === null}
+    {#if !columns && !sections.length && !pendingUnsectioned.length && !tasks.some((task) => showCompleted || !task.complete) && captureSection === null}
       <div class="list-board-empty">
         <EmptyState
           icon={tasks.length ? 'check' : 'list'}

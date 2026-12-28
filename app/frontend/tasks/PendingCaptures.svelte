@@ -1,20 +1,24 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import { appState, toast } from '../state.svelte.js';
+  import { appState, capture, toast } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { removePendingCapture, syncCaptures } from './capture-queue.js';
   import { listPending } from './offline.js';
 
-  let pending = $state([]);
   let syncing = $state(false);
   let account = $derived(appState.session?.account_id);
+  let pending = $derived(
+    appState.pendingCaptures.filter(({ scope }) => scope === account),
+  );
   let status = $state('');
+  let latestLoad = 0;
 
   async function load() {
     const scope = account;
+    const request = ++latestLoad;
     const records = scope ? await listPending(scope).catch(() => []) : [];
-    if (scope === account) {
-      pending = records;
+    if (scope === account && request === latestLoad) {
+      appState.pendingCaptures = records;
       return records.length;
     }
   }
@@ -52,7 +56,7 @@
     if (account) {
       untrack(() => load().then((count) => count && sync()));
     } else {
-      pending = [];
+      appState.pendingCaptures = [];
     }
   });
 
@@ -76,7 +80,21 @@
           <span>{record.payload.tasks[0].title}</span>
           {#if record.status === 'needs_attention'}<span role="alert">
               {record.error}
-            </span>{/if}
+            </span>
+            <button
+              type="button"
+              class="min-h-11"
+              onclick={() =>
+                capture({
+                  listId: record.payload.list_id,
+                  sectionId: record.payload.section_id,
+                  parentId: record.payload.tasks[0].parent_id,
+                  retryRecord: record,
+                })}
+            >
+              Edit and retry
+            </button>
+          {/if}
           <button
             type="button"
             class="min-h-11"

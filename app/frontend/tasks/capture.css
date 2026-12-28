@@ -9,6 +9,30 @@ body dialog.app-dialog:has(> .capture-composer) {
   outline: 0;
 }
 
+@media (max-width: 640px) {
+  body dialog.app-dialog.capture-dialog {
+    --capture-top: max(12px, env(safe-area-inset-top));
+    inset-block: calc(var(--capture-offset, 0px) + var(--capture-top)) auto;
+    margin-block: 0;
+    max-height: calc(var(--capture-height, 100dvh) - var(--capture-top) - 12px);
+  }
+}
+
+.pending-task {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.pending-task > small {
+  flex: none;
+  color: var(--muted);
+}
+
 dialog > form.capture-composer,
 dialog > form.capture-composer:focus-within {
   margin: 0;

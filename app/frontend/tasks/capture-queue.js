@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { refresh } from '../state.svelte.js';
+import { appState, refresh } from '../state.svelte.js';
 import {
   discardCapture,
   enqueueCapture,
@@ -10,41 +10,49 @@ import {
 const replaying = new Map();
 export const queueChanged = () => window.dispatchEvent(new Event('todoer:captures'));
 
+export function capturesFor({ listId, sectionId = null, parentId = null }) {
+  return appState.pendingCaptures.filter(
+    ({ scope, payload, status }) =>
+      scope === appState.session?.account_id &&
+      status === 'pending' &&
+      payload.list_id === listId &&
+      (payload.tasks[0].parent_id || null) === parentId &&
+      (payload.section_id || null) === sectionId,
+  );
+}
+
 export function syncCaptures(account) {
   if (replaying.has(account)) return replaying.get(account);
+  if (account === appState.session?.account_id) appState.captureSyncing = true;
+  let sent = false;
   const promise = replayCaptures(account, (record) =>
     api('/capture', 'POST', record.payload, { 'Idempotency-Key': record.key }),
   )
     .then((result) => {
-      if (result.sent) refresh();
+      sent = result.sent > 0;
       return result;
     })
     .finally(() => {
       replaying.delete(account);
+      if (account === appState.session?.account_id) {
+        appState.captureSyncing = false;
+        if (sent || appState.changesDuringCapture) refresh();
+        appState.changesDuringCapture = false;
+      }
       queueChanged();
     });
   replaying.set(account, promise);
   return promise;
 }
 
-export async function queueCapture(
-  account,
-  list,
-  title,
-  description,
-  section,
-  metadata,
-  parent,
-) {
-  const record = await enqueueCapture(
-    account,
-    list,
-    title,
-    description,
-    section,
-    metadata,
-    parent,
-  );
+export async function queueCapture(account, payload, replaces) {
+  const record = await enqueueCapture(account, payload, replaces);
+  if (account === appState.session?.account_id) {
+    appState.pendingCaptures = [
+      ...appState.pendingCaptures.filter(({ key }) => key !== replaces),
+      record,
+    ];
+  }
   queueChanged();
   return record;
 }
