@@ -117,10 +117,16 @@ mod tests {
         assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
         let font = app
             .clone()
-            .oneshot(patch(&csrf, r#"{"font":"inter"}"#))
+            .oneshot(patch(&csrf, r#"{"font":"inter","corner_radius":"small","completion_sound":"wood","reopening_sound":"bubble","auto_settle_completed":false}"#))
             .await
             .unwrap();
         assert_eq!(font.status(), StatusCode::OK);
+        let invalid = app
+            .clone()
+            .oneshot(patch(&csrf, r#"{"completion_sound":"unknown"}"#))
+            .await
+            .unwrap();
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
         let calendar = app
             .oneshot(patch(
                 &csrf,
@@ -134,6 +140,10 @@ mod tests {
             .unwrap();
         let preferences: Preferences = serde_json::from_slice(&body).unwrap();
         assert_eq!(preferences.font, "inter");
+        assert_eq!(preferences.corner_radius, "small");
+        assert_eq!(preferences.completion_sound, "wood");
+        assert_eq!(preferences.reopening_sound, "bubble");
+        assert!(!preferences.auto_settle_completed);
         assert_eq!(preferences.timezone, "Europe/Zurich");
         assert_eq!(preferences.week_start, 7);
     }

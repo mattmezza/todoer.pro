@@ -10,7 +10,7 @@
   overflow-y: auto;
   padding: 0.5rem;
   border: 1px solid var(--line, #334155);
-  border-radius: 0.75rem;
+  border-radius: calc(0.75rem * var(--corner-scale));
   background: light-dark(var(--field), #11151b);
 }
 .ai-account-picker [data-account-results][hidden] {
@@ -23,7 +23,7 @@
   text-align: left;
   padding: 0.7rem;
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: calc(0.4rem * var(--corner-scale));
   overflow-wrap: anywhere;
 }
 .ai-account-picker [role='option'][aria-selected='true'],

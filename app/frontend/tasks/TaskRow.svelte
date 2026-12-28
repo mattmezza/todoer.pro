@@ -1,11 +1,12 @@
 <script>
-  import { structuredEdit } from './structured-edit.js';
-  import TaskEditor from './TaskEditor.svelte';
   import { tick, onDestroy } from 'svelte';
   import Icon from '../Icon.svelte';
+  import Loading from '../Loading.svelte';
+  import CompletionButton from './CompletionButton.svelte';
+  import { completionMotion } from './completion-motion.js';
   import TaskMenu from './TaskMenu.svelte';
   import TaskIndicators from '../TaskIndicators.svelte';
-  import { openTask, refresh, appState, toast } from '../state.svelte.js';
+  import { openTask, refresh, appState } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import {
     archiveTask,
@@ -19,7 +20,6 @@
     task: suppliedTask,
     entry,
     canWrite = true,
-    oncomplete,
     onopen,
     onmove,
     onremove,
@@ -43,7 +43,7 @@
   let comments = $derived(entry?.comment_count || task?.comment_count || 0);
   let subtasks = $derived(entry?.subtask_count || task?.subtask_count || 0);
   let busy = $state(false);
-  let editing = $state(false);
+  let editing = $state('');
   let titleLink = $state();
   let editRevision = $state(null);
   let editLiteral = $state(false);
@@ -80,34 +80,29 @@
     }
   }
 
-  async function complete(value, subtree = false, undo = false) {
-    await perform(async () => {
-      const updated = oncomplete
-        ? await oncomplete(task, value, subtree)
-        : await changeCompletion(
-            { ...task, subtask_count: task.subtask_count ?? entry?.subtask_count },
-            value,
-            subtree,
-            confirmAction,
-          );
-      if (undo && updated)
-        toast(`${value ? 'Completed' : 'Reopened'} · ${task.title}`, () =>
-          changeCompletion(updated, !value, false, confirmAction),
-        );
-    });
+  async function complete(value, subtree = false) {
+    await perform(() =>
+      changeCompletion(
+        { ...task, subtask_count: task.subtask_count ?? entry?.subtask_count },
+        value,
+        subtree,
+        confirmAction,
+      ),
+    );
   }
 
-  function edit() {
+  function edit(field = 'title') {
+    if (busy) return;
     title = task.title;
     description = task.description || '';
     editRevision = task.revision;
     editLiteral = false;
-    editing = true;
+    editing = field;
     error = '';
   }
 
   async function cancelEdit() {
-    editing = false;
+    editing = '';
     error = '';
     await tick();
     titleLink?.focus({ preventScroll: true });
@@ -115,10 +110,13 @@
 
   function save(event) {
     event.preventDefault();
+    const field = editing;
+    const value = field === 'title' ? title : description;
     perform(async () => {
+      const { structuredEdit } = await import('./structured-edit.js');
       await structuredEdit(
         task,
-        { revision: editRevision, title, description },
+        { revision: editRevision, [field]: value },
         appState.session?.prefs?.timezone,
         editLiteral,
       );
@@ -130,6 +128,7 @@
   function pointerdown(event) {
     if (
       !canWrite ||
+      editing ||
       event.pointerType === 'mouse' ||
       event.target.closest('button,summary,form')
     )
@@ -149,10 +148,11 @@
     const prefs = appState.session.prefs;
     const swipe = dx < 0 ? prefs.swipe_left : prefs.swipe_right;
     if (swipe === 'archive') perform(() => archiveTask(task));
-    else if (swipe === 'complete') complete(!task.complete, false, true);
+    else if (swipe === 'complete') complete(!task.complete);
   }
 
   function rowClick(event) {
+    if (editing) return;
     if (swallowClick) {
       event.preventDefault();
       swallowClick = false;
@@ -173,7 +173,7 @@
     if (activation) {
       clearTimeout(activation);
       activation = null;
-      complete(!task.complete, false, true);
+      complete(!task.complete);
       return;
     }
     activation = setTimeout(() => {
@@ -184,13 +184,41 @@
   }
 </script>
 
+{#snippet editor()}
+  {#await import('./TaskEditor.svelte')}
+    <Loading kind="form" label="Loading task editor" />
+  {:then editor}
+    <editor.default
+      originalTitle={task.title}
+      bind:literal={editLiteral}
+      bind:title
+      bind:description
+      field={editing}
+      {busy}
+      {error}
+      onsubmit={save}
+      oncancel={cancelEdit}
+      conflict={task.revision !== editRevision}
+      onresolve={() => {
+        editRevision = task.revision;
+        error = '';
+      }}
+    />
+  {:catch}
+    <p role="alert">Could not load the task editor.</p>
+    <button type="button" onclick={cancelEdit}>Cancel</button>
+  {/await}
+{/snippet}
+
 {#if task}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
   <article
+    use:completionMotion={task}
     class={`task ${rowClass}`}
     class:is-complete={task.complete}
     class:is-child={task.parent_id}
     class:is-selected={selected}
+    class:is-reorderable={reorderable && canWrite}
     class:task-row-compact={compact}
     data-id={task.id}
     data-revision={task.revision}
@@ -209,7 +237,7 @@
         !event.target.closest('a:not(.task-title)')
       ) {
         event.preventDefault();
-        edit();
+        edit(event.target.closest('.task-description') ? 'description' : 'title');
       } else {
         menu?.showAt(event);
       }
@@ -227,71 +255,59 @@
     ondrop={(event) => ondrop?.(event, task)}
     ondragend={(event) => ondragend?.(event, task)}
   >
-    {#if editing}
-      <TaskEditor
-        originalTitle={task.title}
-        bind:literal={editLiteral}
-        bind:title
-        bind:description
-        {busy}
-        {error}
-        onsubmit={save}
-        oncancel={cancelEdit}
-        conflict={task.revision !== editRevision}
-        onresolve={() => {
-          editRevision = task.revision;
-          error = '';
-        }}
-      />
-    {:else}
-      <button
-        type="button"
-        class="completion"
-        disabled={!canWrite || busy}
-        aria-label={`${task.complete ? 'Reopen' : 'Complete'} ${task.title}`}
-        aria-pressed={task.complete}
-        onclick={() => complete(!task.complete)}
-      >
-        {#if task.complete}<Icon name="check" size={14} />{/if}
-      </button>
-      <div class="task-content">
+    <CompletionButton
+      class={task.parent_id ? 'completion task-child-complete' : 'completion'}
+      complete={task.complete}
+      disabled={!canWrite || busy || !!editing}
+      aria-label={`${task.complete ? 'Reopen' : 'Complete'} ${task.title}`}
+      onclick={() => complete(!task.complete)}
+    />
+    <div class="task-content">
+      {#if editing === 'title'}
+        {@render editor()}
+      {:else}
         <a
           bind:this={titleLink}
           class="task-title priority-title"
+          data-completion-title
           data-priority={schedule?.priority ?? task.priority ?? ''}
           href={taskHref(task)}
         >
           {task.title}
         </a>
-        {#if !compact && task.description}
-          <div class="task-description markdown">
-            {#if task.description_html}
-              {@html task.description_html}
-            {:else}
-              {task.description}
-            {/if}
-          </div>
-        {/if}
-        <span class="task-ref">{taskReference(task)}</span>
-        {#if entry}
-          <span class="task-row-context muted">
-            {[entry.space, entry.list].filter(Boolean).join(' / ')}
-          </span>
-        {/if}
-        {#if showMetadata && !compact && (tags.length || schedule?.planned || schedule?.due)}
-          <div class="task-row-meta">
-            {#each tags as tag}
-              <span class="inbox-tag">+{typeof tag === 'string' ? tag : tag.name}</span>
-            {/each}
-            {#if schedule?.planned}<span class="muted">
-                Planned {momentLabel(schedule.planned)}
-              </span>{/if}
-            {#if schedule?.due}<span class="muted">
-                Due {momentLabel(schedule.due)}
-              </span>{/if}
-          </div>
-        {/if}
-      </div>
+      {/if}
+      {#if editing === 'description'}
+        {@render editor()}
+      {:else if !compact && task.description}
+        <div class="task-description markdown">
+          {#if task.description_html}
+            {@html task.description_html}
+          {:else}
+            {task.description}
+          {/if}
+        </div>
+      {/if}
+      <span class="task-ref">{taskReference(task)}</span>
+      {#if entry}
+        <span class="task-row-context muted">
+          {[entry.space, entry.list].filter(Boolean).join(' / ')}
+        </span>
+      {/if}
+      {#if showMetadata && !compact && (tags.length || schedule?.planned || schedule?.due)}
+        <div class="task-row-meta">
+          {#each tags as tag}
+            <span class="inbox-tag">+{typeof tag === 'string' ? tag : tag.name}</span>
+          {/each}
+          {#if schedule?.planned}<span class="muted">
+              Planned {momentLabel(schedule.planned)}
+            </span>{/if}
+          {#if schedule?.due}<span class="muted">
+              Due {momentLabel(schedule.due)}
+            </span>{/if}
+        </div>
+      {/if}
+    </div>
+    {#if !editing}
       {#if reorderable && canWrite}
         <button
           type="button"
@@ -316,8 +332,12 @@
         {perform}
         onopen={open}
       >
-        <button type="button" data-action="rename" onclick={edit}>
+        <button type="button" data-action="rename" onclick={() => edit()}>
           <Icon name="edit" /> Rename inline
+        </button>
+        <button type="button" onclick={() => edit('description')}>
+          <Icon name="list" />
+          {task.description ? 'Edit description' : 'Add description'}
         </button>
         {#if onorder}
           <button

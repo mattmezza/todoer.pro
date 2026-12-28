@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from 'svelte';
   import DeferredForm from '../DeferredForm.svelte';
   import { api } from '../api.js';
   import { appState, refresh, refreshSession, navigate, toast } from '../state.svelte.js';
@@ -31,6 +32,10 @@
   let selection = $state(null);
   let busy = $state(false);
   let dragged = $state('');
+  let dropPoint = $state(null);
+  let listGrid;
+  let touchDrag;
+  let scrollFrame = 0;
   let requestedModal = $derived(appState.url.searchParams.get('add'));
   let showArchived = $derived(appState.url.searchParams.get('archived') === 'true');
   let page = $derived(Math.max(1, Number(appState.url.searchParams.get('page')) || 1));
@@ -40,6 +45,9 @@
   let space = $derived(data?.space);
   let lists = $derived(data?.lists?.filter((item) => !item.archived) || []);
   let archivedLists = $derived(data?.lists?.filter((item) => item.archived) || []);
+  let canReorder = $derived(
+    space?.owner && space.writable && !space.archived && lists.length > 1,
+  );
   let open = $derived(lists.reduce((total, list) => total + list.open, 0));
   let completed = $derived(lists.reduce((total, list) => total + list.completed, 0));
   let favorite = $derived(
@@ -112,8 +120,7 @@
 
   async function reorder(from, to) {
     if (
-      !space.owner ||
-      space.archived ||
+      !canReorder ||
       busy ||
       from < 0 ||
       to < 0 ||
@@ -122,24 +129,133 @@
       from === to
     )
       return;
-    const ids = lists.map((item) => item.id);
-    ids.splice(to, 0, ...ids.splice(from, 1));
+    const ordered = [...lists];
+    ordered.splice(to, 0, ...ordered.splice(from, 1));
+    const { id: spaceId, revision } = space;
     busy = true;
     actionError = '';
     try {
-      await api(
-        '/workspaces/' + encodeURIComponent(space.id) + '/lists/reorder-visible',
+      const saved = await api(
+        '/workspaces/' + encodeURIComponent(spaceId) + '/lists/reorder-visible',
         'POST',
-        { revision: space.revision, ids },
+        { revision, ids: ordered.map(({ id }) => id) },
       );
+      if (space?.id === spaceId && space.revision === revision) {
+        data = {
+          ...data,
+          space: { ...space, revision: saved.revision },
+          lists: [...ordered, ...archivedLists],
+        };
+        toast('List order updated.');
+      }
       refresh();
       void refreshSession().catch(() => {});
     } catch (problem) {
       actionError = problem.message;
+      if (problem.status === 409) refresh();
     } finally {
       busy = false;
     }
   }
+
+  function reorderByKey(event, index) {
+    if (!canReorder || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (!event.altKey && event.currentTarget.tagName === 'A') return;
+    event.preventDefault();
+    reorder(index, index + (event.key === 'ArrowUp' ? -1 : 1));
+  }
+
+  function stopDrag() {
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
+    touchDrag = null;
+    dragged = '';
+    dropPoint = null;
+  }
+
+  function findDrop({ clientX: x, clientY: y }) {
+    const card = document.elementFromPoint(x, y)?.closest('[data-list-order-id]');
+    if (!canReorder || !card || !listGrid?.contains(card)) return null;
+    const from = lists.findIndex(({ id }) => id === dragged);
+    const at = lists.findIndex(({ id }) => id === card.dataset.listOrderId);
+    if (from < 0 || at < 0 || from === at) return null;
+    const box = card.getBoundingClientRect();
+    const stacked = box.width >= listGrid.clientWidth - 1;
+    const rtl = !stacked && getComputedStyle(listGrid).direction === 'rtl';
+    const after = stacked
+      ? y >= box.top + box.height / 2
+      : x >= box.left + box.width / 2 !== rtl;
+    const to = at + Number(after) - Number(from < at);
+    if (to === from) return null;
+    return {
+      id: card.dataset.listOrderId,
+      edge: stacked ? (after ? 'bottom' : 'top') : after ? 'end' : 'start',
+      from,
+      to,
+    };
+  }
+
+  function startDrag(event, id) {
+    if (!canReorder || busy || touchDrag) {
+      event.preventDefault();
+      return;
+    }
+    dragged = id;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+  }
+
+  function dragOver(event) {
+    if (!dragged) return;
+    dropPoint = findDrop(event);
+    if (dropPoint) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  function finishDrop(event) {
+    const point = findDrop(event);
+    stopDrag();
+    if (point) reorder(point.from, point.to);
+  }
+
+  function startTouch(event, id) {
+    if (!canReorder || busy || !event.isPrimary || event.pointerType === 'mouse') return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    touchDrag = { pointerId: event.pointerId };
+    dragged = id;
+  }
+
+  function scrollOnDrag() {
+    const height = window.visualViewport?.height || window.innerHeight;
+    const y = touchDrag.clientY;
+    const distance = Math.min(0, y - 64) + Math.max(0, y - (height - 110));
+    scrollFrame = 0;
+    if (!distance) return;
+    window.scrollBy({
+      top: Math.max(-14, Math.min(14, distance / 4)),
+      behavior: 'instant',
+    });
+    dropPoint = findDrop(touchDrag);
+    scrollFrame = requestAnimationFrame(scrollOnDrag);
+  }
+
+  function moveTouch(event) {
+    if (touchDrag?.pointerId !== event.pointerId) return;
+    touchDrag.clientX = event.clientX;
+    touchDrag.clientY = event.clientY;
+    dropPoint = findDrop(event);
+    if (!scrollFrame) scrollOnDrag();
+  }
+
+  function endTouch(event) {
+    if (touchDrag?.pointerId !== event.pointerId) return;
+    if (event.type === 'pointerup') finishDrop(event);
+    else stopDrag();
+  }
+
+  onDestroy(stopDrag);
 </script>
 
 {#if error}<p role="alert">{error} <button onclick={refresh}>Retry</button></p>{/if}
@@ -327,7 +443,7 @@
         </button>{/if}
     </div>
   {/if}
-  <div class="space-detail">
+  <div class="space-detail" class:space-settings={settings}>
     <div class="breadcrumbs">
       <a href="/spaces">Spaces</a>{#if settings}<a href={'/space/' + space.reference}>
           @{space.slug}
@@ -340,7 +456,14 @@
       onkeydown={(event) => spaceMenu?.shortcut(event)}
     >
       {@render monogram(space)}
-      <h1>{settings ? 'Space settings' : '@' + space.title}</h1>
+      {#if settings}
+        <div class="space-settings-title">
+          <h1>Space settings</h1>
+          <p>@{space.title}</p>
+        </div>
+      {:else}
+        <h1>@{space.title}</h1>
+      {/if}
       {#if !settings}
         <button
           type="button"
@@ -361,15 +484,6 @@
                 }}
               >
                 <Icon name="edit" /> Rename &amp; description…
-              </button>
-              <button
-                type="button"
-                onclick={() => {
-                  done();
-                  lifecycle(space, 'archive');
-                }}
-              >
-                <Icon name="archive-box" /> Archive space…
               </button>
             {/if}
             <button
@@ -408,24 +522,46 @@
                 <Icon name="settings" /> Space settings…
               </a>
             {/if}
+            {#if space.owner && space.writable}
+              <button
+                type="button"
+                onclick={() => {
+                  done();
+                  lifecycle(space, 'archive');
+                }}
+              >
+                <Icon name="archive-box" /> Archive space…
+              </button>
+            {/if}
           {/snippet}
         </ActionMenu>
       {/if}
     </div>
-    {#if space.description_html}<div class="space-overview-description markdown">
+    {#if !settings && space.description_html}<div
+        class="space-overview-description markdown"
+      >
         {@html space.description_html}
       </div>{/if}
     {#if settings}
       {#if space.owner && space.writable}
-        <button
-          type="button"
-          class="nav-link min-h-11"
-          onclick={() => {
-            modal = 'edit';
-          }}
+        <section
+          class="space-settings-card space-settings-details"
+          aria-labelledby="space-details-heading"
         >
-          Rename &amp; description…
-        </button>
+          <div>
+            <h2 id="space-details-heading">Space details</h2>
+            {#if space.description_html}
+              <div class="space-overview-description markdown">
+                {@html space.description_html}
+              </div>
+            {:else}
+              <p>{space.title}</p>
+            {/if}
+          </div>
+          <button type="button" class="secondary" onclick={() => (modal = 'edit')}>
+            <Icon name="edit" size={16} /> Rename &amp; description…
+          </button>
+        </section>
         <DeferredForm
           load={() => import('./Permissions.svelte')}
           loadingLabel="Loading sharing options"
@@ -477,46 +613,61 @@
         archived lists
       </label>
     </div>
-    <section class="space-list-grid" aria-label="Lists in this space">
+    <section
+      class="space-list-grid"
+      aria-label="Lists in this space"
+      data-list-order-enabled={canReorder || undefined}
+      bind:this={listGrid}
+      ondragover={dragOver}
+      ondragleave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) dropPoint = null;
+      }}
+      ondrop={(event) => {
+        if (!dragged) return;
+        event.preventDefault();
+        finishDrop(event);
+      }}
+    >
       {#each lists as list, index (list.id)}
         <article
           class="space-list-card"
           style:--list-color={listColor(list.color)}
-          draggable={space.owner && space.writable}
-          ondragstart={(event) => {
-            dragged = list.id;
-            event.dataTransfer?.setData('text/plain', list.id);
-          }}
-          ondragend={() => {
-            dragged = '';
-          }}
-          ondragover={(event) => {
-            if (dragged) event.preventDefault();
-          }}
-          ondrop={(event) => {
-            event.preventDefault();
-            reorder(
-              lists.findIndex((item) => item.id === dragged),
-              index,
-            );
-            dragged = '';
-          }}
+          draggable={canReorder && !busy}
+          data-list-order-id={list.id}
+          data-drag-source={dragged === list.id || undefined}
+          data-drop-edge={dropPoint?.id === list.id ? dropPoint.edge : undefined}
+          ondragstart={(event) => startDrag(event, list.id)}
+          ondragend={stopDrag}
         >
           <header>
             {@render listMark(list)}
             <h3>
               <a
                 href={'/lists/' + list.reference}
-                onkeydown={(event) => {
-                  if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
-                    event.preventDefault();
-                    reorder(index, index + (event.key === 'ArrowUp' ? -1 : 1));
-                  }
-                }}
+                draggable="false"
+                aria-keyshortcuts={canReorder ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+                onkeydown={(event) => reorderByKey(event, index)}
               >
                 #{list.title}
               </a>
             </h3>
+            {#if canReorder}
+              <button
+                class="space-list-grip"
+                type="button"
+                aria-label={'Reorder ' + list.title}
+                aria-keyshortcuts="ArrowUp ArrowDown"
+                title="Drag to reorder or use the up and down arrow keys"
+                onkeydown={(event) => reorderByKey(event, index)}
+                onpointerdown={(event) => startTouch(event, list.id)}
+                onpointermove={moveTouch}
+                onpointerup={endTouch}
+                onpointercancel={endTouch}
+                onlostpointercapture={endTouch}
+              >
+                <span aria-hidden="true">⋮⋮</span>
+              </button>
+            {/if}
           </header>
           {#if list.description_html}<div class="space-list-description markdown">
               {@html list.description_html}
@@ -535,28 +686,6 @@
               max={list.open + list.completed}
               aria-label={'Tasks completed in ' + list.title}
             ></progress>{/if}
-          {#if space.owner && space.writable && lists.length > 1}
-            <div class="relative z-10 flex gap-2">
-              <button
-                class="nav-link min-h-11"
-                type="button"
-                disabled={busy || index === 0}
-                aria-label={'Move ' + list.title + ' up'}
-                onclick={() => reorder(index, index - 1)}
-              >
-                ↑
-              </button>
-              <button
-                class="nav-link min-h-11"
-                type="button"
-                disabled={busy || index === lists.length - 1}
-                aria-label={'Move ' + list.title + ' down'}
-                onclick={() => reorder(index, index + 1)}
-              >
-                ↓
-              </button>
-            </div>
-          {/if}
         </article>
       {:else}
         <EmptyState

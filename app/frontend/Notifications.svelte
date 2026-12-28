@@ -10,6 +10,7 @@
 
   let { compact = false } = $props();
   let unread = $state(false),
+    kind = $state(''),
     result = $state(),
     pending = $state(true),
     saving = $state(false),
@@ -47,6 +48,7 @@
   $effect(() => {
     appState.notificationsRevision;
     unread;
+    kind;
     untrack(() => load());
     return () => request?.abort();
   });
@@ -58,6 +60,7 @@
     error = '';
     try {
       const params = new URLSearchParams({ unread, limit: compact ? 5 : 25 });
+      if (kind) params.set('kind', kind);
       if (append) params.set('before', result.next_cursor);
       const value = await api(
         '/notifications?' + params,
@@ -236,11 +239,30 @@
       <EmptyState
         {compact}
         icon="bell"
-        title={unread ? 'You’re all caught up.' : 'No notifications yet.'}
-        description={unread
-          ? 'New notifications will appear here.'
-          : 'Overdue tasks, reminders and updates in shared lists appear here.'}
-      />
+        title={kind
+          ? 'No matching notifications.'
+          : unread
+            ? 'You’re all caught up.'
+            : 'No notifications yet.'}
+        description={kind
+          ? undefined
+          : unread
+            ? 'New notifications will appear here.'
+            : 'Overdue tasks, reminders and updates in shared lists appear here.'}
+      >
+        {#if kind}
+          <button
+            type="button"
+            class="quiet"
+            onclick={() => {
+              result = null;
+              kind = '';
+            }}
+          >
+            Clear type filter
+          </button>
+        {/if}
+      </EmptyState>
     {/each}
     {#if !compact && result.next_cursor}
       <footer class="discovery-section-footer">
@@ -310,6 +332,15 @@
           </button>
         {/each}
       </div>
+      <label class="notification-type-filter">
+        <span>Type</span>
+        <select bind:value={kind} onchange={() => (result = null)} disabled={saving}>
+          <option value="">All types</option>
+          <option value="due">Overdue tasks</option>
+          <option value="reminder">Reminders</option>
+          <option value="update">Task updates</option>
+        </select>
+      </label>
       {@render markAll()}
     </div>
     <div data-notification-items aria-busy={pending || saving}>{@render items()}</div>

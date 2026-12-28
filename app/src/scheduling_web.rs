@@ -477,52 +477,41 @@ async fn notification_form(
             .map_err(|_| Error::Forbidden)?,
     );
     let a = s.auth(&h, true)?;
-    let field = |key: &str| form.get(key).cloned().unwrap_or_default();
-    let nonempty = |key: &str| {
-        let v = field(key);
-        (!v.is_empty()).then_some(v)
-    };
-    let current_actor = a.clone();
-    let current = s
-        .run(move |db| db.notification_preferences(&current_actor))
-        .await?;
-    let prefs = Preferences {
-        inbox_due: form.contains_key("inbox_due"),
-        inbox_reminders: form.contains_key("inbox_reminders"),
-        inbox_updates: form.contains_key("inbox_updates"),
-        timezone: current.timezone,
-        week_start: current.week_start,
-        fun_animations: current.fun_animations,
-        fun_animation: current.fun_animation,
-        font: current.font,
-        theme: current.theme,
-        show_favorites: current.show_favorites,
-        swipe_left: current.swipe_left,
-        swipe_right: current.swipe_right,
-        collapsed_sections: current.collapsed_sections,
-        email_opt_in: form.contains_key("email_opt_in"),
-        quiet_start: nonempty("quiet_start"),
-        quiet_end: nonempty("quiet_end"),
-        daily_opt_in: form.contains_key("daily_opt_in"),
-        push_daily_opt_in: form.contains_key("push_daily_opt_in"),
-        push_weekly_opt_in: form.contains_key("push_weekly_opt_in"),
-        daily_time: field("daily_time"),
-        weekly_opt_in: form.contains_key("weekly_opt_in"),
-        weekly_day: field("weekly_day")
-            .parse()
-            .map_err(|_| Error::Invalid("Invalid weekday".into()))?,
-        weekly_time: field("weekly_time"),
-        list_opt_out: form
-            .iter()
-            .filter_map(|(key, value)| {
-                key.strip_prefix("mute_")
-                    .filter(|_| value.as_str() == "yes")
-                    .map(str::to_owned)
-            })
-            .collect(),
-    };
-    s.run(move |db| db.set_notification_preferences(&a, prefs))
-        .await?;
+    s.run(move |db| {
+        let field = |key: &str| form.get(key).cloned().unwrap_or_default();
+        let nonempty = |key: &str| {
+            let v = field(key);
+            (!v.is_empty()).then_some(v)
+        };
+        let prefs = Preferences {
+            inbox_due: form.contains_key("inbox_due"),
+            inbox_reminders: form.contains_key("inbox_reminders"),
+            inbox_updates: form.contains_key("inbox_updates"),
+            email_opt_in: form.contains_key("email_opt_in"),
+            quiet_start: nonempty("quiet_start"),
+            quiet_end: nonempty("quiet_end"),
+            daily_opt_in: form.contains_key("daily_opt_in"),
+            push_daily_opt_in: form.contains_key("push_daily_opt_in"),
+            push_weekly_opt_in: form.contains_key("push_weekly_opt_in"),
+            daily_time: field("daily_time"),
+            weekly_opt_in: form.contains_key("weekly_opt_in"),
+            weekly_day: field("weekly_day")
+                .parse()
+                .map_err(|_| Error::Invalid("Invalid weekday".into()))?,
+            weekly_time: field("weekly_time"),
+            list_opt_out: form
+                .iter()
+                .filter_map(|(key, value)| {
+                    key.strip_prefix("mute_")
+                        .filter(|_| value.as_str() == "yes")
+                        .map(str::to_owned)
+                })
+                .collect(),
+            ..db.notification_preferences(&a)?
+        };
+        db.set_notification_preferences(&a, prefs)
+    })
+    .await?;
     Ok(Redirect::to("/settings/notifications").into_response())
 }
 

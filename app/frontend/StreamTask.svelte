@@ -1,8 +1,10 @@
 <script>
   import Icon from './Icon.svelte';
+  import CompletionButton from './tasks/CompletionButton.svelte';
+  import { completionExit, completionMotion } from './tasks/completion-motion.js';
   import TaskMenu from './tasks/TaskMenu.svelte';
   import TaskIndicators from './TaskIndicators.svelte';
-  import { appState, openTask, refresh, toast } from './state.svelte.js';
+  import { appState, openTask, refresh } from './state.svelte.js';
   import {
     changeCompletion,
     taskHref,
@@ -30,6 +32,7 @@
   let busy = $state(false);
   let error = $state('');
   let menu = $state();
+  let autoSettling = false;
   let row;
   $effect(() => {
     if (!rollObserver) return;
@@ -77,18 +80,14 @@
 
   function complete() {
     write(async () => {
-      const next = !task.complete;
-      const updated = await changeCompletion(
+      const saved = await changeCompletion(
         { ...task, subtask_count: entry.subtask_count },
-        next,
+        !task.complete,
         false,
         confirmAction,
       );
-      if (updated) {
-        toast(`${next ? 'Completed' : 'Reopened'} · ${task.title}`, () =>
-          changeCompletion(updated, !next, false, confirmAction),
-        );
-      }
+      autoSettling =
+        inbox && appState.session.prefs.auto_settle_completed && saved?.complete;
     });
   }
 </script>
@@ -96,6 +95,8 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the title link opens the same panel) -->
 <article
   bind:this={row}
+  use:completionMotion={task}
+  out:completionExit={() => autoSettling}
   class={inbox
     ? 'task spa-entry workbench-task inbox-task'
     : 'task spa-entry planning-task'}
@@ -111,23 +112,26 @@
   onkeydown={(e) => menu?.keyboard(e)}
 >
   {#if canWrite}
-    <button
-      type="button"
+    <CompletionButton
       class={inbox ? 'workbench-check' : 'planning-completion'}
+      size={13}
+      complete={task.complete}
       aria-label={task.complete ? 'Reopen task' : 'Complete task'}
-      aria-pressed={task.complete}
       disabled={busy}
       onclick={complete}
-    >
-      {task.complete ? '✓' : ''}
-    </button>
+    />
   {:else}
     <span class={inbox ? 'workbench-check' : 'planning-completion'} aria-hidden="true">
       {task.complete ? '✓' : ''}
     </span>
   {/if}
   <div class={inbox ? 'workbench-task-copy' : 'task-content'}>
-    <a class="task-title priority-title" href={taskHref(task)} data-priority={priority}>
+    <a
+      class="task-title priority-title"
+      data-completion-title
+      href={taskHref(task)}
+      data-priority={priority}
+    >
       {task.title}
     </a>
     {#if task.description}

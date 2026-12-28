@@ -7,7 +7,6 @@
   import Loading from '../Loading.svelte';
   import Icon from '../Icon.svelte';
   import Menu from '../Menu.svelte';
-  import Export from './Export.svelte';
   import Modal from '../Dialog.svelte';
   import { listColor } from './appearance.js';
 
@@ -59,7 +58,11 @@
   });
 
   function toggleCompleted() {
-    showCompleted = !showCompleted;
+    setCompleted(!showCompleted);
+  }
+
+  function setCompleted(visible) {
+    showCompleted = visible;
     try {
       localStorage.setItem(preferenceKey, String(!showCompleted));
     } catch {
@@ -168,233 +171,258 @@
 {#if error}<p role="alert">{error}</p>{/if}
 {#if actionError}<p role="alert">{actionError}</p>{/if}
 {#if list}
-  {#if list.archive_note}
-    <div class="list-archive-banner" role="region" aria-label="Archived list">
-      <span title={list.archive_note}>Archived list · read-only</span>
-      {#if list.can_restore}<button
-          type="button"
-          disabled={busy}
-          onclick={() => archive(false)}
-        >
-          Restore list…
-        </button>{/if}
-    </div>
-  {/if}
-  <nav class="breadcrumbs" aria-label="List location">
-    {#if list.workspace_reference}<a href={'/space/' + list.workspace_reference}>
-        @{list.workspace_title}
-      </a><span aria-hidden="true">/</span>{/if}
-    {#if view}<a href={'/lists/' + list.reference}>#{list.slug}</a>{:else}<span>
-        #{list.slug}
-      </span>{/if}
-  </nav>
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="page-heading"
-    oncontextmenu={(event) => listMenu?.showAt(event)}
-    onkeydown={(event) => listMenu?.shortcut(event)}
-  >
-    <span class="heading-list-color-slot">
+  <div class="list-workspace" style:--list-accent={listColor(list.color)}>
+    {#if list.archive_note}
+      <div class="list-archive-banner" role="region" aria-label="Archived list">
+        <span title={list.archive_note}>Archived list · read-only</span>
+        {#if list.can_restore}<button
+            type="button"
+            data-list-restore
+            disabled={busy}
+            onclick={() => archive(false)}
+          >
+            Restore list…
+          </button>{/if}
+      </div>
+    {/if}
+    <nav class="list-breadcrumbs" aria-label="List location">
+      {#if list.workspace_reference}<a href={'/space/' + list.workspace_reference}>
+          <Icon name="spaces" size={16} />
+          @{list.workspace_title}
+        </a>{/if}
+      {#if view}
+        {#if list.workspace_reference}<span aria-hidden="true">/</span>{/if}
+        <a href={'/lists/' + list.reference}>#{list.slug}</a>
+      {/if}
+    </nav>
+    <!-- svelte-ignore a11y_no_static_element_interactions (the visible menu also opens from its heading's context shortcut) -->
+    <header
+      class="list-header"
+      oncontextmenu={(event) => listMenu?.showAt(event)}
+      onkeydown={(event) => listMenu?.shortcut(event)}
+    >
       <span
-        class="entity-color"
+        class="entity-color list-header-color"
         style:background={listColor(list.color)}
         aria-hidden="true"
       >
-        <span class="list-emoji">{list.emoji}</span>
+        {#if list.emoji}
+          <span>{list.emoji}</span>
+        {:else}
+          <Icon name="list" size={27} />
+        {/if}
       </span>
-    </span>
-    <h1>
-      {#if view === 'sharing'}List settings
-      {:else if view === 'move'}Move #{list.slug}
-      {:else if list.can_write}<button
+      <h1>
+        {#if view === 'sharing'}List settings
+        {:else if view === 'move'}Move #{list.slug}
+        {:else if list.can_write}<button
+            type="button"
+            onclick={() => {
+              modal = 'edit';
+            }}
+          >
+            #{list.slug}
+          </button>
+        {:else}#{list.slug}{/if}
+      </h1>
+      {#if !view}
+        <div class="list-header-actions">
+          <button
+            type="button"
+            class="list-reference"
+            title="Copy list reference"
+            aria-label={'Copy list reference #' + list.reference}
+            onclick={() => copy('#' + list.reference, 'Reference copied.')}
+          >
+            <span>#{list.reference}</span>
+            <Icon name="copy" size={15} />
+          </button>
+          <Menu label="List actions" triggerClass="list-header-menu" bind:this={listMenu}>
+            {#snippet children(done)}
+              {#if list.can_write}<button
+                  type="button"
+                  onclick={() => {
+                    done();
+                    modal = 'edit';
+                  }}
+                >
+                  <Icon name="edit" /> Rename &amp; description…
+                </button>{/if}
+              <button
+                type="button"
+                onclick={() => {
+                  done();
+                  toggleCompleted();
+                }}
+              >
+                <Icon name="check" />
+                {showCompleted ? 'Hide completed' : 'Show completed'}
+              </button>
+              <button
+                type="button"
+                onclick={() => {
+                  done();
+                  modal = 'export';
+                }}
+              >
+                <Icon name="download" /> Export…
+              </button>
+              <button
+                type="button"
+                onclick={() => {
+                  done();
+                  copy(
+                    new URL('/lists/' + list.reference, location.origin).href,
+                    'Permalink copied.',
+                  );
+                }}
+              >
+                <Icon name="link" /> Copy permalink
+              </button>
+              {#if list.owner && list.can_write}<a
+                  href={'/lists/' + list.reference + '/move'}
+                >
+                  <Icon name="move" /> Move to space…
+                </a>{/if}
+              {#if !list.archive_note}<button
+                  type="button"
+                  disabled={busy}
+                  onclick={() => {
+                    done();
+                    toggleFavorite();
+                  }}
+                >
+                  <Icon name="star" />
+                  {favorite ? 'Remove from favorites' : 'Add to favorites'}
+                </button>{/if}
+              <a href={'/lists/' + list.reference + '/sharing'}>
+                <Icon name="settings" /> List settings…
+              </a>
+              <a href={'/review?list=' + list.reference}>
+                <Icon name="chart-bars" /> Review
+              </a>
+              {#if list.can_write}
+                <button
+                  type="button"
+                  onclick={() => {
+                    done();
+                    taskList?.completeList();
+                  }}
+                >
+                  <Icon name="check" /> Mark all tasks complete…
+                </button>
+                <button
+                  type="button"
+                  onclick={() => {
+                    done();
+                    taskList?.openArchivedSections();
+                  }}
+                >
+                  <Icon name="archive-box" /> Archived sections…
+                </button>
+              {/if}
+              {#if list.can_archive}<button
+                  type="button"
+                  disabled={busy}
+                  onclick={() => {
+                    done();
+                    archive(true);
+                  }}
+                >
+                  <Icon name="archive-box" /> Archive list…
+                </button>{/if}
+            {/snippet}
+          </Menu>
+        </div>
+      {/if}
+      {#if list.description_html}<div class="list-description markdown">
+          {@html list.description_html}
+        </div>{/if}
+    </header>
+    {#if view === 'sharing'}
+      {#if list.can_write}
+        <button
+          class="nav-link min-h-11"
           type="button"
           onclick={() => {
             modal = 'edit';
           }}
         >
-          #{list.slug}
+          Edit name, description and appearance
         </button>
-      {:else}#{list.slug}{/if}
-    </h1>
-    {#if !view}
-      <button
-        type="button"
-        class="entity-reference"
-        title="Copy list reference"
-        onclick={() => copy('#' + list.reference, 'Reference copied.')}
-      >
-        #{list.reference}
-      </button>
-      <Menu label="List actions" bind:this={listMenu}>
-        {#snippet children(done)}
-          {#if list.can_write}<button
-              type="button"
-              onclick={() => {
-                done();
-                modal = 'edit';
-              }}
-            >
-              <Icon name="edit" /> Rename &amp; description…
-            </button>{/if}
-          <button
-            type="button"
-            onclick={() => {
-              done();
-              toggleCompleted();
+      {/if}
+      {#if list.owner && list.can_write}
+        <DeferredForm
+          load={() => import('./Permissions.svelte')}
+          loadingLabel="Loading sharing options"
+          kind="list"
+          item={list}
+        />
+      {:else}
+        <p class="muted">Only space owners can manage sharing.</p>
+      {/if}
+    {:else if view === 'move'}
+      {#if list.move_destinations?.length}
+        <form class="entry-form grid gap-3" onsubmit={move}>
+          <label for="list-move-destination">Destination workspace</label>
+          <select
+            id="list-move-destination"
+            bind:value={destination}
+            required
+            disabled={busy}
+            onchange={() => {
+              preview = null;
+              acknowledge = false;
             }}
           >
-            <Icon name="check" />
-            {showCompleted ? 'Hide completed' : 'Show completed'}
-          </button>
-          <button
-            type="button"
-            onclick={() => {
-              done();
-              modal = 'export';
-            }}
-          >
-            <Icon name="download" /> Export…
-          </button>
-          <button
-            type="button"
-            onclick={() => {
-              done();
-              copy(
-                new URL('/lists/' + list.reference, location.origin).href,
-                'Permalink copied.',
-              );
-            }}
-          >
-            <Icon name="link" /> Copy permalink
-          </button>
-          {#if list.owner && list.can_write}<a
-              href={'/lists/' + list.reference + '/move'}
-            >
-              <Icon name="move" /> Move to space…
-            </a>{/if}
-          {#if !list.archive_note}<button
-              type="button"
-              disabled={busy}
-              onclick={() => {
-                done();
-                toggleFavorite();
-              }}
-            >
-              <Icon name="star" />
-              {favorite ? 'Remove from favorites' : 'Add to favorites'}
-            </button>{/if}
-          <a href={'/lists/' + list.reference + '/sharing'}>
-            <Icon name="settings" /> List settings…
-          </a>
-          <a href={'/review?list=' + list.reference}><Icon name="chart-bars" /> Review</a>
-          {#if list.can_write}
-            <button
-              type="button"
-              onclick={() => {
-                done();
-                taskList?.completeList();
-              }}
-            >
-              <Icon name="check" /> Mark all tasks complete…
-            </button>
-            <button
-              type="button"
-              onclick={() => {
-                done();
-                taskList?.openArchivedSections();
-              }}
-            >
-              <Icon name="archive-box" /> Archived sections…
-            </button>
+            <option value="">Choose a space</option>
+            {#each list.move_destinations as space (space.id)}<option value={space.id}>
+                {space.title}
+              </option>{/each}
+          </select>
+          {#if preview}
+            {#if preview.destination_public && !preview.source_public}
+              <p>
+                Moving this list will let anyone with the public link view its {preview.task_count}
+                tasks.
+              </p>
+            {:else}
+              <p>
+                Moving this list will expand access to its {preview.task_count} tasks.
+              </p>
+            {/if}
+            <label class="flex min-h-11 items-center gap-2">
+              <input type="checkbox" bind:checked={acknowledge} required /> I approve granting
+              additional access.
+            </label>
           {/if}
-          {#if list.can_archive}<button
-              type="button"
-              disabled={busy}
-              onclick={() => {
-                done();
-                archive(true);
-              }}
-            >
-              <Icon name="archive-box" /> Archive list…
-            </button>{/if}
-        {/snippet}
-      </Menu>
+          <button
+            type="button"
+            onclick={() => {
+              done();
+              copy('#' + list.reference, 'Reference copied.');
+            }}
+          >
+            <Icon name="copy" /> Copy list reference
+          </button>
+          <button
+            class="primary justify-self-start"
+            disabled={busy || !destination || Boolean(preview && !acknowledge)}
+          >
+            {busy ? 'Moving…' : 'Move'}
+          </button>
+        </form>
+      {:else}<p class="muted">No eligible destination spaces.</p>{/if}
+    {:else}
+      <TaskList
+        bind:this={taskList}
+        listId={list.id}
+        canWrite={list.can_write}
+        {showCompleted}
+        onfilter={setCompleted}
+      />
     {/if}
   </div>
-  {#if list.description_html}<div class="list-description markdown">
-      {@html list.description_html}
-    </div>{/if}
-  {#if view === 'sharing'}
-    {#if list.can_write}
-      <button
-        class="nav-link min-h-11"
-        type="button"
-        onclick={() => {
-          modal = 'edit';
-        }}
-      >
-        Edit name, description and appearance
-      </button>
-    {/if}
-    {#if list.owner && list.can_write}
-      <DeferredForm
-        load={() => import('./Permissions.svelte')}
-        loadingLabel="Loading sharing options"
-        kind="list"
-        item={list}
-      />
-    {:else}
-      <p class="muted">Only space owners can manage sharing.</p>
-    {/if}
-  {:else if view === 'move'}
-    {#if list.move_destinations?.length}
-      <form class="entry-form grid gap-3" onsubmit={move}>
-        <label for="list-move-destination">Destination workspace</label>
-        <select
-          id="list-move-destination"
-          bind:value={destination}
-          required
-          disabled={busy}
-          onchange={() => {
-            preview = null;
-            acknowledge = false;
-          }}
-        >
-          <option value="">Choose a space</option>
-          {#each list.move_destinations as space (space.id)}<option value={space.id}>
-              {space.title}
-            </option>{/each}
-        </select>
-        {#if preview}
-          {#if preview.destination_public && !preview.source_public}
-            <p>
-              Moving this list will let anyone with the public link view its {preview.task_count}
-              tasks.
-            </p>
-          {:else}
-            <p>Moving this list will expand access to its {preview.task_count} tasks.</p>
-          {/if}
-          <label class="flex min-h-11 items-center gap-2">
-            <input type="checkbox" bind:checked={acknowledge} required /> I approve granting
-            additional access.
-          </label>
-        {/if}
-        <button
-          class="primary justify-self-start"
-          disabled={busy || !destination || Boolean(preview && !acknowledge)}
-        >
-          {busy ? 'Moving…' : 'Move'}
-        </button>
-      </form>
-    {:else}<p class="muted">No eligible destination spaces.</p>{/if}
-  {:else}
-    <TaskList
-      bind:this={taskList}
-      listId={list.id}
-      canWrite={list.can_write}
-      {showCompleted}
-    />
-  {/if}
 {:else if !error}
   <Loading kind="rows" label="Loading list" />
 {/if}
@@ -417,7 +445,9 @@
     />
   </Modal>
 {:else if modal === 'export' && list}
-  <Export
+  <DeferredForm
+    load={() => import('./Export.svelte')}
+    loadingLabel="Loading export"
     kind="list"
     id={list.id}
     onclose={() => {

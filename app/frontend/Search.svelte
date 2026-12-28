@@ -376,94 +376,97 @@
           <Icon name="chevron-down" class="filter-chevron" size={16} />
         </summary>
         <div class="search-filter-options">
-          <div class="search-filter-grid">
-            <label class="field">
-              Type
-              <select bind:value={query.entities}>
-                <option value="">Everything</option>
-                {#each Object.entries(kinds) as [kind, [label]]}
-                  <option value={kind}>{label}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="field">
-              Space
-              <select
-                bind:value={query.workspace_id}
-                onchange={(event) => {
-                  const space = appState.session.spaces.find(
-                    (item) => item.reference === event.currentTarget.value,
-                  );
-                  if (
-                    space &&
-                    !appState.session.lists.some(
-                      (list) =>
-                        list.workspace_id === space.id &&
-                        list.reference === query.list_id,
-                    )
-                  ) {
-                    query.list_id = '';
-                    query.section_id = '';
-                  }
-                }}
-              >
-                <option value="">All spaces</option>
-                {#each appState.session.spaces as space (space.id)}
-                  <option value={space.reference}>{space.title}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="field">
-              List
-              <select bind:value={query.list_id} onchange={() => (query.section_id = '')}>
-                <option value="">All lists</option>
-                {#each lists as list (list.id)}
-                  <option value={list.reference}>{list.title}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="field">
-              Status
-              <select bind:value={query.status}>
-                <option value="all">Open and completed</option>
-                <option value="open">Open</option>
-                <option value="completed">Completed</option>
-              </select>
-            </label>
-            <label class="field">
-              Priority
-              <select bind:value={query.priority}>
-                <option value="">Any priority</option>
-                {#each [0, 1, 2, 3, 4] as i}
-                  <option value={String(i)}>P{i}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="field">
-              Recurrence
-              <select bind:value={query.recurrence}>
-                <option value="">All tasks</option>
-                <option value="any">Recurring tasks</option>
-                <option value="none">Non-recurring tasks</option>
-              </select>
-            </label>
-            <label class="field">
-              Tag<input bind:value={query.tag} placeholder="+home" />
-            </label>
-            <label class="field">
-              Sort
-              <select bind:value={query.sort}>
-                {#each Object.entries(sorts) as [order, label]}
-                  <option value={order}>{label}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
+          <fieldset class="search-filter-group">
+            <legend>Scope</legend>
+            <div class="search-filter-grid">
+              <label class="field">
+                Type
+                <select bind:value={query.entities}>
+                  <option value="">Everything</option>
+                  {#each Object.entries(kinds) as [kind, [label]]}
+                    <option value={kind}>{label}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="field">
+                Space
+                <select
+                  bind:value={query.workspace_id}
+                  onchange={(event) => {
+                    const space = appState.session.spaces.find(
+                      (item) => item.reference === event.currentTarget.value,
+                    );
+                    if (
+                      space &&
+                      !appState.session.lists.some(
+                        (list) =>
+                          list.workspace_id === space.id &&
+                          list.reference === query.list_id,
+                      )
+                    ) {
+                      query.list_id = '';
+                      query.section_id = '';
+                    }
+                  }}
+                >
+                  <option value="">All spaces</option>
+                  {#each appState.session.spaces as space (space.id)}
+                    <option value={space.reference}>{space.title}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="field">
+                List
+                <select
+                  bind:value={query.list_id}
+                  onchange={() => (query.section_id = '')}
+                >
+                  <option value="">All lists</option>
+                  {#each lists as list (list.id)}
+                    <option value={list.reference}>{list.title}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+          <fieldset class="search-filter-group">
+            <legend>Task details</legend>
+            <div class="search-filter-grid">
+              <label class="field">
+                Status
+                <select bind:value={query.status}>
+                  <option value="all">Open and completed</option>
+                  <option value="open">Open</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </label>
+              <label class="field">
+                Priority
+                <select bind:value={query.priority}>
+                  <option value="">Any priority</option>
+                  {#each [0, 1, 2, 3, 4] as i}
+                    <option value={String(i)}>P{i}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="field">
+                Recurrence
+                <select bind:value={query.recurrence}>
+                  <option value="">All tasks</option>
+                  <option value="any">Recurring tasks</option>
+                  <option value="none">Non-recurring tasks</option>
+                </select>
+              </label>
+              <label class="field">
+                Tag<input bind:value={query.tag} placeholder="+home" />
+              </label>
+            </div>
+          </fieldset>
           <div class="search-date-ranges">
             {#each ['planned', 'due'] as field}
-              <fieldset>
+              <fieldset class="search-filter-group">
                 <legend>{field === 'planned' ? 'Planned' : 'Due'} date</legend>
-                <div>
+                <div class="search-filter-grid">
                   <label class="field">
                     From<input type="date" bind:value={query[field + '_from']} />
                   </label>
@@ -475,9 +478,17 @@
             {/each}
           </div>
           <div class="search-filter-actions">
+            <label class="field">
+              Sort
+              <select bind:value={query.sort}>
+                {#each Object.entries(sorts) as [order, label]}
+                  <option value={order}>{label}</option>
+                {/each}
+              </select>
+            </label>
             <button
               type="button"
-              class="quiet"
+              class="secondary"
               disabled={!filterCount}
               onclick={clearFilters}
             >

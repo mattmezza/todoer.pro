@@ -1,129 +1,70 @@
 import { test, expect } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import { button, createTask, login, row, unique, write } from './spa-support.js';
 
-test('list preference filters the response and sections can be reordered and searched', async ({
+test('remembers the list task filter and lets mobile users manage sections', async ({
   page,
-  browserName,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
-  const post = async (path, data) => {
-    const response = await page.request.post(path, {
-      headers: { 'x-csrf-token': csrf, 'Idempotency-Key': randomUUID() },
-      data,
-    });
-    expect(response.ok(), await response.text()).toBeTruthy();
-    return response.json();
-  };
-  const space = await post('/api/v1/workspaces', { title: `Review ${randomUUID()}` });
-  const list = await post('/api/v1/lists', {
+  await login(page);
+  const space = await write(page, 'workspaces', { title: unique() });
+  const list = await write(page, 'lists', {
     workspace_id: space.id,
     title: 'Review source',
   });
-  const destinationTitle = `Needle ${randomUUID()}`;
-  await post('/api/v1/lists', { workspace_id: space.id, title: destinationTitle });
-  const first = await post(`/api/v1/lists/${list.id}/sections`, {
-    title: 'First section',
-    description: 'A description hidden on mobile',
+  const destination = await write(page, 'lists', {
+    workspace_id: space.id,
+    title: unique(),
   });
-  const second = await post(`/api/v1/lists/${list.id}/sections`, {
+  const first = await write(page, `lists/${list.id}/sections`, {
+    title: 'First section',
+  });
+  const second = await write(page, `lists/${list.id}/sections`, {
     title: 'Second section',
   });
-  const tasks = await post('/api/v1/capture', {
-    list_id: list.id,
-    tasks: [{ title: 'Finished unique review task' }, { title: 'Open review task' }],
-  });
-  const complete = await page.request.patch(`/api/v1/tasks/${tasks[0].id}`, {
-    headers: { 'x-csrf-token': csrf },
-    data: { revision: tasks[0].revision, complete: true },
-  });
-  expect(complete.ok()).toBeTruthy();
-  // An older running server may still render the form without a description field.
-  const legacyPage = `**/lists/${list.id}`;
-  await page.route(legacyPage, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace(
-      /<label class="sr-only" for="new-section-description">.*?<\/textarea>/,
-      '',
-    );
-    await route.fulfill({ response, body });
-  });
-  await page.goto(`/lists/${list.id}`);
-  await page.waitForFunction(() => document.body.dataset.ready === 'true');
-  await expect(page.locator('#new-section-description')).toHaveCount(1);
-  await page.unroute(legacyPage);
-  await expect(page.locator('main > .breadcrumbs')).toBeHidden();
-  await expect(
-    page.locator(`[data-section-id="${first.id}"] .section-description`),
-  ).toBeHidden();
-  await expect(
-    page.locator(`[data-section-id="${first.id}"] [data-section-drag]`),
-  ).toBeHidden();
-  const account = await page.locator('meta[name="account-id"]').getAttribute('content');
-  await page.evaluate(
-    (id) => localStorage.setItem(`todoer:${id}:hide-completed`, 'true'),
-    account,
+  const finished = await createTask(page, { list_id: list.id });
+  const open = await createTask(page, { list_id: list.id });
+  await write(
+    page,
+    `tasks/${finished.id}`,
+    { revision: finished.revision, complete: true },
+    'PATCH',
   );
+  await page.goto(`/lists/${list.reference}`);
+  const main = page.getByRole('main');
+  const filter = main.getByRole('group', { name: 'Task filter' });
+  await expect(row(page, open.title)).toBeVisible();
+  await expect(row(page, finished.title)).toHaveCount(0);
+  await button(filter, 'All').click();
+  await expect(row(page, finished.title)).toBeVisible();
   await page.reload();
-  await page.waitForFunction(() => document.body.dataset.ready === 'true');
-  // Once migrated, both the document and its fragment omit the completed title.
-  const html = await page.request.get(`/lists/${list.id}`);
-  expect(await html.text()).not.toContain('Finished unique review task');
-  const fragment = await page.request.get(`/fragments/lists/${list.id}/tasks`);
-  expect(await fragment.text()).not.toContain('Finished unique review task');
-  await page.locator(`[data-section-id="${first.id}"] .entity-menu summary`).click();
-  await page.locator(`[data-section-id="${first.id}"] [data-section-move-open]`).click();
-  const dialog = page.getByRole('dialog', { name: 'Move section' });
-  await dialog.getByLabel('Search destination lists').fill(destinationTitle);
-  await expect(dialog.getByLabel('Destination list').locator('option')).toHaveCount(1);
-  await expect(dialog.getByLabel('Destination list').locator('option')).toHaveText(
-    destinationTitle,
-  );
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await page.locator(`[data-section-id="${second.id}"] .entity-menu summary`).click();
-  await page.locator(`[data-section-id="${second.id}"] [data-section-up]`).click();
+  await expect(button(filter, 'All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(page, finished.title)).toBeVisible();
+  await button(filter, 'Open').click();
+  await expect(row(page, finished.title)).toHaveCount(0);
+
+  await button(main, 'Actions for section First section').click();
+  await button(main, 'Move to list…').click();
+  const dialog = page.getByRole('dialog', { name: 'Move section to list' });
+  const listSelect = dialog.getByLabel('Destination list');
+  await listSelect.selectOption({ label: destination.title });
+  await expect(listSelect).toHaveValue(destination.id);
+  await button(dialog, 'Cancel').click();
+  await expect(dialog).toHaveCount(0);
+
+  await button(main, 'Actions for section Second section').click();
+  await button(main, 'Move section up').click();
   const ids = () =>
-    page
-      .locator('.task-section[data-section-id]:not([data-section-id=""])')
+    main
+      .locator('.task-section[data-section-title]')
       .evaluateAll((nodes) => nodes.map((node) => node.dataset.sectionId));
   await expect.poll(ids).toEqual([second.id, first.id]);
-  if (browserName === 'chromium') {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-    const source = await page
-      .locator(`[data-section-id="${second.id}"] .section-heading h2`)
-      .boundingBox();
-    const target = await page
-      .locator(`[data-section-id="${first.id}"] .section-heading`)
-      .boundingBox();
-    const x = source.x + source.width / 2,
-      y = source.y + source.height / 2;
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ x, y }],
-    });
-    await page.waitForTimeout(450);
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ x: target.x + target.width / 2, y: target.y + target.height - 3 }],
-    });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect.poll(ids).toEqual([first.id, second.id]);
-  }
-  await page.locator('[data-section-add-open]').click();
-  await page.locator('#new-section-title').fill('New section');
-  await page.locator('#new-section-description').fill('Section context');
-  await page.locator('[data-section-create] button[type="submit"]').click();
-  await expect(
-    page.locator('.section-heading-copy h2').filter({ hasText: 'new-section' }),
-  ).toBeVisible();
-  const response = await page.request.get(`/api/v1/lists/${list.id}/sections`);
-  expect(response.ok()).toBeTruthy();
-  expect(await response.json()).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ title: 'New section', description: 'Section context' }),
-    ]),
-  );
+
+  await button(main, 'Add section').click();
+  const editor = main.locator('.list-section-editor');
+  await editor.getByLabel('Section name').fill('New section');
+  await editor.getByLabel('Section description').fill('Section context');
+  await button(editor, 'Add section').click();
+  await expect(main.getByRole('heading', { name: '$new-section' })).toBeVisible();
+  await page.reload();
+  await expect(main.getByText('Section context', { exact: true })).toBeVisible();
 });

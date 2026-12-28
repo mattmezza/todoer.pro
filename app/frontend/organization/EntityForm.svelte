@@ -1,5 +1,5 @@
 <script>
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { api } from '../api.js';
   import { refresh, refreshSession, navigate, toast } from '../state.svelte.js';
   import FormActions from '../FormActions.svelte';
@@ -10,6 +10,7 @@
   let { kind, item = null, defaultSpace = '', spaces = [], onclose } = $props();
   const initial = untrack(() => ({ item, defaultSpace, spaces }));
   const original = initial.item;
+  const creatingList = $derived(kind === 'list' && !item);
   let title = $state(original?.title || '');
   let description = $state(original?.description || '');
   let workspace = $state(initial.defaultSpace || initial.spaces[0]?.id || '');
@@ -19,6 +20,7 @@
   let colorPicked = $state(false);
   let busy = $state(false);
   let error = $state('');
+  let titleField;
   const id = $props.id();
   const palette = [
     ['Blue', '#4e89f7'],
@@ -42,8 +44,10 @@
     spaces.some((space) => space.id === workspace && space.owner),
   );
 
+  onMount(() => titleField.focus({ preventScroll: true }));
+
   $effect(() => {
-    if (kind !== 'list' || item || !workspace || colorPicked) return;
+    if (!creatingList || !workspace || colorPicked) return;
     const controller = new AbortController();
     api(
       '/workspaces/' + encodeURIComponent(workspace) + '/list-color-suggestion',
@@ -107,11 +111,10 @@
   <div class="entity-basics">
     <div class="field">
       <label for={id + '-title'}>{kind === 'list' ? 'List name' : 'Space name'}</label>
-      <!-- svelte-ignore a11y_autofocus (The dialog opens to enter a name.) -->
       <input
         id={id + '-title'}
         name="title"
-        autofocus
+        bind:this={titleField}
         value={title}
         oninput={(event) => {
           const cleaned = event.currentTarget.value.replace(
@@ -127,7 +130,7 @@
         disabled={busy}
       />
     </div>
-    {#if kind === 'list' && !item}
+    {#if creatingList && spaces.length > 1}
       <div class="field">
         <label for={id + '-space'}>Space</label>
         <select
@@ -144,6 +147,42 @@
       </div>
     {/if}
   </div>
+  {#if creatingList}
+    {#if spaces.length === 1}
+      <p class="entity-destination">
+        <Icon name="spaces" size={16} />
+        <span>Space</span>
+        <strong>{spaces[0].title}</strong>
+      </p>
+    {/if}
+    <details class="entity-list-options">
+      <summary>
+        <span class="space-list-mark" style:--mark-color={color} aria-hidden="true">
+          {emoji || '#'}
+        </span>
+        <span>
+          <strong>Customize list</strong>
+          <small>Description, appearance{canRestrict ? ', and access' : ''}</small>
+        </span>
+        <Icon name="chevron-down" size={18} />
+      </summary>
+      <div class="entity-options-fields">
+        {@render optionalFields()}
+      </div>
+    </details>
+  {:else}
+    {@render optionalFields()}
+  {/if}
+  {#if error}<p role="alert">{error}</p>{/if}
+  <FormActions
+    submitLabel={item ? 'Save' : kind === 'list' ? 'Create list' : 'Create space'}
+    {busy}
+    disabled={!title.trim() || (creatingList && !workspace)}
+    oncancel={onclose}
+  />
+</form>
+
+{#snippet optionalFields()}
   <div class="field">
     <label for={id + '-description'}>
       Description <span class="field-help">(optional)</span>
@@ -159,12 +198,14 @@
   {#if kind === 'list'}
     <fieldset class="entity-appearance">
       <legend>Appearance</legend>
-      <div class="entity-appearance-preview">
-        <span class="space-list-mark" style:--mark-color={color} aria-hidden="true">
-          {emoji || '#'}
-        </span>
-        <span>{title.trim() || 'List preview'}</span>
-      </div>
+      {#if !creatingList}
+        <div class="entity-appearance-preview">
+          <span class="space-list-mark" style:--mark-color={color} aria-hidden="true">
+            {emoji || '#'}
+          </span>
+          <span>{title.trim() || 'List preview'}</span>
+        </div>
+      {/if}
       <div class="field">
         <span id={id + '-palette'}>List color</span>
         <div class="entity-choices" role="group" aria-labelledby={id + '-palette'}>
@@ -226,7 +267,7 @@
         </div>
       </div>
     </fieldset>
-    {#if !item && canRestrict}
+    {#if creatingList && canRestrict}
       <label class="entity-restriction">
         <input type="checkbox" class="toggle" bind:checked={restricted} disabled={busy} />
         <span>
@@ -237,11 +278,4 @@
       </label>
     {/if}
   {/if}
-  {#if error}<p role="alert">{error}</p>{/if}
-  <FormActions
-    submitLabel={item ? 'Save' : kind === 'list' ? 'Create list' : 'Create space'}
-    {busy}
-    disabled={!title.trim() || (kind === 'list' && !item && !workspace)}
-    oncancel={onclose}
-  />
-</form>
+{/snippet}

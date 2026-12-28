@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 for (const width of [390, 1280]) {
-  test(`right-click edits title, description and notation together at ${width}px`, async ({
+  test(`title notation and description save independently at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -19,20 +19,25 @@ for (const width of [390, 1280]) {
     expect(captured.ok()).toBe(true);
     const [task] = await captured.json();
     await page.goto(`/tasks/${task.id}`);
-    await expect(page.locator('[data-connection]')).toHaveText('Up to date');
     await page.locator('[data-edit-title]').click({ button: 'right' });
     await page.getByLabel('Task title', { exact: true }).fill('buy milk .tomo !!!');
-    await page
-      .getByLabel('Description, Markdown supported', { exact: true })
-      .fill('Updated **description**');
-    await expect(page.getByText('Interpret task notation', { exact: false })).toHaveCount(
-      0,
+    const description = page.getByRole('textbox', {
+      name: 'Task description',
+      exact: true,
+    });
+    await expect(description).toHaveCount(0);
+    await expect(page.locator('[data-saved-description]')).toHaveText(
+      'Before description',
     );
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.locator('[data-edit-title]')).toHaveText('buy milk');
-    await expect(page.getByRole('dialog', { name: 'Review task notation' })).toHaveCount(
-      0,
+    await expect(page.locator('[data-saved-description]')).toHaveText(
+      'Before description',
     );
+    await page.locator('[data-edit-description]').click();
+    await description.fill('Updated **description**');
+    await expect(page.getByLabel('Task title', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.locator('[data-saved-description] strong')).toHaveText(
       'description',
     );

@@ -2,8 +2,12 @@
   import { onMount } from 'svelte';
   import {
     appState,
+    answerQuestion,
+    questions,
+    reauthentication,
     refreshSession,
     refresh,
+    resolveReauthentication,
     syncUrl,
     navigate,
     capture,
@@ -15,11 +19,9 @@
   import Playful from './settings/Playful.svelte';
   import Toast from './Toast.svelte';
   import Sidebar from './Sidebar.svelte';
-  import Confirmations from './Confirmations.svelte';
   import PendingCaptures from './tasks/PendingCaptures.svelte';
   import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
-  import Reauthentication from './Reauthentication.svelte';
 
   let path = $derived(appState.url.pathname);
   let page = $derived(route(path)?.());
@@ -123,6 +125,17 @@
   function saved() {
     toast('Task added.');
   }
+  function loadReauthentication() {
+    return import('./Reauthentication.svelte').catch(() =>
+      resolveReauthentication(false),
+    );
+  }
+  function loadConfirmations() {
+    return import('./Confirmations.svelte').catch(() => {
+      answerQuestion(false);
+      toast('Could not open the confirmation. Try again.');
+    });
+  }
 </script>
 
 <svelte:window
@@ -147,6 +160,7 @@
   <main
     id="main"
     tabindex="-1"
+    data-corners={appState.session.prefs.corner_radius}
     data-timezone={appState.session.prefs.timezone}
     data-workbench={['/plan', '/inbox'].includes(path) ? path.slice(1) : undefined}
     data-planning-today={['/today', '/upcoming', '/inbox', '/plan', '/search'].includes(
@@ -227,7 +241,11 @@
     <Pwa scope={appState.session.account_id} />
   {/key}
   <Playful />
-  <Confirmations />
+  {#if questions.queue.length}
+    {#await loadConfirmations() then confirmation}
+      {#if confirmation}<confirmation.default />{/if}
+    {/await}
+  {/if}
   {#if appState.notice}
     {#key appState.notice}<Toast notice={appState.notice} />{/key}
   {/if}
@@ -238,4 +256,8 @@
     {:else}<Loading label="Opening Todoer" />{/if}
   </main>
 {/if}
-<Reauthentication />
+{#if reauthentication.active}
+  {#await loadReauthentication() then challenge}
+    {#if challenge}<challenge.default />{/if}
+  {/await}
+{/if}

@@ -3,6 +3,56 @@ import { login, write, createTask, button, failure } from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
+test('Plan opens at the current hour and its completion control offers Undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-28T15:15:00Z'));
+  await login(page);
+  const task = await createTask(page);
+  await write(
+    page,
+    `tasks/${task.id}/placement`,
+    {
+      date: '2026-12-28',
+      time: '15:15',
+      timezone: 'UTC',
+      revision: task.revision,
+    },
+    'PUT',
+  );
+  await page.route('**/api/v1/plan?*', async (route) => {
+    const response = await route.fetch();
+    const report = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...report,
+        entries: report.entries.filter((entry) => entry.task.id === task.id),
+      },
+    });
+  });
+  await page.goto('/plan');
+  const shell = page.locator('.calendar-shell');
+  const now = shell.locator('.calendar-now');
+  await expect(now).toBeInViewport();
+  const scroll = await shell.evaluate((element) => element.scrollTop);
+  expect(scroll).toBeGreaterThan(600);
+  const check = page.locator(`[data-task-id="${task.id}"] [data-completion-control]`);
+  const toast = page.locator('.spa-toast');
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await expect(toast).toContainText('Completed');
+  await button(toast, 'Undo').click();
+  await expect(check).toHaveAttribute('aria-pressed', 'false');
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await check.click();
+  await expect(toast).toContainText('Reopened');
+  await button(toast, 'Undo').click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('calendar preserves priority order, filters, dates and the selected view across Back', async ({
   page,
 }) => {
@@ -101,6 +151,44 @@ test('Today filter failures preserve prior data, retry and support Back', async 
     'aria-current',
     'page',
   );
+});
+
+test('Today aligns the timezone and centers the empty-state add action', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1274, height: 720 });
+  await page.route('**/api/v1/timeline?*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), entries: [] } });
+  });
+  await login(page, '/today?tz=Europe%2FZurich');
+
+  const timezone = page.getByTitle('Temporarily change timezone');
+  const priorities = button(page, 'All priorities');
+  const tasks = page.getByRole('region', { name: 'Planned tasks' });
+  const heading = tasks.getByRole('heading', { name: 'No planned tasks for this range' });
+  const add = button(tasks, 'Add a task');
+  await expect(heading).toBeVisible();
+  const zoneBox = await timezone.boundingBox();
+  const priorityBox = await priorities.boundingBox();
+  expect(
+    Math.abs(zoneBox.y + zoneBox.height / 2 - (priorityBox.y + priorityBox.height / 2)),
+  ).toBeLessThan(1);
+
+  for (const width of [1274, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    const headingBox = await heading.boundingBox();
+    const addBox = await add.boundingBox();
+    expect(
+      Math.abs(headingBox.x + headingBox.width / 2 - (addBox.x + addBox.width / 2)),
+    ).toBeLessThan(1);
+    expect(addBox.height).toBeGreaterThanOrEqual(44);
+  }
+  await timezone.click();
+  await expect(page.getByLabel('View in timezone')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await add.click();
+  await expect(page.getByRole('dialog', { name: /Add to/ })).toBeVisible();
 });
 
 test('a narrow calendar keeps its week when changing layout and opens a compact month day', async ({

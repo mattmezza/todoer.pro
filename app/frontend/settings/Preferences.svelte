@@ -4,9 +4,9 @@
   import { install, promptInstall } from '../install.svelte.js';
   import { api } from '../api.js';
   import { appState } from '../state.svelte.js';
-  import { soundEnabled, setSoundEnabled } from '../tasks/completion-sound.js';
   import Icon from '../Icon.svelte';
   import Feedback from './Feedback.svelte';
+  import CompletionSounds from './CompletionSounds.svelte';
   import { savePreferences, settingsAction, weekdays } from './actions.svelte.js';
 
   let { screen } = $props();
@@ -153,47 +153,71 @@
     </a>
   </section>
 {:else if prefs && screen === 'general'}
-  <section class="general-settings">
+  <section class="settings-preference-card">
+    <h2>Inbox</h2>
+    <form
+      class="entry-form"
+      onsubmit={(event) =>
+        submit(event, ['auto_settle_completed'], 'Inbox preference saved.')}
+    >
+      <label class="play-preference-toggle">
+        <input
+          type="checkbox"
+          class="toggle"
+          bind:checked={prefs.auto_settle_completed}
+        />
+        Automatically settle completed tasks
+      </label>
+      <p class="muted">
+        Completed tasks leave the Inbox. Reopen a task to bring it back unless you settled
+        it manually.
+      </p>
+      <FormActions submitLabel="Save Inbox preference" busy={status.busy} />
+    </form>
+  </section>
+  <section class="settings-preference-card">
     <h2>Calendar</h2>
     <form
       class="entry-form"
       onsubmit={(event) =>
         submit(event, ['timezone', 'week_start'], 'Calendar preferences saved.')}
     >
-      <label>
-        Timezone<input
-          name="timezone"
-          bind:value={prefs.timezone}
-          list="account-timezones"
-          autocomplete="off"
-          required
-        />
-      </label>
-      <datalist id="account-timezones">
-        {#each timezones as zone (zone)}<option value={zone}></option>{/each}
-      </datalist>
-      <label>
-        Week starts on<select name="week_start" bind:value={prefs.week_start}>
-          {#each weekdays as day, index (day)}<option value={index + 1}>
-              {day}
-            </option>{/each}
-        </select>
-      </label>
+      <div class="settings-field-grid">
+        <label>
+          Timezone<input
+            name="timezone"
+            bind:value={prefs.timezone}
+            list="account-timezones"
+            autocomplete="off"
+            required
+          />
+        </label>
+        <datalist id="account-timezones">
+          {#each timezones as zone (zone)}<option value={zone}></option>{/each}
+        </datalist>
+        <label>
+          Week starts on<select name="week_start" bind:value={prefs.week_start}>
+            {#each weekdays as day, index (day)}<option value={index + 1}>
+                {day}
+              </option>{/each}
+          </select>
+        </label>
+      </div>
       <p class="muted">Planning ranges use this timezone and first day of the week.</p>
       <FormActions submitLabel="Save preferences" busy={status.busy} />
     </form>
   </section>
-  <section class="general-settings playful-settings" data-play-preferences>
-    <h2>A little play</h2>
-    <label class="play-preference-toggle">
-      <input
-        type="checkbox"
-        class="toggle"
-        checked={soundEnabled()}
-        onchange={(e) => setSoundEnabled(e.currentTarget.checked)}
-      />
-      Play a sound when completing or reopening tasks on this device
-    </label>
+  <CompletionSounds
+    {prefs}
+    busy={status.busy}
+    onsave={(field, value) =>
+      run(async () => {
+        const saved = await savePreferences({ [field]: value });
+        prefs[field] = saved[field];
+      }, 'Task sound saved.')}
+  />
+  <section class="settings-preference-card" data-play-preferences>
+    <h2>Animation</h2>
     <label class="play-preference-toggle">
       <input
         type="checkbox"
@@ -220,11 +244,11 @@
       </label>
     {/if}
   </section>
-  <div class="general-settings settings-extras">
-    <section class="settings-extra-card">
+  <div class="settings-extras">
+    <section class="settings-preference-card settings-extra-card">
       <div class="settings-extra-icon"><Icon name="download" /></div>
       <div class="settings-extra-body">
-        <h2>Keep Todoer close</h2>
+        <h2>Install Todoer</h2>
         <p data-install-status aria-live="polite">
           {#if install.installed}
             Todoer is installed and opens as its own app.
@@ -259,10 +283,10 @@
         </details>
       </div>
     </section>
-    <section class="settings-extra-card">
+    <section class="settings-preference-card settings-extra-card">
       <div class="settings-extra-icon"><Icon name="star" /></div>
       <div class="settings-extra-body">
-        <h2>Make it yours</h2>
+        <h2>Welcome setup</h2>
         <p>Revisit the welcome to personalize your default space and list.</p>
         <a class="settings-extra-action" href="/welcome">Open welcome setup →</a>
       </div>
@@ -274,33 +298,63 @@
     onsubmit={(event) =>
       submit(
         event,
-        ['theme', 'font', 'show_favorites', 'swipe_left', 'swipe_right'],
+        ['theme', 'font', 'corner_radius', 'show_favorites', 'swipe_left', 'swipe_right'],
         'Appearance saved.',
       )}
   >
-    <fieldset>
-      <legend>Theme</legend><label>
+    <section class="settings-preference-card">
+      <h2>Theme</h2>
+      <label>
         Color scheme<select name="theme" bind:value={prefs.theme}>
           <option value="system">Use device setting</option><option value="light">
             Light
           </option><option value="dark">Dark</option>
         </select>
       </label>
-    </fieldset>
-    <fieldset>
-      <legend>Font</legend>
-      {#each [['inter', 'Inter'], ['geist', 'Geist']] as [font, label] (font)}
-        <label class={'appearance-font appearance-' + font}>
-          <span class="appearance-font-name">
-            <input type="radio" name="font" value={font} bind:group={prefs.font} />{label}
-          </span>
-          <p>Make room for what matters.</p>
-          <small>Your spaces, lists and everyday plans. Aa Bb Cc 0123456789</small>
-        </label>
-      {/each}
-    </fieldset>
-    <fieldset>
-      <legend>Sidebar</legend><label>
+    </section>
+    <section class="settings-preference-card">
+      <h2 id="appearance-corners-heading">Corner radius</h2>
+      <fieldset class="corner-choices" aria-labelledby="appearance-corners-heading">
+        {#each [['none', 'None', 0], ['small', 'Small', 4], ['medium', 'Medium', 9], ['large', 'Large', 15]] as [radius, label, size] (radius)}
+          <label>
+            <input
+              type="radio"
+              name="corner_radius"
+              value={radius}
+              bind:group={prefs.corner_radius}
+            />
+            <span
+              class="corner-sample"
+              style:border-radius={`${size}px`}
+              aria-hidden="true"
+            ></span>
+            <span>{label}</span>
+          </label>
+        {/each}
+      </fieldset>
+    </section>
+    <section class="settings-preference-card">
+      <h2 id="appearance-font-heading">Font</h2>
+      <fieldset class="settings-field-grid" aria-labelledby="appearance-font-heading">
+        {#each [['inter', 'Inter'], ['geist', 'Geist']] as [font, label] (font)}
+          <label class={'appearance-font appearance-' + font}>
+            <span class="appearance-font-name">
+              <input
+                type="radio"
+                name="font"
+                value={font}
+                bind:group={prefs.font}
+              />{label}
+            </span>
+            <p>Make room for what matters.</p>
+            <small>Your spaces, lists and everyday plans. Aa Bb Cc 0123456789</small>
+          </label>
+        {/each}
+      </fieldset>
+    </section>
+    <section class="settings-preference-card">
+      <h2>Sidebar</h2>
+      <label>
         <input
           type="checkbox"
           class="toggle"
@@ -308,23 +362,25 @@
           bind:checked={prefs.show_favorites}
         /> Show favorites in the sidebar
       </label>
-    </fieldset>
-    <fieldset>
-      <legend>Task swipe actions</legend>
+    </section>
+    <section class="settings-preference-card">
+      <h2>Task swipe actions</h2>
       <p class="muted">
         On touchscreens, swipe a task to act on it. You can undo completed or archived
         tasks.
       </p>
-      {#each [['swipe_left', 'Swipe left'], ['swipe_right', 'Swipe right']] as [key, label] (key)}
-        <label>
-          {label}<select name={key} bind:value={prefs[key]}>
-            <option value="archive">Archive</option><option value="complete">
-              Complete
-            </option><option value="none">Do nothing</option>
-          </select>
-        </label>
-      {/each}
-    </fieldset>
+      <div class="settings-field-grid">
+        {#each [['swipe_left', 'Swipe left'], ['swipe_right', 'Swipe right']] as [key, label] (key)}
+          <label>
+            {label}<select name={key} bind:value={prefs[key]}>
+              <option value="archive">Archive</option><option value="complete">
+                Complete
+              </option><option value="none">Do nothing</option>
+            </select>
+          </label>
+        {/each}
+      </div>
+    </section>
     <div>
       <FormActions submitLabel="Save appearance" busy={status.busy} />
     </div>
@@ -347,7 +403,7 @@
         'Notification preferences saved.',
       )}
   >
-    <section class="security-card">
+    <section class="settings-preference-card">
       <h2>In-app notifications</h2>
       <p>Your bell and notification center work even when push is off.</p>
       {#each notificationFields.slice(0, 3) as [key, label] (key)}
@@ -361,12 +417,12 @@
         </label>
       {/each}
     </section>
-    <section class="security-card">
+    <section class="settings-preference-card">
       <h2>Push notifications</h2>
       <p>Manage devices and choose whether task details can appear in push previews.</p>
       <a class="secondary" href="/settings/devices">Manage push devices…</a>
     </section>
-    <section class="security-card">
+    <section class="settings-preference-card">
       <h2>Email &amp; summaries</h2>
       <p>To get a reminder email for a task, schedule a reminder and choose Email.</p>
       {#each notificationFields.slice(3) as [key, label] (key)}
@@ -404,7 +460,7 @@
         </select>
       </label>
     </section>
-    <section class="security-card">
+    <section class="settings-preference-card">
       <h2>Timing &amp; quiet hours</h2>
       <p>
         Times use <strong>{prefs.timezone}</strong>.
@@ -427,7 +483,7 @@
         day.
       </p>
     </section>
-    <section class="security-card muted-lists-card">
+    <section class="settings-preference-card muted-lists-card">
       <h2>Muted lists</h2>
       <p>Silence notifications from the lists you choose.</p>
       <div class="muted-list-search">

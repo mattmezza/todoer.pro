@@ -220,6 +220,8 @@ pub struct BulkResult {
     pub preview_id: String,
     pub expected_hash: String,
     pub steps: Vec<BulkStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion_undo: Option<i64>,
 }
 fn now() -> i64 {
     chrono::Utc::now().timestamp()
@@ -600,6 +602,18 @@ impl Store {
         let result = BulkResult {
             preview_id: preview_id.into(),
             expected_hash: expected_hash.into(),
+            completion_undo: if crate::audit::request_id().is_some()
+                && steps
+                    .iter()
+                    .all(|step| matches!(step.operation, BulkOperation::Complete { .. }))
+                && steps
+                    .iter()
+                    .any(|step| step.before.iter().any(|task| !task.complete))
+            {
+                Some(tx.history_cursor()?)
+            } else {
+                None
+            },
             steps,
         };
         let response = encode(&result)?;

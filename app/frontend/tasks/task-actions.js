@@ -57,9 +57,26 @@ export async function changeCompletion(task, complete, forceSubtree, confirmActi
   const change = await completionChange(task, complete, forceSubtree, confirmAction);
   if (!change) return;
   const updated = await api(taskPath(task.id), 'PATCH', change);
-  if (updated.complete !== task.complete) playCompletion(updated.complete);
+  if (updated.complete !== task.complete) {
+    const message = `${complete ? 'Completed' : 'Reopened'} · ${task.title}`;
+    completionNotice(updated.completion_undo, complete, message);
+  }
   refresh();
   return updated;
+}
+
+export function completionNotice(cursor, complete, message) {
+  playCompletion(complete);
+  toast(
+    message,
+    cursor &&
+      (async () => {
+        prepareSound();
+        await api(`/history/${cursor}/undo-completion`, 'POST');
+        playCompletion(!complete);
+        refresh();
+      }),
+  );
 }
 
 export async function trashTask(task, confirmAction) {

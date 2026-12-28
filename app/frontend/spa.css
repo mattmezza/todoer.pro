@@ -13,7 +13,7 @@
   color: var(--text);
   border: 1px solid var(--line);
   padding: 5px 6px 5px 16px;
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   box-shadow:
     0 4px 12px #0001,
     0 16px 44px #0003;
@@ -80,7 +80,7 @@ body .menu-items.action-popup[popover] {
   background: var(--menu-bg);
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   box-shadow: 0 10px 36px #0003;
   text-align: left;
   white-space: normal;

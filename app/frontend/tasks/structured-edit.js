@@ -15,7 +15,7 @@ export function captureMetadata(parsed) {
 
 export function structuredEdit(task, change, timezone, literal = false) {
   // Changing the description must not reinterpret an existing title as a date or tag.
-  if (literal || change.title === task.title)
+  if (literal || change.title === undefined || change.title === task.title)
     return api(taskPath(task.id), 'PATCH', change);
   const parsed = parseCapture(change.title, { now: captureToday(timezone) });
   if (/(^|\s)[@#$]/u.test(change.title))

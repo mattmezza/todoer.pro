@@ -1,6 +1,6 @@
 /* Keep the navigation landmarks in place as the screen changes. */
 body .reference-sidebar :is(.nav-link, .space-switch-item, .sidebar-add) {
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale));
 }
 body .reference-sidebar .nav-link[aria-current='page'] {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -18,11 +18,11 @@ body .reference-sidebar .nav-link[aria-current='page'] {
   width: 34px;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
 }
 .primary-navigation kbd {
   margin-inline-start: auto;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
   padding-inline: 6px;
   font: 12px/19px var(--font-sans);
   color: var(--muted);
@@ -46,7 +46,7 @@ body .spa-toast button {
   min-width: 42px;
   gap: 6px;
   color: var(--muted);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
 }
 body .spa-toast .toast-undo {
   color: var(--accent);
@@ -81,7 +81,7 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
     font-size: 11px;
     font-weight: 500;
     touch-action: manipulation;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--corner-scale));
     user-select: none;
   }
   body .reference-mobile-bar > [aria-current='page'] {
@@ -99,7 +99,7 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
     margin-top: -9px;
     background: light-dark(#3f51d6, #8fa5ff);
     color: light-dark(white, #030712);
-    border-radius: 13px;
+    border-radius: calc(13px * var(--corner-scale));
     stroke-width: 2;
   }
   .reference-sidebar .sidebar-scroll .nav-link,
@@ -231,7 +231,7 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
   flex: none;
   width: 48px;
   height: 48px;
-  border-radius: 15px;
+  border-radius: calc(15px * var(--corner-scale));
   color: var(--accent);
   background: color-mix(in srgb, currentColor 11%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
@@ -260,7 +260,7 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
   background: color-mix(in srgb, var(--form-surface) 65%, transparent);
   color: var(--muted);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: calc(11px * var(--corner-scale));
   font: 550 14px/1.35 var(--font-sans);
   cursor: pointer;
 }
@@ -280,7 +280,7 @@ body :is(dialog[open], .planning-detail-panel, .sidebar-scroll, .notification-po
   .page-mark {
     width: 40px;
     height: 40px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--corner-scale));
   }
   .page-caption p {
     font-size: 13px;
@@ -306,7 +306,7 @@ body:has(.page-header) .notification-bell {
 body:has(.page-header) .notification-bell-toggle {
   width: 40px;
   height: 40px;
-  border-radius: 11px;
+  border-radius: calc(11px * var(--corner-scale));
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--form-surface) 65%, transparent);
 }

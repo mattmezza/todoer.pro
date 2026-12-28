@@ -1,16 +1,14 @@
 <script>
   import { formKeys } from '../forms.js';
   import FormActions from '../FormActions.svelte';
-  import { structuredEdit } from './structured-edit.js';
   import DeferredForm from '../DeferredForm.svelte';
-  import Export from '../organization/Export.svelte';
   import { tick } from 'svelte';
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
-  import EmptyState from '../EmptyState.svelte';
   import Icon from '../Icon.svelte';
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
+  import { listColor } from '../organization/appearance.js';
   import {
     closeTask,
     openTask,
@@ -20,8 +18,9 @@
     toast,
   } from '../state.svelte.js';
   import Discussion from './Discussion.svelte';
+  import CompletionButton from './CompletionButton.svelte';
+  import { completionMotion } from './completion-motion.js';
   import TaskPanel from './TaskPanel.svelte';
-  import TaskEditor from './TaskEditor.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
@@ -63,13 +62,13 @@
   let treeError = $state('');
   let problem = $state('');
   let busy = $state(false);
-  let editing = $state(false);
+  let editing = $state('');
   let editTitle = $state('');
   let editDescription = $state('');
   let editRevision = $state(null);
   let editLiteral = $state(false);
-  let editFocus = $state('title');
   let titleButton = $state();
+  let descriptionButton = $state();
   let addChild = $state(false);
   let childButton = $state();
   let checklist = $state();
@@ -79,11 +78,51 @@
   let settingsToggle = $state();
   const detailTabs = [
     { label: 'Planning', icon: 'calendar' },
-    { label: 'Tags', icon: 'link' },
+    { label: 'Tags', icon: 'plus-circle' },
     { label: 'Activity', icon: 'clock' },
   ];
+  const activityLabels = {
+    create: 'Task created',
+    completed: 'Task completed',
+    reopened: 'Task reopened',
+    title_changed: 'Title changed',
+    description_changed: 'Description edited',
+    parent_changed: 'Parent task changed',
+    moved: 'Task moved',
+    move: 'Task moved',
+    move_out: 'Task moved out of list',
+    planned_changed: 'Planned date changed',
+    due_changed: 'Due date changed',
+    priority_changed: 'Priority changed',
+    reminders_changed: 'Reminders changed',
+    schedule: 'Schedule updated',
+    tags: 'Tags updated',
+    section: 'Section changed',
+    reorder: 'Task reordered',
+    trash: 'Task moved to Trash',
+    restore: 'Task restored',
+    update: 'Task updated',
+    undo: 'Change undone',
+  };
+  const activityIcons = {
+    create: 'plus',
+    completed: 'check',
+    reopened: 'arrow-uturn-left',
+    moved: 'move',
+    move: 'move',
+    schedule: 'calendar',
+    tags: 'plus-circle',
+    trash: 'trash',
+    restore: 'archive-box',
+    undo: 'arrow-uturn-left',
+  };
+  const activityDate = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
   let showMove = $state('');
   let showTags = $state(false);
+  let tagInput = $state();
   let tagDraft = $state('');
   let tagRevision = $state(null);
   let activity = $state([]);
@@ -157,7 +196,8 @@
       originalTask = tree = schedule = null;
       tags = [];
       sectionId = null;
-      editing = addChild = showTags = showExport = false;
+      editing = '';
+      addChild = showTags = showExport = false;
       showMove = showSchedule = detailsTab = problem = '';
       activity = [];
       activityCursor = null;
@@ -198,24 +238,48 @@
 
   $effect(() => {
     if (!editing || !prefix) return;
-    const draft = {
-      title: editTitle,
-      description: editDescription,
-      revision: editRevision,
-      literal: editLiteral,
-    };
+    const value = editing === 'title' ? editTitle : editDescription;
+    writeDraft(
+      editing,
+      value === (task[editing] ?? '')
+        ? null
+        : {
+            value,
+            revision: editRevision,
+            literal: editLiteral,
+          },
+    );
+  });
+
+  function readDrafts() {
+    const saved = JSON.parse(localStorage.getItem(prefix)) || {};
+    // Older versions saved both fields in a single draft.
+    if (typeof saved.title === 'string') {
+      const { title, description, revision, literal } = saved;
+      return {
+        ...(title !== task.title && { title: { value: title, revision, literal } }),
+        ...(description !== task.description && {
+          description: { value: description, revision },
+        }),
+      };
+    }
+    return saved;
+  }
+
+  function writeDraft(field, draft, updated) {
     try {
-      if (
-        task &&
-        draft.title === task.title &&
-        draft.description === (task.description || '')
-      )
-        localStorage.removeItem(prefix);
-      else localStorage.setItem(prefix, JSON.stringify(draft));
+      const drafts = readDrafts();
+      if (draft) drafts[field] = draft;
+      else delete drafts[field];
+      const other = drafts[field === 'title' ? 'description' : 'title'];
+      if (updated && other?.revision === editRevision) other.revision = updated.revision;
+      if (Object.keys(drafts).length)
+        localStorage.setItem(prefix, JSON.stringify(drafts));
+      else localStorage.removeItem(prefix);
     } catch {
       /* Storage may be disabled. */
     }
-  });
+  }
 
   $effect(() => {
     if (!canWrite) return;
@@ -287,47 +351,51 @@
   }
 
   function openEditor(field = 'title') {
+    if (busy) return;
     let saved;
     try {
-      saved = JSON.parse(localStorage.getItem(prefix));
+      saved = readDrafts()[field];
     } catch {
       /* Storage may be disabled. */
     }
     editLiteral = saved?.literal ?? false;
-    editTitle = saved?.title ?? task.title;
-    editDescription = saved?.description ?? task.description ?? '';
+    editTitle = field === 'title' ? (saved?.value ?? task.title) : task.title;
+    editDescription =
+      (field === 'description' ? (saved?.value ?? task.description) : task.description) ??
+      '';
     editRevision = saved?.revision ?? task.revision;
-    editing = true;
+    editing = field;
     problem = '';
-    editFocus = field;
   }
 
   async function closeEditor() {
-    editing = false;
+    const field = editing;
+    editing = '';
     problem = '';
     await tick();
-    titleButton?.focus({ preventScroll: true });
+    (field === 'description' ? descriptionButton : titleButton)?.focus({
+      preventScroll: true,
+    });
   }
 
-  function discardEdit() {
+  function discardEdit(field, updated) {
+    writeDraft(field, null, updated);
     closeEditor();
-    try {
-      localStorage.removeItem(prefix);
-    } catch {
-      /* Storage may be disabled. */
-    }
   }
 
   function saveEdit(event) {
     event.preventDefault();
+    const field = editing;
+    const value = field === 'title' ? editTitle : editDescription;
     run(async () => {
+      const { structuredEdit } = await import('./structured-edit.js');
       const updated = await structuredEdit(
         task,
-        { revision: editRevision, title: editTitle, description: editDescription },
+        { revision: editRevision, [field]: value },
         appState.session?.prefs?.timezone,
         editLiteral,
       );
-      discardEdit();
+      discardEdit(field, updated);
       originalTask = { ...originalTask, ...updated };
       if (rootRow) Object.assign(rootRow, updated);
       toast('Task updated.');
@@ -351,10 +419,12 @@
     });
   }
 
-  function openTags() {
+  async function openTags() {
     tagDraft = tags.map(({ name }) => name).join(', ');
     tagRevision = task.revision;
     showTags = true;
+    await tick();
+    tagInput?.focus();
   }
 
   function copy(text, message) {
@@ -382,9 +452,10 @@
     }
   }
 
-  function closeDetails() {
+  async function closeDetails() {
     detailsTab = '';
-    settingsToggle?.focus();
+    await tick();
+    settingsToggle?.focus({ preventScroll: true });
   }
 
   function openParent(event) {
@@ -470,8 +541,9 @@
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (event.target.closest('input, textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') {
-      if (editing) closeEditor();
-      else if (detailsTab) closeDetails();
+      if (editing) {
+        if (!busy) closeEditor();
+      } else if (detailsTab) closeDetails();
       else if (panel) closeTask();
       return;
     }
@@ -525,8 +597,117 @@
     title="Copy task reference"
     onclick={() => copy(taskReference(task), 'Task reference copied.')}
   >
-    {taskReference(task)}
+    <span>{taskReference(task)}</span>
+    <Icon name="copy" size={13} />
   </button>
+{/snippet}
+
+{#snippet detailsToggle()}
+  <button
+    type="button"
+    class={panel ? 'task-schedule-details' : 'task-details-toggle'}
+    data-open-advanced
+    aria-label={panel ? 'Open task details' : 'Task details'}
+    aria-expanded={Boolean(detailsTab)}
+    aria-haspopup={panel ? 'dialog' : undefined}
+    bind:this={settingsToggle}
+    onclick={() => (detailsTab ? closeDetails() : (detailsTab = 'Planning'))}
+  >
+    {#if panel}
+      Task details <span aria-hidden="true">›</span>
+    {:else}
+      <Icon name="adjustments" size={17} /> <span>Details</span>
+    {/if}
+  </button>
+{/snippet}
+
+{#snippet taskHeading()}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="task-page-heading"
+    use:completionMotion={task}
+    oncontextmenu={(event) => menu?.showAt(event)}
+    onkeydown={(event) => menu?.shortcut(event)}
+  >
+    <CompletionButton
+      class="task-page-complete"
+      data-root-complete
+      complete={task.complete}
+      aria-label={task.complete ? 'Reopen task' : 'Complete task'}
+      disabled={!canWrite || busy}
+      onclick={() => changeRootCompletion(!task.complete)}
+    />
+    {#if editing === 'title'}
+      <div class="task-title-editor">
+        <h1 class="sr-only">{task.title}</h1>
+        {@render editor()}
+      </div>
+    {:else}
+      <h1>
+        <button
+          type="button"
+          class="task-title-display"
+          bind:this={titleButton}
+          data-edit-title
+          data-completion-title
+          disabled={!canWrite}
+          onclick={() => openEditor()}
+          oncontextmenu={(event) => {
+            if (!canWrite) return;
+            event.preventDefault();
+            openEditor();
+          }}
+        >
+          {task.title}
+        </button>
+      </h1>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet completionStatus()}
+  <button
+    type="button"
+    class="task-completion-label"
+    aria-label="Completed · View activity"
+    onclick={() => (detailsTab = 'Activity')}
+  >
+    <Icon name="check" size={15} /> Completed
+  </button>
+{/snippet}
+
+{#snippet priorityPicker()}
+  <Menu
+    class="panel-priority-picker"
+    triggerClass="task-priority-toggle"
+    label="Change priority"
+    data-priority={priority ?? ''}
+  >
+    {#snippet trigger()}
+      <Icon name="flag" size={15} />
+      {priority == null ? 'Priority' : `P${priority} · ${priorityNames[priority]}`}
+      <Icon name="chevron-down" size={12} />
+    {/snippet}
+    {#each priorityNames as name, index (name)}
+      <button
+        type="button"
+        disabled={!canWrite || busy}
+        aria-pressed={priority === index}
+        data-priority={index}
+        onclick={() => setPriority(index)}
+      >
+        <Icon name="flag" /> P{index} · {name}
+      </button>
+    {/each}
+    {#if canWrite && priority != null}
+      <button type="button" disabled={busy} onclick={() => setPriority(null)}>
+        <Icon name="minus" /> Clear priority
+      </button>
+    {/if}
+    <button type="button" onclick={() => planning()}>
+      <Icon name="calendar" /> Edit planning…
+    </button>
+  </Menu>
 {/snippet}
 
 {#snippet subtasksShortcut()}
@@ -539,6 +720,9 @@
     onclick={jumpToSubtasks}
   >
     <Icon name="subtasks" size={15} /> <span>Sub-tasks</span>
+    {#if !tree?.next_cursor}
+      <span class="task-subtask-total">{completedChildren}/{leafTasks.length}</span>
+    {/if}
   </button>
 {/snippet}
 
@@ -549,9 +733,16 @@
     label="Task actions"
     bind:this={menu}
   >
+    {#if panel}
+      <a href={taskHref(task)}><Icon name="open" /> Open full task</a>
+    {/if}
     {#if canWrite}
       <button type="button" onclick={() => openEditor()}>
-        <Icon name="edit" /> Edit task…
+        <Icon name="edit" /> Rename task…
+      </button>
+      <button type="button" onclick={() => openEditor('description')}>
+        <Icon name="list" />
+        {task.description ? 'Edit description…' : 'Add description…'}
       </button>
       {#if children.length}
         <button type="button" onclick={() => changeRootCompletion(true, true)}>
@@ -566,9 +757,6 @@
       </button>
       <button type="button" onclick={editTags}><Icon name="edit" /> Edit tags…</button>
     {/if}
-    <button type="button" onclick={() => (detailsTab = 'Planning')}>
-      <Icon name="adjustments" /> Task settings…
-    </button>
     <button type="button" onclick={() => (showExport = true)}>
       <Icon name="download" /> Export…
     </button>
@@ -613,25 +801,60 @@
 {#snippet dateFields(quick = false)}
   <div class="task-planning-fields" class:task-planning-quick={quick}>
     {#each dates as { label, icon, value, empty } (label)}
-      {#if !quick || label !== 'Duration' || value}
-        <button
-          type="button"
-          class="task-property"
-          disabled={!canWrite}
-          onclick={() => (showSchedule = label)}
-        >
+      <button
+        type="button"
+        class="task-property"
+        data-has-value={Boolean(value)}
+        disabled={!canWrite}
+        onclick={() => (showSchedule = label)}
+      >
+        <span class="task-property-icon">
           <Icon name={icon} size={16} />
-          <span class="task-property-text">
-            <strong>
-              {quick && label === 'Planned' && value ? 'Planned for' : label}
-            </strong>
-            <span>{value || empty}</span>
-          </span>
-          {#if !quick && canWrite}<Icon name="edit" size={13} />{/if}
-        </button>
-      {/if}
+        </span>
+        <span class="task-property-text">
+          <strong>{quick && label === 'Planned' && value ? 'Planned for' : label}</strong>
+          <span>{value || (quick && label !== 'Duration' ? 'Set date' : empty)}</span>
+        </span>
+        {#if !quick && canWrite}<Icon name="edit" size={14} />{/if}
+      </button>
     {/each}
   </div>
+{/snippet}
+
+{#snippet editor()}
+  {#await import('./TaskEditor.svelte')}
+    <Loading kind="form" label="Loading task editor" />
+  {:then editor}
+    <editor.default
+      originalTitle={task.title}
+      bind:literal={editLiteral}
+      full
+      bind:title={editTitle}
+      bind:description={editDescription}
+      {busy}
+      field={editing}
+      onsubmit={saveEdit}
+      oncancel={closeEditor}
+      ondiscard={(
+        editing === 'title'
+          ? editTitle !== task.title
+          : editDescription !== (task.description || '')
+      )
+        ? () => discardEdit(editing)
+        : undefined}
+      error={problem}
+      conflict={editRevision !== task.revision}
+      onresolve={() => {
+        editRevision = task.revision;
+        problem = '';
+      }}
+    />
+  {:catch}
+    <p role="alert">Could not load the task editor.</p>
+    <button type="button" class="task-section-action" onclick={closeEditor}>
+      Close editor
+    </button>
+  {/await}
 {/snippet}
 
 {#snippet content()}
@@ -653,11 +876,12 @@
   {/if}
   {#if task}
     <section
-      class="task-page"
+      class="task-page task-workspace"
       class:full-task={!panel}
       class:is-complete={task.complete}
-      data-edit-mode={editing ? 'combined' : undefined}
+      data-edit-mode={editing || undefined}
       data-priority={priority ?? ''}
+      style:--task-location-tone={list ? listColor(list.color) : undefined}
       data-task-page
       data-task-id={task.id}
       data-revision={task.revision}
@@ -666,243 +890,201 @@
       data-complete={task.complete}
     >
       {#if !panel}
-        <nav class="breadcrumbs" aria-label="Task location">
-          {#if space}
-            <a href={`/space/${encodeURIComponent(space.reference)}`}>
-              @{space.slug || space.title}
-            </a>
+        <div class="task-topline">
+          <nav class="breadcrumbs" aria-label="Task location">
+            {#if space}
+              <a href={`/space/${encodeURIComponent(space.reference)}`}>
+                @{space.slug || space.title}
+              </a>
+              <span aria-hidden="true">/</span>
+            {/if}
+            {#if list && task.list_id !== appState.session.inbox_id}
+              <a href={`/lists/${encodeURIComponent(list.reference)}`}>
+                #{list.slug || list.title}
+              </a>
+            {:else}
+              <a href="/inbox">Inbox</a>
+            {/if}
+            {#each crumbs as crumb (crumb.id)}
+              <span aria-hidden="true">/</span>
+              <a href={taskPath(crumb.public_reference)}>
+                {crumb.title || crumb.public_reference}
+              </a>
+            {/each}
             <span aria-hidden="true">/</span>
-          {/if}
-          {#if list && task.list_id !== appState.session.inbox_id}
-            <a href={`/lists/${encodeURIComponent(list.reference)}`}>
-              #{list.slug || list.title}
-            </a>
-          {:else}
-            <a href="/inbox">Inbox</a>
-          {/if}
-          {#each crumbs as crumb (crumb.id)}
-            <span aria-hidden="true">/</span>
-            <a href={taskPath(crumb.public_reference)}>
-              {crumb.title || crumb.public_reference}
-            </a>
-          {/each}
-          <span aria-hidden="true">/</span>
-          <span aria-current="page" title={task.title}>
-            {task.parent_id ? 'Sub-task' : 'Task'}
-          </span>
-        </nav>
-      {/if}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="task-page-heading"
-        oncontextmenu={(event) => menu?.showAt(event)}
-        onkeydown={(event) => menu?.shortcut(event)}
-      >
-        <button
-          type="button"
-          class="task-page-complete"
-          data-root-complete
-          aria-label={task.complete ? 'Reopen task' : 'Complete task'}
-          aria-pressed={task.complete}
-          disabled={!canWrite || busy}
-          onclick={() => changeRootCompletion(!task.complete)}
-        >
-          {#if task.complete}<Icon name="check" size={14} />{/if}
-        </button>
-        <h1>
-          <button
-            type="button"
-            class="task-title-display"
-            bind:this={titleButton}
-            data-edit-title
-            disabled={!canWrite}
-            onclick={() => openEditor()}
-            oncontextmenu={(event) => {
-              if (!canWrite) return;
-              event.preventDefault();
-              openEditor();
-            }}
-          >
-            {task.title}
-          </button>
-        </h1>
-        {#if !panel}
-          {@render reference()}
-          <button
-            type="button"
-            class="task-details-toggle"
-            data-open-advanced
-            aria-label="Task details"
-            aria-expanded={Boolean(detailsTab)}
-            bind:this={settingsToggle}
-            onclick={() => (detailsTab ? closeDetails() : planning())}
-          >
-            <Icon name="panel" size={18} />
-          </button>
-          {@render actions()}
-        {/if}
-      </div>
-      {#if task.complete}
-        <button
-          type="button"
-          class="task-completion-label"
-          onclick={() => (detailsTab = 'Activity')}
-        >
-          Completed · View activity
-        </button>
-      {/if}
-      {#if panel && schedule && !editing}
-        <div
-          class="task-date-summary task-panel-dates"
-          role="group"
-          aria-label="Task schedule"
-        >
-          {@render dateFields(true)}
-        </div>
-      {:else if !panel}
-        <button
-          type="button"
-          class="task-due-summary"
-          data-task-due
-          aria-label="Edit planning"
-          disabled={!schedule}
-          onclick={() => planning()}
-        >
-          <span class="task-priority-line">
-            <span class="task-priority-summary" data-priority={priority ?? ''}>
-              <Icon name={priority == null ? 'calendar' : 'flag'} size={16} />
-              {priority == null
-                ? 'Plan task'
-                : `P${priority} · ${priorityNames[priority]}`}
+            <span aria-current="page" title={task.title}>
+              {task.parent_id ? 'Sub-task' : 'Task'}
             </span>
-          </span>
-          {#if planned}
-            <span class="task-date-summary">
-              <Icon name="calendar" /> Planned for {scheduleLabel(planned)}
-            </span>
-          {/if}
-          {#if due}
-            <span class="task-date-summary">
-              <Icon name="clock" /> Due {scheduleLabel(due)}
-            </span>
-          {/if}
-          {#if schedule?.duration_minutes != null}
-            <span class="task-date-summary">
-              <Icon name="clock" />
-              {schedule.duration_minutes} min
-            </span>
-          {/if}
-        </button>
-      {/if}
-      {#if tags.length}
-        <ul class="task-tags" aria-label="Task tags">
-          {#each tags as tag (tag.id)}<li class="inbox-tag">+{tag.name}</li>{/each}
-        </ul>
-      {/if}
-      {#if problem && !editing && !detailsTab}<p role="alert">{problem}</p>{/if}
-      {#if editing}
-        <TaskEditor
-          originalTitle={task.title}
-          bind:literal={editLiteral}
-          full
-          bind:title={editTitle}
-          bind:description={editDescription}
-          {busy}
-          focus={editFocus}
-          onsubmit={saveEdit}
-          oncancel={closeEditor}
-          ondiscard={editTitle !== task.title ||
-          editDescription !== (task.description || '')
-            ? discardEdit
-            : undefined}
-          error={problem}
-          conflict={editRevision !== task.revision}
-          onresolve={() => {
-            editRevision = task.revision;
-            problem = '';
-          }}
-        />
-      {:else}
-        <section class="task-page-brief" aria-label="Task description">
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (The adjacent Edit description button supports keyboard editing without nesting Markdown links inside a button.) -->
-          <div
-            class="markdown"
-            data-saved-description
-            onclick={(event) => {
-              if (canWrite && !event.target.closest('a,button,input'))
-                openEditor('description');
-            }}
-            oncontextmenu={(event) => {
-              if (!canWrite || event.target.closest('a')) return;
-              event.preventDefault();
-              openEditor('description');
-            }}
-          >
-            {#if task.description_html}{@html task.description_html}{:else}{task.description}{/if}
+          </nav>
+          <div class="task-hero-toolbar">
+            {@render reference()}
+            {@render detailsToggle()}
+            {@render actions()}
           </div>
-          {#if canWrite}
-            <button
-              type="button"
-              class:sr-only={Boolean(task.description)}
-              data-edit-description
-              onclick={() => openEditor('description')}
-            >
-              <Icon name="edit" size={16} />{task.description
-                ? 'Edit description'
-                : 'Add description'}
-            </button>
-          {/if}
-        </section>
+        </div>
       {/if}
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Only programmatic focus at -1) -->
-      <section
-        class="task-page-checklist"
-        id={`${uid}-subtasks`}
-        tabindex={panel ? -1 : undefined}
-        bind:this={checklist}
-        aria-label="Sub-tasks"
-        aria-busy={treeLoading}
-      >
-        {#if leafTasks.length || (panel && (canWrite || treeError))}
-          <div class="checklist-heading">
-            <h2>
-              {#if panel}<Icon name="subtasks" size={17} />{/if}Sub-tasks
-            </h2>
-            {#if leafTasks.length}
-              <div class="checklist-status">
-                {#if !tree?.next_cursor}
-                  <progress
-                    aria-label="Sub-task completion"
-                    max={leafTasks.length}
-                    value={completedChildren}
-                  ></progress>
-                {/if}
-                <span data-child-progress>
-                  {completedChildren} of {leafTasks.length}
-                  {tree?.next_cursor ? 'loaded items' : 'complete'}
-                </span>
-              </div>
+      <header class="task-hero">
+        {#if panel}
+          <nav class="task-panel-navigation" aria-label="Task hierarchy">
+            {#if parent}
+              <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
+                <Icon name="back" size={15} />
+                <span>Parent</span>
+                <strong>{parent.title || parent.public_reference}</strong>
+              </a>
+            {:else if list && task.list_id !== appState.session.inbox_id}
+              <a href={`/lists/${encodeURIComponent(list.reference)}`}>
+                <Icon name="list" size={15} />
+                <strong>#{list.slug || list.title}</strong>
+              </a>
+            {:else}
+              <a href="/inbox">
+                <Icon name="inbox" size={15} /> <strong>Inbox</strong>
+              </a>
+            {/if}
+          </nav>
+        {/if}
+        {@render taskHeading()}
+        {#if schedule || leafTasks.length || task.complete || tags.length}
+          <div class="task-hero-meta">
+            {#if task.complete}{@render completionStatus()}{/if}
+            {#if schedule}{@render priorityPicker()}{/if}
+            {#if leafTasks.length}{@render subtasksShortcut()}{/if}
+            {#if tags.length}
+              <ul class="task-hero-tags" aria-label="Task tags">
+                {#each tags as tag (tag.id)}
+                  <li>
+                    <button
+                      type="button"
+                      class="inbox-tag"
+                      onclick={() => (detailsTab = 'Tags')}
+                    >
+                      +{tag.name}
+                    </button>
+                  </li>
+                {/each}
+              </ul>
             {/if}
           </div>
         {/if}
-        {#if treeError}<p role="alert">
-            {treeError}
-            <button type="button" onclick={() => requestTree(rootPath, null)}>
-              Reload sub-tasks
-            </button>
-          </p>{/if}
-        {#if treeLoading && !tree}<Loading kind="rows" label="Loading sub-tasks" />{/if}
-        {#if children.length}{@render childRows(byParent.get(task.id) || [])}{/if}
-        {#if tree?.next_cursor}<button
-            type="button"
-            class="min-h-11"
-            disabled={treeLoading}
-            onclick={() => requestTree(rootPath, tree.next_cursor)}
-          >
-            Load more sub-tasks
-          </button>{/if}
-        {#if canWrite}
-          {#if addChild}
+      </header>
+      {#if schedule}
+        <section
+          class="task-schedule-summary task-date-summary"
+          aria-label="Task schedule"
+        >
+          <div class="task-section-heading">
+            <h2>Schedule</h2>
+            {#if panel}{@render detailsToggle()}{/if}
+          </div>
+          {@render dateFields(true)}
+        </section>
+      {/if}
+      {#if problem && !editing && !detailsTab}<p role="alert">{problem}</p>{/if}
+      {#if task.description || canWrite}
+        <section class="task-page-brief" aria-label="Task description">
+          {#if editing === 'description'}
+            <div class="task-section-heading"><h2>Description</h2></div>
+            {@render editor()}
+          {:else}
+            {#if task.description}
+              <div class="task-section-heading">
+                <h2><Icon name="list" size={17} /> Description</h2>
+                {#if canWrite}
+                  <button
+                    type="button"
+                    class="task-section-action"
+                    data-edit-description
+                    bind:this={descriptionButton}
+                    onclick={() => openEditor('description')}
+                  >
+                    <Icon name="edit" size={16} /> <span>Edit</span><span class="sr-only">
+                      description
+                    </span>
+                  </button>
+                {/if}
+              </div>
+            {/if}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (The adjacent Edit description button supports keyboard editing without nesting Markdown links inside a button.) -->
+            <div
+              class="markdown"
+              data-saved-description
+              hidden={!task.description}
+              onclick={(event) => {
+                if (canWrite && !event.target.closest('a,button,input'))
+                  openEditor('description');
+              }}
+              oncontextmenu={(event) => {
+                if (!canWrite || event.target.closest('a')) return;
+                event.preventDefault();
+                openEditor('description');
+              }}
+            >
+              {#if task.description_html}{@html task.description_html}{:else}{task.description}{/if}
+            </div>
+            {#if canWrite && !task.description}
+              <button
+                type="button"
+                class="task-add-description"
+                data-edit-description
+                bind:this={descriptionButton}
+                onclick={() => openEditor('description')}
+              >
+                <Icon name="edit" size={17} /> Add description
+              </button>
+            {/if}
+          {/if}
+        </section>
+      {/if}
+      {#if canWrite || children.length || treeLoading || treeError}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Only programmatic focus at -1) -->
+        <section
+          class="task-page-checklist"
+          id={`${uid}-subtasks`}
+          tabindex={-1}
+          bind:this={checklist}
+          aria-label="Sub-tasks"
+          aria-busy={treeLoading}
+        >
+          {#if children.length || addChild || treeError}
+            <div class="task-section-heading checklist-heading">
+              <h2>
+                <Icon name="subtasks" size={17} /> Sub-tasks
+              </h2>
+              {#if leafTasks.length}
+                <div class="checklist-status">
+                  {#if !tree?.next_cursor}
+                    <progress
+                      aria-label="Sub-task completion"
+                      max={leafTasks.length}
+                      value={completedChildren}
+                    ></progress>
+                  {/if}
+                  <span data-child-progress>
+                    {completedChildren} of {leafTasks.length}
+                    {tree?.next_cursor ? 'loaded items' : 'complete'}
+                  </span>
+                </div>
+              {/if}
+            </div>
+          {/if}
+          {#if treeError}<p role="alert">
+              {treeError}
+              <button type="button" onclick={() => requestTree(rootPath, null)}>
+                Reload sub-tasks
+              </button>
+            </p>{/if}
+          {#if treeLoading && !tree}<Loading kind="rows" label="Loading sub-tasks" />{/if}
+          {#if children.length}{@render childRows(byParent.get(task.id) || [])}{/if}
+          {#if tree?.next_cursor}<button
+              type="button"
+              class="min-h-11"
+              disabled={treeLoading}
+              onclick={() => requestTree(rootPath, tree.next_cursor)}
+            >
+              Load more sub-tasks
+            </button>{/if}
+          {#if canWrite && addChild}
             <DeferredForm
               load={() => import('./Capture.svelte')}
               loadingLabel="Loading task editor"
@@ -915,32 +1097,37 @@
                 childButton?.focus({ preventScroll: true });
               }}
             />
-          {:else}
-            <button
-              type="button"
-              class="add-action"
-              data-child-composer
-              bind:this={childButton}
-              onclick={() => {
-                addChild = true;
-              }}
-            >
-              <Icon name="plus" /> Add sub-task
-            </button>
           {/if}
-        {/if}
-        {#if assist && canWrite}
-          <button
-            type="button"
-            class="add-action panel-breakdown-action"
-            onclick={() => {
-              showBreakdown = true;
-            }}
-          >
-            <Icon name="sparkles" /> AI breakdown…
-          </button>
-        {/if}
-      </section>
+          {#if canWrite && (!addChild || assist)}
+            <div class="task-checklist-actions">
+              {#if !addChild}
+                <button
+                  type="button"
+                  class="add-action"
+                  data-child-composer
+                  bind:this={childButton}
+                  onclick={() => {
+                    addChild = true;
+                  }}
+                >
+                  <Icon name="plus" size={17} /> Add sub-task
+                </button>
+              {/if}
+              {#if assist}
+                <button
+                  type="button"
+                  class="add-action panel-breakdown-action"
+                  onclick={() => {
+                    showBreakdown = true;
+                  }}
+                >
+                  <Icon name="sparkles" size={17} /> AI breakdown…
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </section>
+      {/if}
       {#key task.id}<Discussion taskId={task.id} onchanged={refresh} />{/key}
       {#if showReferences}
         {#await import('./TaskReferences.svelte') then module}
@@ -984,7 +1171,13 @@
       {/await}
     {/if}
     {#if showExport}
-      <Export kind="task" id={task.id} onclose={() => (showExport = false)} />
+      <DeferredForm
+        load={() => import('../organization/Export.svelte')}
+        loadingLabel="Loading export"
+        kind="task"
+        id={task.id}
+        onclose={() => (showExport = false)}
+      />
     {/if}
   {/if}
 {/snippet}
@@ -1021,137 +1214,229 @@
 {/snippet}
 
 {#snippet detailContent()}
-  <div
-    class="task-detail-content"
-    id={`${uid}-details`}
-    role="tabpanel"
-    aria-labelledby={`${uid}-tab-${detailsTab}`}
-  >
-    {#if detailsTab === 'Planning' && schedule}
-      <section class="task-property-group" aria-label="Schedule">
-        <h3>Schedule</h3>
-        {@render dateFields()}
-      </section>
-      <fieldset class="task-priority-options">
-        <legend>Priority</legend>
-        <div class="task-priority-buttons">
-          {#each priorityNames as name, index (name)}
-            <button
-              type="button"
-              aria-label={`P${index} · ${name}`}
-              aria-pressed={priority === index}
-              title={name}
-              data-priority={index}
-              disabled={!canWrite || busy}
-              onclick={() => setPriority(index)}
-            >
-              <Icon name="flag" size={16} /> P{index}
-            </button>
-          {/each}
-        </div>
-        <div class="task-priority-caption">
-          <span>{priority == null ? 'No priority set' : priorityNames[priority]}</span>
-          {#if canWrite && priority != null}
-            <button type="button" disabled={busy} onclick={() => setPriority(null)}>
-              Clear priority
-            </button>
-          {/if}
-        </div>
-      </fieldset>
-      <section class="task-property-group" aria-label="Reminders and repeat">
-        <h3>{canWrite && !task.parent_id ? 'Reminders and repeat' : 'Reminders'}</h3>
-        <button
-          type="button"
-          class="task-property task-planning-group"
-          disabled={!canWrite && !timing?.reminders?.length}
-          onclick={() => (showSchedule = 'Reminders')}
-        >
-          <Icon name="bell" size={16} />
-          <strong>Reminders</strong>
-          <span>
-            {timing?.reminders?.length ? `${timing.reminders.length} set` : 'None'}
-          </span>
-        </button>
-        {#if canWrite && !task.parent_id}
+  {#key detailsTab}
+    <div
+      class="task-detail-content"
+      id={`${uid}-details`}
+      role="tabpanel"
+      aria-labelledby={`${uid}-tab-${detailsTab}`}
+    >
+      {#if detailsTab === 'Planning' && schedule}
+        <section class="task-inspector-section" aria-label="Schedule">
+          <div class="task-section-heading">
+            <h3><Icon name="calendar" size={18} /> Schedule</h3>
+          </div>
+          {@render dateFields()}
+        </section>
+        <section class="task-inspector-section" aria-label="Priority">
+          <div class="task-section-heading">
+            <h3><Icon name="flag" size={18} /> Priority</h3>
+            {#if canWrite && priority != null}
+              <button
+                type="button"
+                class="task-section-action"
+                disabled={busy}
+                onclick={() => setPriority(null)}
+              >
+                Clear priority
+              </button>
+            {:else}
+              <span class="task-inspector-caption">
+                {priority == null ? 'No priority set' : priorityNames[priority]}
+              </span>
+            {/if}
+          </div>
+          <div class="task-priority-buttons">
+            {#each priorityNames as name, index (name)}
+              <button
+                type="button"
+                aria-label={`P${index} · ${name}`}
+                aria-pressed={priority === index}
+                title={name}
+                data-priority={index}
+                disabled={!canWrite || busy}
+                onclick={() => setPriority(index)}
+              >
+                <span><Icon name="flag" size={16} /> P{index}</span>
+                <small>{name}</small>
+              </button>
+            {/each}
+          </div>
+        </section>
+        <section class="task-inspector-section" aria-label="Reminders and repeat">
+          <div class="task-section-heading">
+            <h3>
+              <Icon name="bell" size={18} /> Reminders{canWrite && !task.parent_id
+                ? ' & repeat'
+                : ''}
+            </h3>
+          </div>
           <button
             type="button"
-            class="task-property task-planning-group"
-            onclick={() => (showSchedule = 'Repeat')}
+            class="task-property task-property-wide"
+            disabled={!canWrite && !timing?.reminders?.length}
+            onclick={() => (showSchedule = 'Reminders')}
           >
-            <Icon name="repeat" size={16} /> <strong>Repeat this task</strong>
-            <Icon name="plus" size={14} />
-          </button>
-        {/if}
-      </section>
-    {:else if detailsTab === 'Tags'}
-      {#if tags.length}
-        <ul class="task-tags" aria-label="Task tags">
-          {#each tags as tag (tag.id)}<li class="inbox-tag">+{tag.name}</li>{/each}
-        </ul>
-      {:else if !showTags}
-        <EmptyState icon="link" title="No tags" />
-      {/if}
-      {#if canWrite && !showTags}
-        <button type="button" class="add-action" onclick={openTags}>
-          <Icon name="edit" size={16} /> Edit tags
-        </button>
-      {/if}
-      {#if showTags}
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
-        <form onkeydown={formKeys} class="entry-form" onsubmit={saveTags}>
-          <label>Tags, separated by commas<input bind:value={tagDraft} /></label>
-          <FormActions
-            {busy}
-            oncancel={() => (showTags = false)}
-            submitLabel="Save tags"
-          />
-        </form>
-      {/if}
-    {:else if detailsTab === 'Activity'}
-      <section
-        class="task-activity"
-        aria-label="Task activity"
-        aria-busy={activityLoading}
-      >
-        {#if activityLoading && !activity.length}<Loading label="Loading activity" />{/if}
-        {#if !activityLoading && !activityError && !activity.length}
-          <EmptyState icon="clock" title="No activity yet" />
-        {/if}
-        {#if activityError}<p role="alert">{activityError}</p>{/if}
-        <ol>
-          {#each activity as item (item.sequence)}
-            <li>
+            <span class="task-property-icon"><Icon name="bell" size={16} /></span>
+            <span class="task-property-text">
+              <strong>Reminders</strong>
               <span>
-                {item.actions?.map((action) => action.replaceAll('_', ' ')).join(', ') ||
-                  item.kind} · {item.title}
+                {timing?.reminders?.length
+                  ? `${timing.reminders.length} set`
+                  : 'None set'}
               </span>
-              {#if item.occurred_at}<time
-                  datetime={new Date(item.occurred_at * 1000).toISOString()}
-                >
-                  {new Date(item.occurred_at * 1000).toLocaleString()}
-                </time>{/if}
-              {#if canWrite && item.undo_revision}<button
-                  type="button"
-                  class="min-h-11"
-                  onclick={() => undoActivity(item)}
-                  disabled={busy}
-                >
-                  Undo
-                </button>{/if}
-            </li>
-          {/each}
-        </ol>
-        {#if activityCursor}<button
-            type="button"
-            class="min-h-11"
-            onclick={() => loadActivity(activityCursor)}
-          >
-            Load more activity
-          </button>{/if}
-      </section>
-    {/if}
-    {#if problem}<p role="alert">{problem}</p>{/if}
-  </div>
+            </span>
+            {#if canWrite}<Icon name="edit" size={14} />{/if}
+          </button>
+          {#if canWrite && !task.parent_id}
+            <button
+              type="button"
+              class="task-property task-property-wide"
+              onclick={() => (showSchedule = 'Repeat')}
+            >
+              <span class="task-property-icon"><Icon name="repeat" size={16} /></span>
+              <span class="task-property-text"><strong>Repeat this task</strong></span>
+              <Icon name="edit" size={14} />
+            </button>
+          {/if}
+        </section>
+      {:else if detailsTab === 'Planning'}
+        <Loading label="Loading schedule" />
+      {:else if detailsTab === 'Tags'}
+        <section class="task-inspector-section task-tags-section" aria-label="Task tags">
+          {#if showTags || tags.length}
+            <div class="task-section-heading">
+              <h3><Icon name="plus-circle" size={18} /> Tags</h3>
+              {#if canWrite && !showTags}
+                <button type="button" class="task-section-action" onclick={openTags}>
+                  <Icon name="edit" size={16} /> Edit tags
+                </button>
+              {/if}
+            </div>
+            {#if showTags}
+              <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
+              <form
+                onkeydown={formKeys}
+                class="entry-form task-tag-editor"
+                onsubmit={saveTags}
+              >
+                <label>
+                  Tags, separated by commas
+                  <input
+                    bind:this={tagInput}
+                    bind:value={tagDraft}
+                    placeholder="e.g. errands, weekend"
+                  />
+                </label>
+                <FormActions
+                  {busy}
+                  oncancel={() => (showTags = false)}
+                  submitLabel="Save tags"
+                />
+              </form>
+            {:else}
+              <ul class="task-tags" aria-label="Assigned tags">
+                {#each tags as tag (tag.id)}
+                  <li class="inbox-tag"><span aria-hidden="true">+</span>{tag.name}</li>
+                {/each}
+              </ul>
+            {/if}
+          {:else}
+            <div class="task-detail-empty">
+              <span class="task-empty-icon"><Icon name="plus-circle" size={24} /></span>
+              <h3>No tags</h3>
+              {#if canWrite}
+                <p>Use tags to group tasks you want to find together.</p>
+                <button type="button" class="task-inspector-action" onclick={openTags}>
+                  <Icon name="plus" size={16} /> Add tags
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </section>
+      {:else if detailsTab === 'Activity'}
+        <section
+          class="task-inspector-section task-activity"
+          aria-label="Task activity"
+          aria-busy={activityLoading}
+        >
+          {#if activityLoading && !activity.length}<Loading
+              label="Loading activity"
+            />{/if}
+          {#if !activityLoading && !activityError && !activity.length}
+            <div class="task-detail-empty">
+              <span class="task-empty-icon"><Icon name="clock" size={24} /></span>
+              <h3>No activity yet</h3>
+            </div>
+          {/if}
+          {#if activityError}
+            <p role="alert">{activityError}</p>
+            <button
+              type="button"
+              class="task-section-action"
+              onclick={() => loadActivity()}
+            >
+              <Icon name="repeat" size={16} /> Reload activity
+            </button>
+          {/if}
+          {#if activity.length}
+            <ol class="task-timeline">
+              {#each activity as item (item.sequence)}
+                {@const actions = item.actions?.length ? item.actions : [item.kind]}
+                {@const action = actions[0]}
+                {@const time = item.occurred_at && new Date(item.occurred_at * 1000)}
+                <li data-activity-action={action}>
+                  <span class="task-timeline-marker">
+                    <Icon name={activityIcons[action] || 'edit'} size={15} />
+                  </span>
+                  <div class="task-timeline-copy">
+                    <strong>
+                      {actions
+                        .map(
+                          (entry) => activityLabels[entry] || entry.replaceAll('_', ' '),
+                        )
+                        .join(' · ')}
+                    </strong>
+                    {#if item.title !== task.title}<span>{item.title}</span>{/if}
+                    {#if item.actor || time}
+                      <span class="task-timeline-meta">
+                        {#if item.actor}<span>{item.actor}</span>{/if}
+                        {#if time}<time datetime={time.toISOString()}>
+                            {activityDate.format(time)}
+                          </time>{/if}
+                      </span>
+                    {/if}
+                  </div>
+                  {#if canWrite && item.undo_revision}
+                    <button
+                      type="button"
+                      class="task-section-action"
+                      onclick={() => undoActivity(item)}
+                      disabled={busy}
+                    >
+                      <Icon name="arrow-uturn-left" size={15} /> Undo
+                    </button>
+                  {/if}
+                </li>
+              {/each}
+            </ol>
+          {/if}
+          {#if activityCursor}
+            <button
+              type="button"
+              class="task-section-action task-load-activity"
+              onclick={() => loadActivity(activityCursor)}
+              disabled={activityLoading}
+            >
+              <Icon name="chevron-down" size={15} />
+              {activityLoading ? 'Loading activity…' : 'Load more activity'}
+            </button>
+          {/if}
+        </section>
+      {/if}
+      {#if problem}<p role="alert">{problem}</p>{/if}
+    </div>
+  {/key}
 {/snippet}
 
 {#if panel}
@@ -1159,67 +1444,12 @@
     {#snippet header()}
       {#if task}
         {@render reference()}
-        {#if !parent && children.length}{@render subtasksShortcut()}{/if}
-        <div class="panel-heading-tools">
-          {#if schedule}
-            <Menu
-              class="panel-priority-picker"
-              triggerClass="task-priority-toggle"
-              label="Change priority"
-              data-priority={priority ?? ''}
-            >
-              {#snippet trigger()}
-                <Icon name="flag" size={15} />
-                {priority == null ? 'Priority' : `P${priority}`}
-              {/snippet}
-              {#each priorityNames as name, index (name)}
-                <button
-                  type="button"
-                  disabled={!canWrite || busy}
-                  aria-pressed={priority === index}
-                  data-priority={index}
-                  onclick={() => setPriority(index)}
-                >
-                  <Icon name="flag" /> P{index} · {name}
-                </button>
-              {/each}
-              {#if canWrite && priority != null}
-                <button type="button" disabled={busy} onclick={() => setPriority(null)}>
-                  <Icon name="minus" /> Clear priority
-                </button>
-              {/if}
-              <button type="button" onclick={() => planning()}>
-                <Icon name="calendar" /> Edit planning…
-              </button>
-            </Menu>
-          {/if}
-          <a
-            href={taskHref(task)}
-            class="planning-detail-open-page"
-            aria-label="Open full task"
-            title="Open full task"
-          >
-            <Icon name="open" size={18} />
-          </a>
-          {@render actions()}
-        </div>
-      {/if}
-    {/snippet}
-    {#snippet navigation()}
-      {#if task && parent}
-        <nav class="task-panel-navigation" aria-label="Task hierarchy">
-          <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
-            <Icon name="back" size={15} />
-            <span>Parent</span>
-            <strong>{parent.title || parent.public_reference}</strong>
-          </a>
-          {#if children.length}{@render subtasksShortcut()}{/if}
-        </nav>
+        {@render actions()}
       {/if}
     {/snippet}
     {@render content()}
     {#if task && detailsTab}
-      <Dialog title="Task details" onclose={closeDetails}>
+      <Dialog title="Task details" variant="task-inspector-dialog" onclose={closeDetails}>
         {@render tabs()}
         {@render detailContent()}
       </Dialog>
@@ -1231,8 +1461,11 @@
     <TaskPanel docked onclose={closeDetails}>
       {#snippet header()}
         <div class="task-dock-heading">
-          <strong>Task details</strong>
-          <span title={task.title}>{task.title}</span>
+          <span class="task-dock-icon"><Icon name="adjustments" size={19} /></span>
+          <div>
+            <strong>Task details</strong>
+            <span title={task.title}>{task.title}</span>
+          </div>
         </div>
       {/snippet}
       {#snippet navigation()}{@render tabs()}{/snippet}

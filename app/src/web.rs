@@ -340,6 +340,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/tasks/{id}/trash", post(trash_task))
         .route("/api/v1/tasks/{id}/restore", post(restore_task))
         .route("/api/v1/history/{seq}/undo", post(undo))
+        .route(
+            "/api/v1/history/{seq}/undo-completion",
+            post(undo_completion),
+        )
         .route("/api/v1/capabilities", get(capabilities))
         .route("/api/v1/openapi.json", get(openapi))
         .route("/search", get(spa::shell))
@@ -931,9 +935,29 @@ async fn update(
     h: HeaderMap,
     Path(id): Path<String>,
     Input(c): Input<Change>,
-) -> Result<Json<Task>, ApiError> {
+) -> Result<Json<TaskUpdate>, ApiError> {
     let actor = s.auth(&h, true)?;
-    Ok(Json(s.run(move |db| db.update(&actor, &id, c)).await?))
+    let updated = s
+        .run(move |db| {
+            let (task, completion_undo) = if c.complete.is_some() {
+                db.update_with_completion_undo(&actor, &id, c)?
+            } else {
+                (db.update(&actor, &id, c)?, None)
+            };
+            Ok(TaskUpdate {
+                task,
+                completion_undo,
+            })
+        })
+        .await?;
+    Ok(Json(updated))
+}
+#[derive(Serialize)]
+struct TaskUpdate {
+    #[serde(flatten)]
+    task: Task,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    completion_undo: Option<i64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1193,6 +1217,15 @@ async fn undo(
         s.run(move |db| db.undo_update(&actor, seq, c.revision))
             .await?,
     ))
+}
+async fn undo_completion(
+    State(s): State<AppState>,
+    h: HeaderMap,
+    Path(seq): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let actor = s.auth(&h, true)?;
+    s.run(move |db| db.undo_completion(&actor, seq)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 async fn capabilities(State(s): State<AppState>, h: HeaderMap) -> Result<Json<Value>, ApiError> {
     s.auth(&h, false)?;

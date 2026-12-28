@@ -3,7 +3,6 @@
   import { onMount, tick } from 'svelte';
   import Loading from './Loading.svelte';
   import Icon from './Icon.svelte';
-  import Dialog from './Dialog.svelte';
   import { api } from './api.js';
   import { appState, capture, refreshSession, toast } from './state.svelte.js';
   import { clearPwa } from '../assets/pwa.js';
@@ -55,20 +54,6 @@
     ['review', 'Review', 'check'],
     ['trash', 'Trash', 'trash'],
   ];
-  const settings = [
-    ['settings', 'General', 'settings'],
-    ['settings/appearance', 'Appearance', 'adjustments'],
-    ['settings/account', 'Account', 'user'],
-    ['settings/ai', 'AI', 'sparkles'],
-    ['settings/ai/setup', 'Setup', 'adjustments'],
-    ['settings/ai/usage', 'Usage', 'chart-bars'],
-    ['settings/ai/tools', 'Connected tools', 'link'],
-    ['settings/billing', 'Billing', 'credit-card'],
-    ['settings/security', 'Security', 'shield'],
-    ['settings/notifications', 'Notifications', 'bell'],
-    ['settings/devices', 'Devices', 'computer-desktop'],
-    ['settings/jobs', 'Jobs', 'paper-plane'],
-  ];
   const admin = [
     ['admin/finance', 'Finance', 'chart-bars'],
     ['admin/access', 'Access', 'user'],
@@ -78,6 +63,11 @@
     ['admin/audit', 'Audit', 'clock'],
     ['admin/email', 'Email', 'paper-plane'],
   ];
+  async function closeAbout() {
+    about = false;
+    await tick();
+    nav?.querySelector('.account-menu > summary')?.focus({ preventScroll: true });
+  }
   let latest,
     inFlight = false;
   async function count() {
@@ -203,7 +193,6 @@
       href={'/' + url}
       class="nav-link"
       class:active={path === '/' + url}
-      class:nav-sub-link={url === 'settings/ai/setup' || url === 'settings/ai/usage'}
       aria-current={path === '/' + url ? 'page' : undefined}
       title={label}
     >
@@ -320,9 +309,11 @@
       </nav>
       {#if path.startsWith('/settings')}
         <div class="nav-heading">Settings</div>
-        <nav aria-label="Settings" class="settings-navigation">
-          {@render links(settings)}
-        </nav>
+        {#await import('./settings/SettingsNavigation.svelte') then navigation}
+          <navigation.default {path} />
+        {:catch}
+          <a class="nav-link" href="/settings">General settings</a>
+        {/await}
       {:else}
         {#if lists.length}
           <div class="nav-heading">Lists</div>
@@ -472,10 +463,7 @@
     </section>{/if}
 </div>
 {#if about}
-  <Dialog title="About Todoer" onclose={() => (about = false)}>
-    {#await api('/capabilities')}<Loading label="Loading version" />{:then data}<p>
-        Todoer Pro · {data.version}
-      </p>{:catch error}<p>{error.message}</p>{/await}
-    <a href="https://docs.todoer.pro" target="_blank" rel="noreferrer">Documentation</a>
-  </Dialog>
+  {#await import('./settings/About.svelte') then entry}
+    <entry.default onclose={closeAbout} />
+  {/await}
 {/if}

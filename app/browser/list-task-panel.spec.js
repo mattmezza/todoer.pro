@@ -25,17 +25,34 @@ for (const width of [390, 1280]) {
       release();
       await expect(details.getByRole('heading', { name: task.title })).toBeVisible();
       expect(reads).toBe(2);
-      await button(page, 'Close task details').click();
+      const actions = button(details, 'Task actions');
+      const close = button(details, 'Close task details');
+      const iconCenters = await Promise.all(
+        [actions, close].map(async (control) => {
+          const icon = await control.locator('svg').boundingBox();
+          return icon.y + icon.height / 2;
+        }),
+      );
+      expect(Math.abs(iconCenters[0] - iconCenters[1])).toBeLessThan(0.5);
+      await close.click();
       await expect(panel(page)).toHaveCount(0);
     },
   );
   test(
-    'context edit saves a brief without opening the panel at ' + width,
+    'inline title and description editing stay separate at ' + width,
     async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       const task = await listWithTask(page);
-      await row(page, task.title).locator('.task-title').click({ button: 'right' });
+      const item = row(page, task.title);
+      await item.locator('.task-title').click({ button: 'right' });
       const editor = page.locator('.inline-task-editor');
+      await expect(editor.getByLabel('Task title')).toHaveValue(task.title);
+      await expect(editor.getByLabel('Task description')).toHaveCount(0);
+      await editor.getByLabel('Task title').press('Escape');
+      await button(item, 'Actions for ' + task.title).click();
+      await button(item, 'Add description').click();
+      await expect(editor.getByLabel('Task title')).toHaveCount(0);
+      await expect(item.locator('.task-title')).toHaveText(task.title);
       await editor.getByLabel('Task description').fill('Reread instructions');
       await button(editor, 'Save').click();
       await expect(row(page, task.title)).toContainText('Reread instructions');

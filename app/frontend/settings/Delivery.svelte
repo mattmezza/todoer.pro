@@ -53,7 +53,7 @@
 </script>
 
 <form
-  class="delivery-toolbar"
+  class="settings-preference-card delivery-toolbar"
   onsubmit={(event) => {
     event.preventDefault();
     load('', filter);

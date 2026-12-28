@@ -31,11 +31,9 @@
 </script>
 
 <section class="ai-billing-panel">
-  <p>
-    Review managed credit use and OpenRouter charges. Unknown token counts and charges are
-    marked separately.
-  </p>
   <form
+    class="settings-preference-card"
+    data-usage-filter
     onsubmit={(event) => {
       event.preventDefault();
       load('');
@@ -89,7 +87,7 @@
   </div>
   <Feedback {status} />
   {#if page}
-    <div class="ai-table-scroll">
+    <div class="settings-preference-card ai-table-scroll">
       <table>
         <thead>
           <tr>
@@ -124,6 +122,7 @@
           {:else}<tr><td colspan="7">No matching AI transactions.</td></tr>{/each}
         </tbody>
       </table>
+      <p class="muted">Unknown token counts and charges are marked separately.</p>
     </div>
   {/if}
   <nav class="ai-related-links" aria-label="Related settings">

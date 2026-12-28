@@ -64,8 +64,8 @@ test('checkbox sounds follow the saved change and share the device preference', 
 }) => {
   const task = await listWithTask(page);
   const check = row(page, task.title).locator('.completion');
-  await button(page, 'List actions').click();
-  await button(page, 'Show completed').click();
+  const all = button(page.getByRole('group', { name: 'Task filter' }), 'All');
+  await all.click();
 
   const path = '**/api/v1/tasks/' + task.id;
   const paused = await pauseRequest(page, path);
@@ -94,12 +94,60 @@ test('checkbox sounds follow the saved change and share the device preference', 
     .getByLabel('Play a sound when completing or reopening tasks on this device')
     .uncheck();
   await page.goto('/lists/' + task.list_id);
+  await all.click();
   await check.click();
   await expect(check).toHaveAttribute('aria-pressed', 'true');
   await check.click();
   await expect(check).toHaveAttribute('aria-pressed', 'false');
   expect(await notes(page)).toEqual([]);
   expect(await page.evaluate(() => window.completionAudioStarts)).toBe(0);
+});
+
+test('the sound gallery previews and saves independent effects for both directions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, '/settings');
+  const saved = await (await page.request.get('/api/v1/notification-preferences')).json();
+  const task = await createTask(page);
+  try {
+    await button(page, 'Preview Wood for done tasks').click();
+    await expectNotes(page, [300, 505]);
+    await page.getByRole('radio', { name: /^Wood/ }).check();
+    await expect(page.getByRole('main').getByRole('status')).toContainText(
+      'Task sound saved.',
+    );
+
+    await button(page, 'Reopened').click();
+    await button(page, 'Preview Bubble for reopened tasks').click();
+    await expectNotes(page, [300, 505, 660, 380]);
+    const updated = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/notification-preferences') &&
+        response.request().method() === 'PATCH',
+    );
+    await page.getByRole('radio', { name: /^Bubble/ }).check();
+    expect(await (await updated).json()).toMatchObject({
+      completion_sound: 'wood',
+      reopening_sound: 'bubble',
+    });
+
+    await page.goto('/tasks/' + task.id);
+    await button(page, 'Complete task').click();
+    await expectNotes(page, [300, 505]);
+    await button(page, 'Undo').click();
+    await expectNotes(page, [300, 505, 660, 380]);
+  } finally {
+    await write(
+      page,
+      'notification-preferences',
+      {
+        completion_sound: saved.completion_sound,
+        reopening_sound: saved.reopening_sound,
+      },
+      'PATCH',
+    );
+  }
 });
 
 test('Inbox Undo and Calendar context actions sound the saved direction', async ({
@@ -175,6 +223,12 @@ test('section and list bulk completion sound once per confirmed write', async ({
   await button(dialog, 'Mark all complete').click();
   await expect(row(page, independent.title)).toHaveCount(0);
   await expectNotes(page, [...checkNotes, ...checkNotes]);
+  const toast = page.locator('.spa-toast');
+  await expect(toast).toContainText('Completed 1 task');
+  await button(toast, 'Undo').click();
+  await expect(row(page, independent.title)).toBeVisible();
+  await expect(row(page, parent.title)).toHaveCount(0);
+  await expectNotes(page, [...checkNotes, ...checkNotes, ...reopenNotes]);
 });
 
 test.describe('touch task panel', () => {
@@ -216,8 +270,7 @@ test.describe('touch task panel', () => {
     test.skip(browserName !== 'chromium', 'Uses the Chromium touch input protocol');
     const task = await listWithTask(page);
     const target = row(page, task.title);
-    await button(page, 'List actions').tap();
-    await button(page, 'Show completed').tap();
+    await button(page.getByRole('group', { name: 'Task filter' }), 'All').tap();
     const cdp = await page.context().newCDPSession(page);
     const swipe = async () => {
       await target.scrollIntoViewIfNeeded();
@@ -237,6 +290,9 @@ test.describe('touch task panel', () => {
     await swipe();
     await expect(target).toHaveAttribute('data-complete', 'true');
     await expectNotes(page, checkNotes);
+    const notice = page.getByRole('status').filter({ hasText: task.title });
+    await button(notice, 'Dismiss').click();
+    await expect(notice).toHaveCount(0);
     await swipe();
     await expect(target).toHaveAttribute('data-complete', 'false');
     await expectNotes(page, [...checkNotes, ...reopenNotes]);

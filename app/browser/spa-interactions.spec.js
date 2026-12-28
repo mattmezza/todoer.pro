@@ -67,9 +67,14 @@ test('Escape dismisses the task menu before the panel, and detail tabs work on t
   const task = await listWithTask(page);
   await link(page, task.title).click();
   await button(panel(page), 'Task actions').click();
-  await expect(button(panel(page), 'Edit task…')).toBeVisible();
+  await expect(button(panel(page), 'Rename task…')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(button(panel(page), 'Task actions')).toBeFocused();
+  await button(panel(page), 'Open task details').click();
+  const inspector = page.getByRole('dialog', { name: 'Task details' });
+  await expect(inspector.getByRole('tab', { name: 'Planning' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await button(panel(page), 'Task actions').click();
   await link(panel(page), 'Open full task').click();
   await button(page, 'Task details').click();
   const details = panel(page);
@@ -165,10 +170,43 @@ test('space, list and section menus keep separate actions on a narrow screen', a
   await title.click({ button: 'right' });
   const section = main.getByRole('group', { name: /Actions for section/i });
   await expect(button(section, 'Move all tasks to…')).toBeVisible();
-  await expect(button(section, 'Archive section…')).toBeVisible();
+  await expect(section.locator('a, button').last()).toHaveAccessibleName(
+    'Archive section…',
+  );
   await button(section, 'Edit').click();
   await expect(main.getByLabel('Section name')).toHaveValue('Drafts');
   await expect(section).toHaveCount(0);
+});
+
+test('notification type composes with the unread filter and centers the empty state', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1728, height: 980 });
+  await page.route('**/api/v1/notifications?*', (route) =>
+    route.fulfill({ json: { items: [], unread: 0, latest_id: 0 } }),
+  );
+  await login(page, '/notifications');
+  const inbox = page.getByRole('region', { name: 'Notification inbox' });
+  const filter = inbox.getByRole('combobox', { name: 'Type' });
+  await button(inbox, 'Unread').click();
+  const loaded = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === '/api/v1/notifications' &&
+      url.searchParams.get('kind') === 'reminder'
+    );
+  });
+  await filter.selectOption('reminder');
+  expect(new URL((await loaded).url()).searchParams.get('unread')).toBe('true');
+  const heading = inbox.getByRole('heading', { name: 'No matching notifications.' });
+  const box = await inbox.boundingBox();
+  const empty = await heading.boundingBox();
+  expect(Math.abs(empty.x + empty.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
+  await button(inbox, 'Clear type filter').click();
+  await expect(filter).toHaveValue('');
+  await expect(
+    inbox.getByRole('heading', { name: 'You’re all caught up.' }),
+  ).toBeVisible();
 });
 
 test('the last unread alert keeps its dates, public link and keyboard return point', async ({

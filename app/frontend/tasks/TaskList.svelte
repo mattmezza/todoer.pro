@@ -1,21 +1,22 @@
 <script>
   import DeferredForm from '../DeferredForm.svelte';
   import EmptyState from '../EmptyState.svelte';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
   import Loading from '../Loading.svelte';
   import Menu from '../Menu.svelte';
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
-  import TaskEditor from './TaskEditor.svelte';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
-  import { applyBulk } from './task-actions.js';
-  import { prepareSound, playCompletion } from './completion-sound.js';
+  import { applyBulk, completionNotice } from './task-actions.js';
+  import { prepareSound } from './completion-sound.js';
+  import { completionEnter, completionExit } from './completion-motion.js';
 
-  let { listId, canWrite = true, showCompleted = false } = $props();
+  let { listId, canWrite = true, showCompleted = false, onfilter } = $props();
   let board = $state.raw(null);
+  let previouslyCompleted = $state.raw(new Set());
   let loading = $state(true);
   let error = $state('');
   let actionError = $state('');
@@ -24,6 +25,7 @@
   let collapsed = $state({});
   let expanded = $state({});
   let editing = $state(null);
+  let addSectionButton = $state();
   let sectionTitle = $state('');
   let sectionDescription = $state('');
   let sectionError = $state('');
@@ -34,10 +36,15 @@
   let dragTask = $state(null);
   let dropTask = $state(null);
   let dragSection = $state('');
+  let sectionDrop = $state.raw(null);
+  let taskBoard;
+  let sectionPointer;
+  let sectionScrollFrame = 0;
   let touchDrag;
   let path = $derived(`/lists/${encodeURIComponent(listId)}`);
   let sections = $derived(board?.sections || []);
   let tasks = $derived(board?.tasks || []);
+  let completedCount = $derived(tasks.filter((task) => task.complete).length);
   let siblings = $derived(Map.groupBy(tasks, (task) => task.parent_id || ''));
   let groups = $derived(
     Map.groupBy(siblings.get('') || [], (task) => task.section_id || ''),
@@ -54,7 +61,13 @@
     error = '';
     api(`${current}/board`, 'GET', undefined, {}, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) board = { ...result, list_id: listId };
+        if (controller.signal.aborted) return;
+        previouslyCompleted = new Set(
+          (board?.list_id === listId ? board.tasks : [])
+            .filter((task) => task.complete)
+            .map((task) => task.id),
+        );
+        board = { ...result, list_id: listId };
       })
       .catch((failure) => {
         if (!controller.signal.aborted) error = failure.message;
@@ -149,6 +162,18 @@
     sectionError = '';
   }
 
+  async function closeSectionEditor() {
+    const section = editing?.id;
+    editing = null;
+    await tick();
+    if (section) {
+      document
+        .getElementById('section-' + section)
+        ?.querySelector('[data-section-edit-open]')
+        ?.focus({ preventScroll: true });
+    } else addSectionButton?.focus({ preventScroll: true });
+  }
+
   async function saveSection(event) {
     event.preventDefault();
     if (busy) return;
@@ -165,7 +190,7 @@
           revision: editing.revision,
         });
       else await api(`${path}/sections`, 'POST', change);
-      editing = null;
+      void closeSectionEditor();
       refresh();
     } catch (failure) {
       sectionError = failure.message;
@@ -199,20 +224,110 @@
   }
 
   function orderSection(section, direction) {
-    const target = sections[sections.indexOf(section) + direction];
-    if (target) commitSectionOrder(section.id, target.id, direction > 0);
+    const from = sections.indexOf(section);
+    commitSectionOrder(from, from + direction);
   }
 
-  function commitSectionOrder(id, target, after) {
-    if (id === target) return;
+  function commitSectionOrder(from, to) {
+    if (from < 0 || to < 0 || from === to || to >= sections.length) return;
     run(async () => {
-      const ids = sections.map((section) => section.id).filter((item) => item !== id);
-      ids.splice(ids.indexOf(target) + (after ? 1 : 0), 0, id);
+      const ids = sections.map(({ id }) => id);
+      ids.splice(to, 0, ...ids.splice(from, 1));
       const revision = board.list_revision ?? (await api(path)).revision;
       await api(`${path}/sections/reorder`, 'POST', { revision, ids });
       refresh();
     });
   }
+
+  function findSectionDrop({ clientX: x, clientY: y }) {
+    const target = document
+      .elementFromPoint(x, y)
+      ?.closest('.task-section[data-section-id]');
+    if (!target || !taskBoard.contains(target)) return null;
+    const id = target.dataset.sectionId;
+    const from = sections.findIndex((section) => section.id === dragSection);
+    const at = sections.findIndex((section) => section.id === id);
+    if (from < 0 || at < 0 || from === at) return null;
+    const { top, height } = target.getBoundingClientRect();
+    const after = y >= top + height / 2;
+    const to = at + Number(after) - Number(from < at);
+    return from === to ? null : { id, from, to, edge: after ? 'after' : 'before' };
+  }
+
+  function startSectionDrag(event, id) {
+    if (busy || sectionPointer) {
+      event.preventDefault();
+      return;
+    }
+    dragSection = id;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+    const heading = event.currentTarget.closest('.section-heading');
+    const { left, top } = heading.getBoundingClientRect();
+    event.dataTransfer.setDragImage(heading, event.clientX - left, event.clientY - top);
+  }
+
+  function overSectionDrag(event) {
+    if (!dragSection) return;
+    sectionDrop = findSectionDrop(event);
+    if (sectionDrop) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  function stopSectionDrag() {
+    cancelAnimationFrame(sectionScrollFrame);
+    sectionScrollFrame = 0;
+    sectionPointer = null;
+    dragSection = '';
+    sectionDrop = null;
+  }
+
+  function finishSectionDrop(event) {
+    if (!dragSection) return;
+    event.preventDefault();
+    const point = findSectionDrop(event);
+    stopSectionDrag();
+    if (point) commitSectionOrder(point.from, point.to);
+  }
+
+  function startSectionTouch(event, id) {
+    if (busy || !event.isPrimary || event.pointerType === 'mouse') return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sectionPointer = { id: event.pointerId };
+    dragSection = id;
+  }
+
+  function scrollSectionTouch() {
+    sectionScrollFrame = 0;
+    const height = window.visualViewport?.height || innerHeight;
+    const y = sectionPointer.clientY;
+    const distance = Math.min(0, y - 64) + Math.max(0, y - (height - 110));
+    if (!distance) return;
+    window.scrollBy({
+      top: Math.max(-14, Math.min(14, distance / 4)),
+      behavior: 'instant',
+    });
+    sectionDrop = findSectionDrop(sectionPointer);
+    sectionScrollFrame = requestAnimationFrame(scrollSectionTouch);
+  }
+
+  function moveSectionTouch(event) {
+    if (sectionPointer?.id !== event.pointerId) return;
+    sectionPointer.clientX = event.clientX;
+    sectionPointer.clientY = event.clientY;
+    sectionDrop = findSectionDrop(event);
+    if (!sectionScrollFrame) scrollSectionTouch();
+  }
+
+  function endSectionTouch(event) {
+    if (sectionPointer?.id !== event.pointerId) return;
+    if (event.type === 'pointerup') finishSectionDrop(event);
+    else stopSectionDrag();
+  }
+
+  onDestroy(stopSectionDrag);
 
   function dragStart(event, task) {
     dragTask = task;
@@ -306,8 +421,13 @@
         ))
       )
         return;
-      await applyBulk(preview);
-      if (count) playCompletion(true);
+      const result = await applyBulk(preview);
+      if (count)
+        completionNotice(
+          result.completion_undo,
+          true,
+          `Completed ${count} ${count === 1 ? 'task' : 'tasks'}`,
+        );
       refresh();
     });
   }
@@ -376,24 +496,37 @@
 />
 
 {#snippet sectionEditor()}
-  <TaskEditor
-    section
-    creating={!editing.id}
-    bind:title={sectionTitle}
-    bind:description={sectionDescription}
-    {busy}
-    error={sectionError}
-    onsubmit={saveSection}
-    oncancel={() => {
-      editing = null;
-    }}
-  />
+  <div class="list-section-editor">
+    {#await import('./TaskEditor.svelte')}
+      <Loading kind="form" label="Loading section editor" />
+    {:then module}
+      <module.default
+        section
+        creating={!editing.id}
+        bind:title={sectionTitle}
+        bind:description={sectionDescription}
+        {busy}
+        error={sectionError}
+        onsubmit={saveSection}
+        oncancel={closeSectionEditor}
+      />
+    {:catch}
+      <p role="alert">Could not load the section editor.</p>
+      <button type="button" class="list-section-add" onclick={closeSectionEditor}>
+        Close
+      </button>
+    {/await}
+  </div>
 {/snippet}
 
 {#snippet rows(children)}
   {#each children as task (task.id)}
     {#if showCompleted || !task.complete}
-      <div class="task-branch">
+      <div
+        class="task-branch"
+        in:completionEnter={previouslyCompleted.has(task.id)}
+        out:completionExit={() => task.complete}
+      >
         <TaskRow
           {task}
           {canWrite}
@@ -404,7 +537,6 @@
             : ''}
           reorderable
           openInPanel
-          showMetadata={false}
           onorder={orderTask}
           onmove={(item, mode) => {
             move = { task: item, mode };
@@ -425,7 +557,9 @@
               expanded[task.id] = !expanded[task.id];
             }}
           >
+            <Icon name="subtasks" size={15} />
             {expanded[task.id] ? 'Hide sub-tasks' : 'Show sub-tasks'}
+            <Icon name="chevron-down" size={14} />
           </button>
           {#if expanded[task.id]}
             <div class="task-branch-children">{@render rows(siblings.get(task.id))}</div>
@@ -439,37 +573,59 @@
 {#snippet tasksInSection(section)}
   {@const id = section?.id || ''}
   <div class="section-tasks">{@render rows(groups.get(id) || [])}</div>
+  {#if section && captureSection !== id && !(groups.get(id) || []).some((task) => showCompleted || !task.complete)}
+    <p class="list-section-empty">
+      {groups.get(id)?.length
+        ? 'No open tasks in this section.'
+        : 'No tasks in this section.'}
+    </p>
+  {/if}
   {#if canWrite}
-    {#if captureSection === id}
-      <DeferredForm
-        load={() => import('./Capture.svelte')}
-        loadingLabel="Loading task editor"
-        {listId}
-        sectionId={id}
-        {sections}
-        inline
-        formId={id ? undefined : 'capture-form'}
-        onclose={() => {
-          captureSection = null;
-        }}
-      />
-    {:else}
+    {#if section && captureSection === id}
+      {@render captureEditor(id)}
+    {:else if section}
       <button
         type="button"
-        class="add-action add-task-trigger"
-        id={id ? undefined : 'capture-open'}
-        data-section-capture={id || undefined}
+        class="list-section-add"
+        data-section-capture={id}
         onclick={() => {
           captureSection = id;
         }}
       >
-        <Icon name="plus" /> Add task
+        <Icon name="plus" size={16} /> Add task
       </button>
     {/if}
   {/if}
 {/snippet}
 
-<div id="task-list" class="list-board" aria-label="Tasks" aria-busy={loading}>
+{#snippet captureEditor(id)}
+  <DeferredForm
+    load={() => import('./Capture.svelte')}
+    loadingLabel="Loading task editor"
+    {listId}
+    sectionId={id}
+    {sections}
+    inline
+    formId={id ? undefined : 'capture-form'}
+    onclose={() => {
+      captureSection = null;
+      if (!id) tick().then(() => document.getElementById('capture-open')?.focus());
+    }}
+  />
+{/snippet}
+
+<section
+  id="task-list"
+  class="list-board"
+  aria-label="Tasks"
+  aria-busy={loading}
+  bind:this={taskBoard}
+  ondragover={overSectionDrag}
+  ondragleave={(event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) sectionDrop = null;
+  }}
+  ondrop={finishSectionDrop}
+>
   {#if error}<p role="alert">
       {error} <button type="button" onclick={refresh}>Retry</button>
     </p>{/if}
@@ -477,18 +633,80 @@
   {#if loading && !board}
     <Loading kind="rows" label="Loading tasks" />
   {:else if board}
-    {#if !sections.length && !tasks.some((task) => showCompleted || !task.complete) && captureSection === null}
-      <EmptyState
-        icon="check"
-        title={tasks.length ? 'All tasks complete.' : 'No tasks yet.'}
-        description={canWrite
-          ? 'Add a task to this list whenever you’re ready.'
-          : undefined}
-      />
+    <div class="list-board-toolbar">
+      <div class="list-board-summary">
+        <h2>Tasks</h2>
+        <p>
+          {tasks.length - completedCount} open <span aria-hidden="true">·</span>
+          {completedCount} completed
+        </p>
+      </div>
+      <div class="list-board-filter" role="group" aria-label="Task filter">
+        <button
+          type="button"
+          aria-pressed={!showCompleted}
+          onclick={() => onfilter(false)}
+        >
+          Open
+        </button>
+        <button type="button" aria-pressed={showCompleted} onclick={() => onfilter(true)}>
+          All
+        </button>
+      </div>
+      {#if canWrite}
+        <div class="list-board-actions">
+          {#if !editing || editing.id}
+            <button
+              type="button"
+              class="list-add-section"
+              data-section-add-open
+              bind:this={addSectionButton}
+              onclick={() => editSection()}
+            >
+              <Icon name="plus" size={16} /> Add section
+            </button>
+          {/if}
+          <button
+            type="button"
+            class="list-add-task"
+            id="capture-open"
+            aria-expanded={captureSection === ''}
+            onclick={() => {
+              captureSection = captureSection === '' ? null : '';
+            }}
+          >
+            <Icon name={captureSection === '' ? 'minus' : 'plus'} size={18} />
+            {captureSection === '' ? 'Close editor' : 'Add task'}
+          </button>
+        </div>
+      {/if}
+    </div>
+    {#if canWrite && editing && !editing.id}
+      {@render sectionEditor()}
     {/if}
-    <section class="task-section" data-section-id="">
+    {#if canWrite && captureSection === ''}
+      {@render captureEditor('')}
+    {/if}
+    <section class="task-section" data-section-id="" aria-label="Unsectioned tasks">
       {@render tasksInSection(null)}
     </section>
+    {#if !sections.length && !tasks.some((task) => showCompleted || !task.complete) && captureSection === null}
+      <div class="list-board-empty">
+        <EmptyState
+          icon={tasks.length ? 'check' : 'list'}
+          title={tasks.length ? 'All tasks complete.' : 'No tasks yet.'}
+          description={tasks.length || !canWrite
+            ? undefined
+            : 'Use Add task to start this list.'}
+        >
+          {#if tasks.length}
+            <button class="list-section-add" type="button" onclick={() => onfilter(true)}>
+              View completed tasks <Icon name="check" size={15} />
+            </button>
+          {/if}
+        </EmptyState>
+      </div>
+    {/if}
     {#each sections as section (section.id)}
       {@const counts = stats.get(section.id)}
       {@const isCollapsed = collapsed[section.id] ?? closedSections.includes(section.id)}
@@ -497,6 +715,8 @@
         class="task-section"
         data-section-id={section.id}
         data-section-title={section.title}
+        data-section-dragging={dragSection === section.id || undefined}
+        data-section-drop={sectionDrop?.id === section.id ? sectionDrop.edge : undefined}
       >
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
@@ -505,35 +725,28 @@
           style:--progress={`${percent(counts)}%`}
           oncontextmenu={(event) => sectionMenus[section.id]?.showAt(event)}
           onkeydown={(event) => sectionMenus[section.id]?.shortcut(event)}
-          ondragover={(event) => {
-            if (dragSection && dragSection !== section.id) event.preventDefault();
-          }}
-          ondrop={(event) => {
-            if (!dragSection) return;
-            event.preventDefault();
-            const box = event.currentTarget.getBoundingClientRect();
-            commitSectionOrder(
-              dragSection,
-              section.id,
-              event.clientY > box.top + box.height / 2,
-            );
-            dragSection = '';
-          }}
         >
           <span class="section-progress-line" aria-hidden="true"></span>
           {#if canWrite}
             <button
               type="button"
               class="section-drag"
-              draggable="true"
+              draggable={!busy}
               aria-label={`Drag to reorder section ${section.title}`}
-              ondragstart={(event) => {
-                event.dataTransfer.setData('text/plain', section.id);
-                dragSection = section.id;
+              title="Drag to reorder or use the up and down arrow keys"
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              onkeydown={(event) => {
+                if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                event.preventDefault();
+                orderSection(section, event.key === 'ArrowUp' ? -1 : 1);
               }}
-              ondragend={() => {
-                dragSection = '';
-              }}
+              ondragstart={(event) => startSectionDrag(event, section.id)}
+              ondragend={stopSectionDrag}
+              onpointerdown={(event) => startSectionTouch(event, section.id)}
+              onpointermove={moveSectionTouch}
+              onpointerup={endSectionTouch}
+              onpointercancel={endSectionTouch}
+              onlostpointercapture={endSectionTouch}
             >
               ⋮⋮
             </button>
@@ -546,11 +759,11 @@
                 toggle(section);
               }}
             >
-              <span class="sr-only">Section</span>
+              <Icon name="chevron-down" size={17} />
             </summary>
           </details>
           <div class="section-heading-copy">
-            <h2>
+            <h3>
               <button
                 type="button"
                 data-section-edit-open
@@ -559,12 +772,7 @@
               >
                 ${section.slug || section.title}
               </button>
-            </h2>
-            {#if section.description}
-              <div class="section-description markdown">
-                {#if section.description_html}{@html section.description_html}{:else}{section.description}{/if}
-              </div>
-            {/if}
+            </h3>
           </div>
           <button
             type="button"
@@ -583,12 +791,15 @@
           >
             ${section.reference || section.id}
           </button>
-          <span
-            class="section-progress"
-            aria-label={`${counts?.complete || 0} of ${counts?.total || 0} leaf tasks complete`}
-          >
-            {percent(counts)}%
-          </span>
+          {#if counts?.total}
+            <span
+              class="section-progress"
+              aria-label={`${counts.complete} of ${counts.total} leaf tasks complete`}
+              title={`${counts.complete} of ${counts.total} leaf tasks complete`}
+            >
+              {percent(counts)}%
+            </span>
+          {/if}
           <Menu
             label={`Actions for section ${section.title}`}
             bind:this={sectionMenus[section.id]}
@@ -609,9 +820,6 @@
               <button type="button" onclick={() => completeScope(section)}>
                 <Icon name="check" /> Mark all tasks complete…
               </button>
-              <button type="button" onclick={() => archiveSection(section)}>
-                <Icon name="archive-box" /> Archive section…
-              </button>
               <button type="button" onclick={() => orderSection(section, -1)}>
                 <Icon name="arrow-up" /> Move section up
               </button>
@@ -630,30 +838,26 @@
             >
               <Icon name="link" /> Permalink
             </a>
+            {#if canWrite}
+              <button type="button" onclick={() => archiveSection(section)}>
+                <Icon name="archive-box" /> Archive section…
+              </button>
+            {/if}
           </Menu>
         </div>
         {#if !isCollapsed}
+          {#if section.description}
+            <div class="list-section-description markdown">
+              {#if section.description_html}{@html section.description_html}{:else}{section.description}{/if}
+            </div>
+          {/if}
           {#if editing?.id === section.id}{@render sectionEditor()}{/if}
           {@render tasksInSection(section)}
         {/if}
       </section>
     {/each}
-    {#if canWrite}
-      {#if editing && !editing.id}
-        {@render sectionEditor()}
-      {:else}
-        <button
-          type="button"
-          class="add-action add-section-trigger"
-          data-section-add-open
-          onclick={() => editSection()}
-        >
-          <Icon name="plus" /> Add section
-        </button>
-      {/if}
-    {/if}
   {/if}
-</div>
+</section>
 
 {#if move}
   <DeferredForm
