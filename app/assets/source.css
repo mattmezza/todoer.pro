@@ -13,8 +13,10 @@
 @import '../frontend/tasks/capture.css';
 @import '../frontend/tasks/discussion.css';
 @import '../frontend/organization/spaces.css';
+@import '../frontend/organization/list-page.css';
 @import '../frontend/discovery.css';
 @import '../frontend/calendar.css';
+@import '../frontend/settings/settings.css';
 @source '../frontend';
 @source '../src';
 @source "../templates";
@@ -1173,7 +1175,6 @@ input[type='checkbox'] {
     }
   }
 }
-.reference-list-page:has(#capture-form:not([hidden])) #capture-open,
 .task-section:has(.section-capture:not([hidden])) > [data-section-capture] {
   display: none;
 }
@@ -2831,19 +2832,6 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   flex-wrap: wrap;
   margin-bottom: 20px;
 }
-.general-settings {
-  max-width: 500px;
-}
-.general-settings h2 {
-  margin-bottom: 24px;
-}
-.general-settings label {
-  display: grid;
-  gap: 8px;
-}
-.general-settings .primary {
-  justify-self: start;
-}
 @media (min-width: 1100px) {
   .planning-detail-open main[data-planning-today] {
     margin-right: min(600px, 46vw);
@@ -3002,37 +2990,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
 :is(.task-page, .planning-row-meta) .task-priority-summary .ui-icon {
   color: inherit;
 }
-.settings-navigation .nav-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.settings-navigation .ui-icon {
-  width: 17px;
-  height: 17px;
-  flex-shrink: 0;
-  color: light-dark(var(--muted), #71839b);
-}
-.settings-navigation .nav-link.active {
-  background: var(--hover);
-  border-radius: 8px;
-  color: var(--text);
-}
-.settings-page .general-settings,
-.settings-screen-content {
-  margin-top: 32px;
-}
-.settings-screen-content {
-  max-width: 900px;
-  line-height: 1.6;
-}
-.settings-screen-content > form {
-  display: grid;
-  gap: 18px;
-  max-width: 640px;
-  margin-top: 24px;
-}
-.settings-screen-content label:not(:has(input[type='checkbox'])) {
+.settings-screen-content label:not(:has(input:is([type='checkbox'], [type='radio']))) {
   display: grid;
   gap: 7px;
 }
@@ -3057,17 +3015,6 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   padding: 8px 16px;
   border-radius: 8px;
 }
-.settings-screen-content h2 {
-  font-size: 20px;
-  font-weight: 600;
-  margin: 30px 0 12px;
-}
-.settings-screen-content p {
-  margin: 12px 0;
-}
-.settings-screen-content .settings-card {
-  max-width: 600px;
-}
 .settings-card .primary {
   display: inline-flex;
   margin-top: 16px;
@@ -3090,18 +3037,6 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
 [data-list-favorite] .ui-icon {
   fill: none;
   color: inherit;
-}
-.settings-page main {
-  font-family: var(--font-sans);
-  font-size: 16px;
-}
-.settings-screen-content :is(p, label, td, th, input, select),
-.settings-page .general-settings :is(p, label, input, select) {
-  font-size: 16px;
-}
-.settings-screen-content .muted,
-.settings-page .general-settings .muted {
-  font-size: 14px;
 }
 [data-mute-choices] {
   max-height: 240px;
@@ -3446,9 +3381,6 @@ body:has(dialog[open]) .fun-task-stack,
 .planning-detail-open .fun-task-stack,
 .task-settings-docked-open .fun-task-stack {
   visibility: hidden;
-}
-.playful-settings {
-  margin-top: 38px;
 }
 [data-play-preferences] {
   display: grid;
@@ -4435,16 +4367,7 @@ main.auth-shell {
   margin: 0;
 }
 
-/* Account security: distinct, scannable groups with consistent actions. */
-.general-settings.account-security-layout {
-  max-width: 960px;
-}
-.security-card {
-  min-width: 0;
-  padding: 24px;
-  border-radius: 16px;
-  background: var(--field);
-}
+/* Keep security credentials readable on narrow screens. */
 [data-account-security] .security-card h3,
 .security-deployment h2 {
   margin: 0 0 10px;
@@ -4486,11 +4409,6 @@ main.auth-shell {
 .security-card pre {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-@media (max-width: 600px) {
-  .security-card {
-    padding: 20px;
-  }
 }
 [data-totp-form] details {
   font-size: 13px;
@@ -4561,27 +4479,6 @@ main.auth-shell {
 .notification-bell-toggle:hover {
   background: var(--hover, #182234);
 }
-.notification-preferences {
-  display: grid;
-  gap: 20px;
-}
-.notification-preferences .security-card {
-  padding: 24px;
-  background: var(--field);
-  border-radius: 16px;
-  display: grid;
-  gap: 14px;
-}
-.notification-preferences h2 {
-  font-size: 18px;
-  margin: 0;
-}
-.notification-preferences p {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
-  margin: 0;
-}
 .notification-check {
   display: flex !important;
   gap: 10px !important;
@@ -4641,9 +4538,6 @@ main.auth-shell {
   }
   .notification-fields {
     grid-template-columns: 1fr;
-  }
-  .notification-preferences .security-card {
-    padding: 18px;
   }
 }
 
@@ -5069,16 +4963,11 @@ main.auth-shell {
 .settings-extras {
   position: relative;
   z-index: 3;
-  display: grid;
-  gap: 16px;
 }
 .settings-extra-card {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
   gap: 14px;
-  padding: 22px;
-  border-radius: 16px;
-  background: var(--field);
 }
 .settings-extra-icon {
   display: grid;
@@ -5153,7 +5042,6 @@ main.auth-shell {
 }
 @media (max-width: 480px) {
   .settings-extra-card {
-    padding: 18px;
     gap: 12px;
     grid-template-columns: 30px minmax(0, 1fr);
   }
@@ -5236,38 +5124,6 @@ main.auth-shell {
   align-items: center;
   gap: 10px;
   cursor: pointer;
-}
-.settings-screen-content:has(.settings-preference-card) {
-  max-width: 680px;
-}
-.settings-screen-content > .ai-preferences {
-  max-width: none;
-  margin: 0 0 24px;
-  display: grid;
-  gap: 20px;
-}
-.settings-preference-card {
-  padding: 24px;
-  border-radius: 18px;
-  background:
-    linear-gradient(
-      140deg,
-      color-mix(in srgb, var(--accent) 4%, transparent),
-      transparent 70%
-    ),
-    var(--field);
-  margin-bottom: 20px;
-}
-.ai-preferences .settings-preference-card {
-  margin: 0;
-}
-.settings-screen-content .settings-preference-card h2 {
-  margin: 0 0 8px;
-  font-size: 18px;
-}
-.settings-screen-content .settings-preference-card p {
-  margin: 0 0 20px;
-  font-size: 14px;
 }
 .settings-preference-card label.settings-check {
   display: flex;
@@ -5359,11 +5215,6 @@ main.auth-shell {
 }
 .settings-destination + .settings-destination {
   border-top: 1px solid var(--line);
-}
-@media (max-width: 640px) {
-  .settings-preference-card {
-    padding: 20px;
-  }
 }
 .settings-page label.settings-check:has(small) {
   align-items: flex-start;
@@ -5512,8 +5363,6 @@ main.auth-shell {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
-  max-width: 680px;
-  margin: 0 0 24px;
 }
 .delivery-toolbar label {
   flex: 1;
@@ -5888,11 +5737,6 @@ form[data-load-failed],
 body:has(#navigation[data-font='inter']) {
   --font-sans: 'Todoer Numeric', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
-.appearance-fonts {
-  display: grid;
-  gap: 16px;
-  max-width: 640px;
-}
 .appearance-font {
   display: block;
   padding: 20px;
@@ -5968,15 +5812,10 @@ body:has(> .list-archive-banner) .notification-bell {
 }
 
 .appearance-fonts fieldset {
-  display: grid;
-  gap: 12px;
   border: 0;
   padding: 0;
   margin: 0;
-}
-.appearance-fonts legend {
-  padding: 0;
-  margin-bottom: 12px;
+  min-width: 0;
 }
 .appearance-font-name {
   display: flex;

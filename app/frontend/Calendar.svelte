@@ -61,8 +61,12 @@
   let error = $state('');
   let rangeError = $state('');
   let snapshot = $state(null);
+  let previouslyCompleted = $state.raw(new Set());
   let visible = $derived(snapshot?.source === endpoint);
   let entries = $derived(visible ? snapshot.entries : []);
+  let completed = $derived(
+    new Set(entries.filter(({ task }) => task.complete).map(({ task }) => task.id)),
+  );
   let inRange = $derived(
     entries.filter(
       ({ schedule }) =>
@@ -124,7 +128,10 @@
     error = '';
     try {
       const model = await api(source, 'GET', undefined, {}, signal);
-      if (!signal.aborted) snapshot = { source, entries: model.entries };
+      if (!signal.aborted) {
+        previouslyCompleted = completed;
+        snapshot = { source, entries: model.entries };
+      }
     } catch (failure) {
       if (!signal.aborted) error = failure.message;
     } finally {
@@ -419,100 +426,27 @@
 >
   {#if visible}
     {#key view + endpoint}
-      {#if view === 'agenda'}
-        <div class="calendar-agenda">
-          {#each dates as date (date)}
-            <!-- svelte-ignore a11y_no_static_element_interactions (the task menu also offers date selection) -->
-            <section
-              class:is-today={date === today}
-              class:drop-target={dropTarget?.date === date}
-              data-calendar-date={date}
-              ondragover={(event) => dragOver(event, date, dragged?.local_time || null)}
-              ondrop={(event) => drop(event, date, dragged?.local_time || null)}
-            >
-              <header>
-                <button
-                  type="button"
-                  onclick={() => update('day', date)}
-                  aria-current={date === today ? 'date' : undefined}
-                >
-                  {dayLabel(date)}
-                </button>
-              </header>
-              <div>
-                {#each groups.get(date) || [] as entry (entry.task.id)}
-                  <CalendarEvent
-                    {entry}
-                    agenda
-                    onplan={(entry) => (editing = entry)}
-                    onmove={(task) => (moving = task)}
-                    ondragstart={dragStart}
-                    ondragend={clearDrag}
-                  />
-                {/each}
-                {@render addButton(date)}
-              </div>
-            </section>
-          {/each}
-        </div>
-      {:else if view === 'month'}
-        <div class="calendar-month-board">
-          {#each dates.slice(0, 7) as date (date)}
-            <div class="calendar-month-weekday">
-              {dateLabel(date, { weekday: 'short' })}
-            </div>
-          {/each}
-          {#each dates as date (date)}
-            {@const cards = groups.get(date) || []}
-            <!-- svelte-ignore a11y_no_static_element_interactions (the planning button offers an equivalent action) -->
-            <div
-              class="calendar-month-day"
-              class:outside-month={date < range.from || date > range.to}
-              class:is-today={date === today}
-              class:drop-target={dropTarget?.date === date}
-              data-calendar-date={date}
-              ondragover={(event) => dragOver(event, date, dragged?.local_time || null)}
-              ondrop={(event) => drop(event, date, dragged?.local_time || null)}
-            >
-              <button
-                type="button"
-                class="calendar-month-date"
-                aria-label={dayLabel(date)}
-                aria-describedby={cards.length ? 'month-count-' + date : undefined}
-                aria-current={date === today ? 'date' : undefined}
-                onclick={() => update('day', date)}
-              >
-                <span>{dayNumber(date)}</span>
-                {#if cards.length}<span
-                    class="calendar-month-count"
-                    id={'month-count-' + date}
-                  >
-                    {cards.length}<span class="sr-only">
-                      {cards.length === 1 ? ' task' : ' tasks'}
-                    </span>
-                  </span>{/if}
-              </button>
-              {#each cards.slice(0, 3) as entry (entry.task.id)}
-                <CalendarEvent
-                  {entry}
-                  month
-                  onplan={(entry) => (editing = entry)}
-                  onmove={(task) => (moving = task)}
-                  ondragstart={dragStart}
-                  ondragend={clearDrag}
-                />
-              {/each}
-              {#if cards.length > 3}<button
-                  type="button"
-                  class="calendar-more"
-                  onclick={() => update('day', date)}
-                >
-                  +{cards.length - 3} more
-                </button>{/if}
-              {@render addButton(date)}
-            </div>
-          {/each}
-        </div>
+      {#if view === 'agenda' || view === 'month'}
+        {#await import('./calendar/CalendarDateViews.svelte')}
+          <Loading kind="calendar" label="Loading calendar view" />
+        {:then screen}
+          <screen.default
+            {view}
+            {dates}
+            {range}
+            {today}
+            {groups}
+            dropDate={dropTarget?.date}
+            onopen={(date) => update('day', date)}
+            ondragover={(event, date) =>
+              dragOver(event, date, dragged?.local_time || null)}
+            ondrop={(event, date) => drop(event, date, dragged?.local_time || null)}
+            {eventCard}
+            {addButton}
+          />
+        {:catch}
+          <p role="alert">Could not load this calendar view.</p>
+        {/await}
       {:else}
         <div class="calendar-shell" use:startScroll>
           <div
@@ -559,13 +493,7 @@
               >
                 <div class="calendar-all-day-events" hidden={collapsed}>
                   {#each (groups.get(date) || []).filter((entry) => !entry.local_time) as entry (entry.task.id)}
-                    <CalendarEvent
-                      {entry}
-                      onplan={(entry) => (editing = entry)}
-                      onmove={(task) => (moving = task)}
-                      ondragstart={dragStart}
-                      ondragend={clearDrag}
-                    />
+                    {@render eventCard(entry)}
                   {/each}
                 </div>
                 {@render addButton(date)}
@@ -598,14 +526,7 @@
                   ></button>
                 {/each}
                 {#each lanes as layout (layout.entry.task.id)}
-                  <CalendarEvent
-                    entry={layout.entry}
-                    {layout}
-                    onplan={(entry) => (editing = entry)}
-                    onmove={(task) => (moving = task)}
-                    ondragstart={dragStart}
-                    ondragend={clearDrag}
-                  />
+                  {@render eventCard(layout.entry, { layout })}
                 {/each}
                 {#if dropTarget?.date === date && dropTarget.time}
                   <div
@@ -631,6 +552,19 @@
     <Loading kind={view === 'agenda' ? 'rows' : 'calendar'} label="Loading calendar…" />
   {/if}
 </section>
+
+{#snippet eventCard(entry, options)}
+  <CalendarEvent
+    {entry}
+    {...options}
+    wasComplete={!showCompleted && previouslyCompleted.has(entry.task.id)}
+    isComplete={() => !showCompleted && completed.has(entry.task.id)}
+    onplan={(entry) => (editing = entry)}
+    onmove={(task) => (moving = task)}
+    ondragstart={dragStart}
+    ondragend={clearDrag}
+  />
+{/snippet}
 
 {#snippet addButton(date)}
   <button

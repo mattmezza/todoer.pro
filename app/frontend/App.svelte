@@ -13,13 +13,15 @@
   import { installedApp, offerInstall } from './install.svelte.js';
   import Pwa from './Pwa.svelte';
   import Playful from './settings/Playful.svelte';
-  import Toast from './Toast.svelte';
   import Sidebar from './Sidebar.svelte';
-  import Confirmations from './Confirmations.svelte';
+  import { answerQuestion, questions } from './confirmation.svelte.js';
   import PendingCaptures from './tasks/PendingCaptures.svelte';
   import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
-  import Reauthentication from './Reauthentication.svelte';
+  import {
+    reauthentication,
+    resolveReauthentication,
+  } from './reauthentication.svelte.js';
 
   let path = $derived(appState.url.pathname);
   let page = $derived(route(path)?.());
@@ -122,6 +124,17 @@
   }
   function saved() {
     toast('Task added.');
+  }
+  function loadReauthentication() {
+    return import('./Reauthentication.svelte').catch(() =>
+      resolveReauthentication(false),
+    );
+  }
+  function loadConfirmations() {
+    return import('./Confirmations.svelte').catch(() => {
+      answerQuestion(false);
+      toast('Could not open the confirmation. Try again.');
+    });
   }
 </script>
 
@@ -227,9 +240,15 @@
     <Pwa scope={appState.session.account_id} />
   {/key}
   <Playful />
-  <Confirmations />
+  {#if questions.queue.length}
+    {#await loadConfirmations() then confirmation}
+      {#if confirmation}<confirmation.default />{/if}
+    {/await}
+  {/if}
   {#if appState.notice}
-    {#key appState.notice}<Toast notice={appState.notice} />{/key}
+    {#await import('./Toast.svelte') then feedback}
+      {#key appState.notice}<feedback.default notice={appState.notice} />{/key}
+    {/await}
   {/if}
 {:else}
   <main class="mx-auto p-8">
@@ -238,4 +257,8 @@
     {:else}<Loading label="Opening Todoer" />{/if}
   </main>
 {/if}
-<Reauthentication />
+{#if reauthentication.active}
+  {#await loadReauthentication() then challenge}
+    {#if challenge}<challenge.default />{/if}
+  {/await}
+{/if}

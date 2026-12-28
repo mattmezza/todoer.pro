@@ -41,61 +41,87 @@ button:is(.planning-completion, .workbench-check):enabled::after {
   inset: -6px -5px -6px -6px;
 }
 
-button:is(
+[data-completion-title],
+[data-completion-control] {
+  --completion-done: light-dark(#08775b, #5ee4b5);
+}
+
+button[data-completion-control] > .ui-icon {
+  position: absolute;
+  z-index: 1;
+  color: light-dark(white, #072c22);
+  opacity: 0;
+  pointer-events: none;
+}
+
+:is(
     .completion,
     .task-page-complete,
     .planning-completion,
     .workbench-check
-  ):enabled:active::before {
+  )[data-completion-control][aria-pressed='true']::before,
+[data-completion-exit] [data-completion-control]::before {
+  background: var(--completion-done);
+  border-color: var(--completion-done);
+}
+
+[data-completion-control][aria-pressed='true'] > .ui-icon,
+[data-completion-exit] [data-completion-control] > .ui-icon {
+  opacity: 1;
+}
+
+[data-completion-exit] [data-completion-title] {
+  text-decoration: line-through;
+}
+
+[data-completion-control] > .completion-sparks {
+  position: absolute;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--accent);
+  background:
+    radial-gradient(circle at 50% 3px, currentColor 1.1px, transparent 1.8px),
+    radial-gradient(circle at 79% 20%, currentColor 1.5px, transparent 2px),
+    radial-gradient(circle at 33px 50%, currentColor 1px, transparent 1.7px),
+    radial-gradient(circle at 82% 78%, currentColor 1.3px, transparent 2px),
+    radial-gradient(circle at 50% 33px, currentColor 1.3px, transparent 2px),
+    radial-gradient(circle at 20% 81%, currentColor 1.1px, transparent 1.8px),
+    radial-gradient(circle at 3px 50%, currentColor 1.5px, transparent 2px),
+    radial-gradient(circle at 20% 21%, currentColor 1.2px, transparent 1.9px);
+}
+
+[data-completion-control][aria-pressed='true'] > .completion-sparks,
+[data-completion-exit] .completion-sparks {
+  color: var(--completion-done);
+}
+
+button[data-completion-control]:enabled:active::before {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 @media (hover: hover) {
-  button:is(
-      .completion,
-      .task-page-complete,
-      .planning-completion,
-      .workbench-check
-    ):enabled:hover:not(:active)::before {
+  button[data-completion-control]:enabled:hover:not(:active)::before {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 17%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  button:is(.completion, .task-page-complete, .planning-completion, .workbench-check) {
-    --check-scale: 1;
-    --check-duration: 185ms;
-    --check-easing: cubic-bezier(0.2, 1.45, 0.45, 1);
+  button[data-completion-control]::before {
+    transition:
+      scale 150ms ease-out,
+      background-color 150ms ease-out,
+      border-color 150ms ease-out;
   }
 
-  button:is(
-      .completion,
-      .task-page-complete,
-      .planning-completion,
-      .workbench-check
-    )[aria-pressed='true'] {
-    --check-scale: 1.08;
-  }
-
-  button:is(
-      .completion,
-      .task-page-complete,
-      .planning-completion,
-      .workbench-check
-    ):enabled:active {
-    --check-scale: 0.86;
-    --check-duration: 65ms;
-    --check-easing: ease-out;
-  }
-
-  button:is(
-      .completion,
-      .task-page-complete,
-      .planning-completion,
-      .workbench-check
-    )::before,
-  button:is(.completion, .task-page-complete, .workbench-check) > .ui-icon {
-    scale: var(--check-scale);
-    transition: scale var(--check-duration) var(--check-easing);
+  button[data-completion-control]:enabled:active::before {
+    scale: 0.88;
+    transition-duration: 70ms;
   }
 }

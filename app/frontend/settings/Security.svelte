@@ -92,9 +92,15 @@
 </script>
 
 {#if available === false}
-  <p>Account security is available on the real authentication instance.</p>
+  <section class="settings-preference-card">
+    <EmptyState
+      icon="shield"
+      title="Account security unavailable"
+      description="Account security is available on the real authentication instance."
+    />
+  </section>
 {:else if security}
-  <section class="security-card">
+  <section class="settings-preference-card security-card">
     <h2>{security.email}</h2>
     <p>
       {security.has_password ? 'Password set' : 'No password set'} · {security.totp_enabled
@@ -153,7 +159,7 @@
         />
       </form>
     </Dialog>{/if}
-  <section class="security-card" id="totp">
+  <section class="settings-preference-card security-card" id="totp">
     <h2>Authenticator app</h2>
     {#if setup}
       <form onsubmit={finishTotp}>
@@ -206,7 +212,7 @@
       </button>
     {/if}
   </section>
-  <section class="security-card" id="passkeys">
+  <section class="settings-preference-card security-card" id="passkeys">
     <h2>Passkeys</h2>
     <ul>
       {#each security.passkeys as key (key.id)}
@@ -234,7 +240,7 @@
       </button>
     </form>
   </section>
-  <section class="security-card">
+  <section class="settings-preference-card security-card">
     <h2>Recovery codes</h2>
     <p>{security.recovery_codes_remaining} codes remaining.</p>
     <button
@@ -262,7 +268,7 @@
     {/if}
   </section>
   {#if policy}
-    <section class="security-card">
+    <section class="settings-preference-card security-card">
       <h2>Authentication policy</h2>
       <form onsubmit={savePolicy}>
         <label class="settings-check">

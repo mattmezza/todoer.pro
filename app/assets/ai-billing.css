@@ -1,12 +1,6 @@
 .ai-billing-panel {
   display: grid;
-  gap: 1.25rem;
-  min-width: 0;
-  margin-block: 1.5rem;
-}
-.ai-billing-panel .settings-preference-card {
-  display: grid;
-  gap: 0.8rem;
+  gap: var(--settings-gap, 1.25rem);
   min-width: 0;
 }
 .ai-billing-panel form {

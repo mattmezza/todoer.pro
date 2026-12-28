@@ -1,5 +1,11 @@
 <script>
   import Icon from '../Icon.svelte';
+  import CompletionButton from '../tasks/CompletionButton.svelte';
+  import {
+    completionEnter,
+    completionExit,
+    completionMotion,
+  } from '../tasks/completion-motion.js';
   import TaskMenu from '../tasks/TaskMenu.svelte';
   import TaskIndicators from '../TaskIndicators.svelte';
   import { appState, openTask, refresh, toast } from '../state.svelte.js';
@@ -12,6 +18,8 @@
     month = false,
     agenda = false,
     layout,
+    wasComplete = false,
+    isComplete,
     onplan,
     onmove,
     ondragstart,
@@ -72,6 +80,9 @@
   <a
     class="calendar-month-task"
     class:is-complete={task.complete}
+    use:completionMotion={task}
+    in:completionEnter|global={wasComplete && !task.complete}
+    out:completionExit|global={isComplete}
     data-rank={priority}
     data-task-id={task.id}
     href={taskHref(task)}
@@ -84,7 +95,11 @@
     ondragstart={(event) => ondragstart(event, entry)}
     {ondragend}
   >
-    <span class="calendar-month-task-title priority-title" data-priority={priority}>
+    <span
+      class="calendar-month-task-title priority-title"
+      data-completion-title
+      data-priority={priority}
+    >
       {@render title()}
     </span>
     {@render indicators()}
@@ -93,6 +108,9 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the task actions are available through the focusable link) -->
   <article
     class="workbench-task calendar-event"
+    use:completionMotion={task}
+    in:completionEnter|global={wasComplete && !task.complete}
+    out:completionExit|global={isComplete}
     data-rank={priority}
     class:is-complete={task.complete}
     class:calendar-timed-event={layout}
@@ -111,19 +129,18 @@
     style:width={layout ? `calc(${100 / layout.columns}% - 10px)` : null}
   >
     {#if agenda}<span class="agenda-time">{entry.local_time || 'All day'}</span>{/if}
-    <button
-      type="button"
+    <CompletionButton
       class="workbench-check"
+      size={11}
+      complete={task.complete}
       disabled={!canWrite || busy}
       aria-label={`${task.complete ? 'Reopen' : 'Complete'} ${task.title}`}
-      aria-pressed={task.complete}
       onclick={complete}
-    >
-      {#if task.complete}<Icon name="check" size={11} />{/if}
-    </button>
+    />
     <div class="workbench-task-copy">
       <a
         class="priority-title"
+        data-completion-title
         class:is-complete={task.complete}
         data-priority={priority}
         href={taskHref(task)}

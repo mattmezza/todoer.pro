@@ -1,5 +1,5 @@
 import { request } from '../assets/request.js';
-import { reauthenticate } from './Reauthentication.svelte';
+import { reauthenticate } from './reauthentication.svelte.js';
 
 export async function api(path, method = 'GET', body, extraHeaders = {}, signal) {
   const url = path.startsWith('/api/') ? path : '/api/v1' + path;

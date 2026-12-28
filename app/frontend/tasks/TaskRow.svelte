@@ -1,8 +1,9 @@
 <script>
-  import { structuredEdit } from './structured-edit.js';
-  import TaskEditor from './TaskEditor.svelte';
   import { tick, onDestroy } from 'svelte';
   import Icon from '../Icon.svelte';
+  import Loading from '../Loading.svelte';
+  import CompletionButton from './CompletionButton.svelte';
+  import { completionMotion } from './completion-motion.js';
   import TaskMenu from './TaskMenu.svelte';
   import TaskIndicators from '../TaskIndicators.svelte';
   import { openTask, refresh, appState, toast } from '../state.svelte.js';
@@ -116,6 +117,7 @@
   function save(event) {
     event.preventDefault();
     perform(async () => {
+      const { structuredEdit } = await import('./structured-edit.js');
       await structuredEdit(
         task,
         { revision: editRevision, title, description },
@@ -187,6 +189,7 @@
 {#if task}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
   <article
+    use:completionMotion={task}
     class={`task ${rowClass}`}
     class:is-complete={task.complete}
     class:is-child={task.parent_id}
@@ -228,36 +231,41 @@
     ondragend={(event) => ondragend?.(event, task)}
   >
     {#if editing}
-      <TaskEditor
-        originalTitle={task.title}
-        bind:literal={editLiteral}
-        bind:title
-        bind:description
-        {busy}
-        {error}
-        onsubmit={save}
-        oncancel={cancelEdit}
-        conflict={task.revision !== editRevision}
-        onresolve={() => {
-          editRevision = task.revision;
-          error = '';
-        }}
-      />
+      {#await import('./TaskEditor.svelte')}
+        <Loading kind="form" label="Loading task editor" />
+      {:then editor}
+        <editor.default
+          originalTitle={task.title}
+          bind:literal={editLiteral}
+          bind:title
+          bind:description
+          {busy}
+          {error}
+          onsubmit={save}
+          oncancel={cancelEdit}
+          conflict={task.revision !== editRevision}
+          onresolve={() => {
+            editRevision = task.revision;
+            error = '';
+          }}
+        />
+      {:catch}
+        <p role="alert">Could not load the task editor.</p>
+        <button type="button" onclick={cancelEdit}>Cancel</button>
+      {/await}
     {:else}
-      <button
-        type="button"
-        class="completion"
+      <CompletionButton
+        class={task.parent_id ? 'completion task-child-complete' : 'completion'}
+        complete={task.complete}
         disabled={!canWrite || busy}
         aria-label={`${task.complete ? 'Reopen' : 'Complete'} ${task.title}`}
-        aria-pressed={task.complete}
         onclick={() => complete(!task.complete)}
-      >
-        {#if task.complete}<Icon name="check" size={14} />{/if}
-      </button>
+      />
       <div class="task-content">
         <a
           bind:this={titleLink}
           class="task-title priority-title"
+          data-completion-title
           data-priority={schedule?.priority ?? task.priority ?? ''}
           href={taskHref(task)}
         >
