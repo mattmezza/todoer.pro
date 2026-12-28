@@ -46,6 +46,16 @@
   --hover: light-dark(#edf2f9, #171a21);
   --menu-bg: light-dark(#fff, #101827);
   --selection: light-dark(#e4edff, #171a21);
+  --corner-scale: 1;
+}
+:root:has(#main[data-corners='none']) {
+  --corner-scale: 0;
+}
+:root:has(#main[data-corners='small']) {
+  --corner-scale: 0.5;
+}
+:root:has(#main[data-corners='large']) {
+  --corner-scale: 1.6;
 }
 :root:has(#navigation[data-theme='light']) {
   color-scheme: light;
@@ -112,7 +122,7 @@ textarea {
   color: inherit;
   background: var(--field);
   border: 1px solid var(--control-line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   padding: 10px 12px;
   min-width: 0;
 }
@@ -171,7 +181,7 @@ aside {
   align-items: center;
   gap: 12px;
   padding: 11px 12px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   color: var(--muted);
   min-height: 44px;
 }
@@ -240,7 +250,7 @@ h1 {
 .primary {
   background: #2563eb;
   color: white;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   padding: 9px 15px;
   min-height: 44px;
   font-size: 13px;
@@ -256,7 +266,7 @@ kbd {
     monospace;
   padding: 1px 4px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corner-scale));
   margin-left: 8px;
 }
 .primary kbd {
@@ -355,7 +365,7 @@ kbd {
 .task-menu:hover {
   color: var(--text);
   background: var(--hover);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
 }
 .is-child {
   padding-left: 24px;
@@ -405,7 +415,7 @@ kbd {
 #refresh-notice {
   padding: 14px;
   border: 1px solid #334155;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   font-size: 12px;
   color: var(--muted);
 }
@@ -417,7 +427,7 @@ dialog {
   color: var(--text);
   background: var(--sidebar);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   width: min(620px, calc(100% - 32px));
   max-height: 90dvh;
   margin: auto;
@@ -598,7 +608,7 @@ dialog::backdrop {
   padding: 12px;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
 }
 .markdown code {
   font-family: ui-monospace, monospace;
@@ -684,7 +694,7 @@ dialog::backdrop {
   padding: 5px;
   background: var(--sidebar);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   box-shadow: 0 10px 30px #0004;
 }
 .menu-items button {
@@ -760,7 +770,7 @@ input[type='checkbox'] {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   color: var(--text);
   background: transparent;
 }
@@ -854,7 +864,7 @@ input[type='checkbox'] {
   padding: 8px;
   list-style: none;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
 }
 .account-menu[open] > summary {
   border-color: var(--muted);
@@ -886,7 +896,7 @@ input[type='checkbox'] {
   right: 0;
   background: var(--menu-bg);
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
   padding: 8px 0;
   max-height: calc(100dvh - 150px);
   overflow-y: auto;
@@ -939,7 +949,7 @@ input[type='checkbox'] {
     12px ui-monospace,
     monospace;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   background: var(--field);
   color: var(--muted);
   max-width: 130px;
@@ -1017,7 +1027,7 @@ input[type='checkbox'] {
   width: fit-content;
   min-height: 44px;
   padding: 8px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   color: var(--muted);
   cursor: pointer;
   font: 500 16px/1.4 var(--font-sans);
@@ -1249,7 +1259,7 @@ input[type='checkbox'] {
   width: 210px;
   z-index: 20;
   padding: 8px 0;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
   background: var(--sidebar);
   border: 1px solid var(--line);
 }
@@ -1459,7 +1469,7 @@ select {
   color: var(--text);
   background: var(--bg);
   border: 1px solid #475569;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   padding: 10px 34px 10px 12px;
   min-height: 44px;
   max-width: 100%;
@@ -1619,10 +1629,6 @@ input[type='color'] {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.task-page[data-edit-mode] .task-page-heading > .entity-reference,
-.task-page[data-edit-mode] .task-context-menu {
-  display: none;
-}
 .confirmation-dialog {
   width: min(460px, calc(100vw - 32px));
   height: fit-content;
@@ -1630,7 +1636,7 @@ input[type='color'] {
   padding: 28px;
   margin: auto;
   border: 0;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   background: light-dark(#f8fafc, #15161a);
   color: var(--text);
   font: 16px/1.6 var(--font-sans);
@@ -1823,7 +1829,7 @@ textarea {
   width: min(264px, calc(100vw - 40px));
   min-width: 0;
   padding: 6px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 .entity-menu .menu-items > :is(a, button),
 .task-actions .menu-items > :is(a, button) {
@@ -1868,13 +1874,13 @@ textarea {
 .task-context-menu > div,
 .workspace-menu-panel,
 .account-menu-panel {
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
 }
 .menu-items > :is(button, a),
 .task-context-menu > div > button,
 .workspace-menu-panel > :is(button, a),
 .account-menu-panel > :is(button, a) {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 
 .toast {
@@ -1885,7 +1891,7 @@ textarea {
   transform: translate(-50%, 8px);
   max-width: calc(100vw - 32px);
   padding: 10px 18px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: light-dark(#e2e8f0, #1e293b);
   color: light-dark(var(--text), #f1f5f9);
   box-shadow: 0 6px 24px #0005;
@@ -1967,7 +1973,7 @@ textarea {
   gap: 6px;
   min-height: 44px;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .pagination a:hover {
   background: var(--hover);
@@ -1994,7 +2000,7 @@ textarea {
 }
 .planning-list-page .planning-tabs a {
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   color: var(--muted);
 }
 .planning-tabs a[aria-current='page'] {
@@ -2005,7 +2011,7 @@ textarea {
   align-items: center;
   gap: 14px;
   padding: 22px 8px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   transition: background-color 140ms ease;
 }
 .planning-list-page .planning-task:hover {
@@ -2045,7 +2051,7 @@ textarea {
 .planning-empty .primary {
   display: inline-flex;
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 @keyframes planning-arrive {
   from {
@@ -2130,7 +2136,7 @@ textarea {
   inset: 15px 10px;
   border: 1px solid #526383;
   background: light-dark(#f8fafc, #0c1320);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2157,7 +2163,7 @@ textarea {
 .play-line {
   width: 26px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corner-scale));
   background: #526383;
 }
 .play-line.short {
@@ -2253,11 +2259,6 @@ textarea {
   line-height: inherit;
 }
 
-.task-page[data-edit-mode='combined'] > .task-page-heading,
-.task-page[data-edit-mode='combined'] > .task-page-brief,
-.task-page[data-edit-mode='combined'] > .task-due-summary {
-  display: none;
-}
 /* Match the compact fields and actions used by task-row inline editing. */
 .settings-content .tag-pill {
   display: inline-flex;
@@ -2288,7 +2289,7 @@ textarea {
   gap: 6px;
   min-height: 40px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: light-dark(#f8fafc, #151c29);
   color: var(--muted);
   font-size: 14px;
@@ -2326,7 +2327,7 @@ textarea {
   width: min(264px, calc(100vw - 40px));
   padding: 6px;
   border: 0;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: var(--sidebar);
   box-shadow: 0 12px 30px #0005;
 }
@@ -2336,7 +2337,7 @@ textarea {
   gap: 10px;
   padding: 10px 12px;
   min-height: 42px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   font-size: 14px;
   line-height: 1.4;
 }
@@ -2978,7 +2979,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
 .recurring-series-list button {
   min-height: 44px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   padding: 6px 12px;
   font-size: 14px;
 }
@@ -3004,7 +3005,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
 .settings-screen-content fieldset {
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
 }
 .settings-screen-content fieldset legend {
   padding: 0 6px;
@@ -3014,13 +3015,13 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
 .settings-screen-content form > button {
   justify-self: start;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .settings-card .primary {
   display: inline-flex;
   margin-top: 16px;
   padding: 9px 15px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .settings-screen-content table {
   width: 100%;
@@ -3073,7 +3074,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   overflow-y: auto;
   margin: 8px 0 0;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: var(--bg);
 }
 .mute-search-results > button {
@@ -3083,7 +3084,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   gap: 12px;
   text-align: left;
   padding: 10px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: transparent;
 }
 .mute-search-results > button:hover {
@@ -3134,7 +3135,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   color: var(--muted);
   font-size: 12px;
   padding: 7px 9px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .muted-list-row button:hover {
   color: var(--text);
@@ -3183,7 +3184,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   width: min(320px, 80vw);
   padding: 16px;
   background: light-dark(#f8fafc, #101722);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   box-shadow: 0 8px 24px #0008;
 }
 .planning-zone label {
@@ -3271,7 +3272,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
 }
 .planning-space-filters a {
   padding: 5px 10px;
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   font-size: 13px;
   color: var(--muted);
   transition:
@@ -3336,7 +3337,7 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   text-align: left;
   color: var(--muted);
   border: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: transparent;
 }
 .fun-task-top,
@@ -3434,10 +3435,6 @@ body:has(.quiet-info) .fun-task-stack {
 }
 body:has(.quiet-info) .task-play {
   right: 58px;
-}
-
-.task-page[data-edit-mode] .task-completion-label {
-  display: none;
 }
 
 .fun-task-top,
@@ -3667,7 +3664,7 @@ form[data-space-edit-form][hidden],
   display: none;
 }
 :is([data-list-edit-cancel], [data-space-edit-cancel]) {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   background: var(--hover);
   color: var(--text);
 }
@@ -3747,7 +3744,7 @@ form[data-space-edit-form][hidden],
   color: var(--muted);
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 .inbox-capture:hover {
   color: var(--text);
@@ -3801,7 +3798,7 @@ form[data-space-edit-form][hidden],
 .inbox-quick-actions button,
 .plan-time-action {
   padding: 6px 9px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
   color: var(--muted);
   font-size: 13px;
 }
@@ -3818,7 +3815,7 @@ form[data-space-edit-form][hidden],
 }
 .export-formats button {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   padding: 12px 18px;
 }
 .export-formats button:hover {
@@ -3898,7 +3895,7 @@ form[data-space-edit-form][hidden],
 .planning-priority-filters button {
   color: var(--muted);
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
   font-size: 12px;
 }
 .planning-priority-filters button:hover,
@@ -4071,7 +4068,7 @@ main > .page-heading h1,
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
   cursor: pointer;
 }
@@ -4106,7 +4103,7 @@ main > .page-heading h1,
   align-items: center;
   gap: 8px;
   padding: 14px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: rgb(100 125 160 / 0.09);
   min-width: 0;
 }
@@ -4191,7 +4188,7 @@ main.auth-shell {
 .auth-card {
   padding: 36px;
   background: light-dark(rgb(255 255 255 / 0.8), rgb(15 23 42 / 0.7));
-  border-radius: 20px;
+  border-radius: calc(20px * var(--corner-scale));
   box-shadow: 0 24px 80px rgb(0 0 0 / 0.15);
   text-align: center;
 }
@@ -4217,7 +4214,7 @@ main.auth-shell {
   background: #fff;
   color: #1f1f1f;
   min-height: 48px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 500;
@@ -4275,7 +4272,7 @@ main.auth-shell {
 .auth-card form input {
   width: 100%;
   min-height: 46px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: var(--field);
   padding: 10px 12px;
 }
@@ -4332,7 +4329,7 @@ main.auth-shell {
   font-size: 13px;
   padding: 16px;
   background: var(--field);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
 }
 [data-auth-policy] label {
   display: flex;
@@ -4368,7 +4365,7 @@ main.auth-shell {
   min-height: 40px;
   width: fit-content;
   padding: 9px 14px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: var(--hover);
   font-size: 13px;
   font-weight: 600;
@@ -4450,7 +4447,7 @@ main.auth-shell {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: #4f46e5;
   color: white;
   font: 700 11px/20px var(--font-sans);
@@ -4564,12 +4561,12 @@ main.auth-shell {
   align-items: flex-start;
   gap: 12px;
   padding: 18px;
-  border-radius: 18px;
+  border-radius: calc(18px * var(--corner-scale));
   background: var(--sidebar);
   box-shadow: 0 12px 48px #0006;
 }
 .pwa-install-notice img {
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   flex-shrink: 0;
 }
 .pwa-install-notice strong {
@@ -4638,7 +4635,7 @@ main.auth-shell {
   width: 22px;
   height: 3px;
   background: var(--field);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
 }
 .welcome-progress i.active {
   background: var(--accent);
@@ -4684,7 +4681,7 @@ main.auth-shell {
     ),
     var(--field);
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--corner-scale));
   cursor: pointer;
   transition:
     background 0.15s,
@@ -4741,7 +4738,7 @@ main.auth-shell {
   display: grid;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
   color: transparent;
   font-size: 12px;
 }
@@ -4767,7 +4764,7 @@ main.auth-shell {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   width: 100%;
 }
 [data-welcome-list-groups] {
@@ -4845,7 +4842,7 @@ main.auth-shell {
 .welcome-custom input {
   width: 100%;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: var(--field);
 }
 .welcome-later,
@@ -4954,7 +4951,7 @@ main.auth-shell {
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: var(--sidebar);
   color: var(--muted);
 }
@@ -4983,7 +4980,7 @@ main.auth-shell {
   margin-top: 16px;
   padding: 9px 13px;
   border: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: var(--hover);
   color: var(--text);
   font-size: 13px;
@@ -5028,14 +5025,14 @@ main.auth-shell {
   .settings-extra-icon {
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
   }
 }
 
 .breakdown-dialog {
   overflow-y: auto;
   border: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   outline: 0;
   padding: 28px;
   background: light-dark(#edf2f9, #121b2b);
@@ -5053,7 +5050,7 @@ main.auth-shell {
 }
 .breakdown-dialog fieldset {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   margin-block: 1rem;
   padding: 1rem;
 }
@@ -5084,7 +5081,7 @@ main.auth-shell {
   overflow-y: auto;
   background: var(--sidebar);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   box-shadow: 0 12px 32px #0008;
 }
 .capture-suggestions[hidden] {
@@ -5212,7 +5209,7 @@ main.auth-shell {
 .settings-card-icon {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   display: grid;
   place-items: center;
   background: var(--bg);
@@ -5275,7 +5272,7 @@ main.auth-shell {
   color: var(--muted);
   padding: 8px 10px;
   font-size: 13px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .device-revoke:hover {
   color: var(--text);
@@ -5286,7 +5283,7 @@ main.auth-shell {
   align-items: center;
   font-size: 12px;
   line-height: 1.5;
-  border-radius: 20px;
+  border-radius: calc(20px * var(--corner-scale));
   padding: 3px 9px;
   background: var(--hover);
   color: var(--muted);
@@ -5527,7 +5524,7 @@ main.auth-shell {
 .skeleton-action {
   display: block;
   flex-shrink: 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   background:
     linear-gradient(
       100deg,
@@ -5566,7 +5563,7 @@ main.auth-shell {
 .skeleton-action {
   width: 100px;
   height: 32px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
   opacity: 0.7;
 }
 .skeleton-field {
@@ -5580,7 +5577,7 @@ main.auth-shell {
   align-items: center;
   height: 44px;
   border: 1px solid color-mix(in srgb, var(--muted) 14%, transparent);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   padding: 0 14px;
 }
 .skeleton-title {
@@ -5609,7 +5606,7 @@ main.auth-shell {
 .skeleton-calendar-slot {
   padding: 14px 8px;
   border-left: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
 }
 .skeleton-day:nth-child(2n) .skeleton-calendar-slot:first-of-type {
   margin-top: 64px;
@@ -5721,7 +5718,7 @@ body:has(#navigation[data-font='inter']) {
   display: block;
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   cursor: pointer;
 }
 .appearance-font:has(input:checked) {
@@ -5848,7 +5845,7 @@ body:has(> .list-archive-banner) .notification-bell {
   margin-bottom: 24px;
   padding: 16px 20px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: var(--hover);
   color: var(--text);
   font-size: 14px;
@@ -5918,7 +5915,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   padding: 8px 14px;
   color: var(--muted);
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
 }
 .inbox-load-more:hover {
   color: var(--text);
@@ -5940,7 +5937,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   gap: 14px;
   padding: 17px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   margin: 7px 0;
   background: var(--surface, transparent);
   transition: opacity 0.25s ease;
@@ -5994,7 +5991,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   padding: 6px 9px;
   color: var(--muted);
   font-size: 13px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
 }
 .inbox-plan-menu summary::-webkit-details-marker {
   display: none;
@@ -6012,7 +6009,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   min-width: 150px;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: var(--bg);
   box-shadow: 0 12px 30px #0006;
 }
@@ -6084,13 +6081,13 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   margin: 16px auto 24px;
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: var(--surface, transparent);
 }
 .planning-list-page .planning-tabs a {
   flex: none;
   padding: 8px 11px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .planning-secondary-filters {
   padding: 12px 0;
@@ -6164,7 +6161,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   padding: 6px 8px;
   color: light-dark(#475569, #9ab5d1);
   font: 500 14px/1.4 var(--font-sans);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   margin-top: 2px;
 }
 .planning-detail-content .panel-breakdown-action:hover {
@@ -6178,7 +6175,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 .planning-detail-content .attachment-card {
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale));
   background: var(--field);
 }
 
@@ -6197,7 +6194,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   padding: 32px;
   background: light-dark(#fff, #111827);
   border: 1px solid light-dark(var(--line), #283449);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   box-shadow: 0 24px 70px #0008;
 }
 .cli-brand {
@@ -6216,7 +6213,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   width: 48px;
   height: 48px;
   margin: 30px 0 16px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: light-dark(var(--selection), #303763);
   color: light-dark(var(--accent), #c7c8ff);
   font: 700 19px monospace;
@@ -6264,7 +6261,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 .cli-permission {
   padding: 10px 12px;
   border: 1px solid light-dark(var(--control-line), #303b50);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   cursor: pointer;
 }
 .cli-permission:has(input:checked) {
@@ -6292,7 +6289,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 .cli-resources {
   margin-top: 5px;
   border: 1px solid light-dark(var(--control-line), #303b50);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .cli-resources summary {
   padding: 10px 12px;
@@ -6327,7 +6324,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   color: light-dark(var(--text), #e5eaf4);
   background: light-dark(var(--field), #182235);
   border: 1px solid light-dark(var(--control-line), #3a4860);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   padding: 9px 12px;
 }
 .cli-note {
@@ -6344,7 +6341,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 .cli-actions button {
   padding: 10px 16px;
   border: 1px solid light-dark(var(--control-line), #40506a);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: light-dark(var(--hover), #202b3e);
   color: light-dark(var(--text), #e5eaf4);
   cursor: pointer;
@@ -6385,7 +6382,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 }
 .planning-list-page .planning-tabs a {
   padding: 5px 10px;
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   line-height: 20px;
   white-space: nowrap;
 }
@@ -6399,7 +6396,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   .notification-bell-toggle {
     width: 36px;
     height: 36px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
     background: transparent;
   }
   .notification-bell-toggle .ui-icon {
@@ -6545,7 +6542,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 
 .reference-list-page .page-heading > .entity-reference {
   background: var(--field);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   padding: 6px 8px;
 }
 .reference-list-page .page-heading > .entity-reference:is(:hover, :focus-visible) {
@@ -6569,7 +6566,7 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 button.entity-reference {
   background: var(--field);
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   padding: 6px 8px;
   color: var(--muted);
   font:
@@ -6628,7 +6625,7 @@ button.entity-reference:is(:hover, :focus-visible) {
   width: 224px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: var(--field);
   box-shadow: 0 12px 35px rgb(0 0 0 / 35%);
 }
@@ -6750,7 +6747,7 @@ body > .planning-detail-dismiss {
   gap: 14px;
   padding: 17px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   margin: 7px 0;
   background: var(--surface, transparent);
 }
@@ -6796,7 +6793,7 @@ body > .planning-detail-dismiss {
   }
   .dedicated-task-page > .task-page .task-priority-summary {
     gap: 0;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
     font-size: 0;
   }
   .dedicated-task-page > .task-page .task-priority-summary .ui-icon {
@@ -6899,7 +6896,7 @@ body > .planning-detail-dismiss {
   min-height: 36px;
   padding: 6px;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   color: var(--muted);
   font-size: 13px;
 }
@@ -6932,7 +6929,6 @@ body > .planning-detail-dismiss {
 @media (hover: hover) {
   .reference-list-page .task:not(.is-selected):hover {
     background: var(--hover);
-    border-radius: 8px;
   }
 }
 .reference-list-page .task-content {
@@ -6955,7 +6951,7 @@ body > .planning-detail-dismiss {
   max-width: 100%;
   max-height: 480px;
   object-fit: contain;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 
 .archived-section-row {

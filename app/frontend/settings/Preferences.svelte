@@ -4,9 +4,9 @@
   import { install, promptInstall } from '../install.svelte.js';
   import { api } from '../api.js';
   import { appState } from '../state.svelte.js';
-  import { soundEnabled, setSoundEnabled } from '../tasks/completion-sound.js';
   import Icon from '../Icon.svelte';
   import Feedback from './Feedback.svelte';
+  import CompletionSounds from './CompletionSounds.svelte';
   import { savePreferences, settingsAction, weekdays } from './actions.svelte.js';
 
   let { screen } = $props();
@@ -154,6 +154,28 @@
   </section>
 {:else if prefs && screen === 'general'}
   <section class="settings-preference-card">
+    <h2>Inbox</h2>
+    <form
+      class="entry-form"
+      onsubmit={(event) =>
+        submit(event, ['auto_settle_completed'], 'Inbox preference saved.')}
+    >
+      <label class="play-preference-toggle">
+        <input
+          type="checkbox"
+          class="toggle"
+          bind:checked={prefs.auto_settle_completed}
+        />
+        Automatically settle completed tasks
+      </label>
+      <p class="muted">
+        Completed tasks leave the Inbox. Reopen a task to bring it back unless you settled
+        it manually.
+      </p>
+      <FormActions submitLabel="Save Inbox preference" busy={status.busy} />
+    </form>
+  </section>
+  <section class="settings-preference-card">
     <h2>Calendar</h2>
     <form
       class="entry-form"
@@ -185,17 +207,17 @@
       <FormActions submitLabel="Save preferences" busy={status.busy} />
     </form>
   </section>
+  <CompletionSounds
+    {prefs}
+    busy={status.busy}
+    onsave={(field, value) =>
+      run(async () => {
+        const saved = await savePreferences({ [field]: value });
+        prefs[field] = saved[field];
+      }, 'Task sound saved.')}
+  />
   <section class="settings-preference-card" data-play-preferences>
-    <h2>Sound &amp; animation</h2>
-    <label class="play-preference-toggle">
-      <input
-        type="checkbox"
-        class="toggle"
-        checked={soundEnabled()}
-        onchange={(e) => setSoundEnabled(e.currentTarget.checked)}
-      />
-      Play a sound when completing or reopening tasks on this device
-    </label>
+    <h2>Animation</h2>
     <label class="play-preference-toggle">
       <input
         type="checkbox"
@@ -276,7 +298,7 @@
     onsubmit={(event) =>
       submit(
         event,
-        ['theme', 'font', 'show_favorites', 'swipe_left', 'swipe_right'],
+        ['theme', 'font', 'corner_radius', 'show_favorites', 'swipe_left', 'swipe_right'],
         'Appearance saved.',
       )}
   >
@@ -289,6 +311,27 @@
           </option><option value="dark">Dark</option>
         </select>
       </label>
+    </section>
+    <section class="settings-preference-card">
+      <h2 id="appearance-corners-heading">Corner radius</h2>
+      <fieldset class="corner-choices" aria-labelledby="appearance-corners-heading">
+        {#each [['none', 'None', 0], ['small', 'Small', 4], ['medium', 'Medium', 9], ['large', 'Large', 15]] as [radius, label, size] (radius)}
+          <label>
+            <input
+              type="radio"
+              name="corner_radius"
+              value={radius}
+              bind:group={prefs.corner_radius}
+            />
+            <span
+              class="corner-sample"
+              style:border-radius={`${size}px`}
+              aria-hidden="true"
+            ></span>
+            <span>{label}</span>
+          </label>
+        {/each}
+      </fieldset>
     </section>
     <section class="settings-preference-card">
       <h2 id="appearance-font-heading">Font</h2>

@@ -27,7 +27,7 @@
   width: 36px;
   height: 36px;
   border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: var(--discovery-tint);
   color: var(--accent);
 }
@@ -38,7 +38,7 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
 }
 .discovery-icon-button:not(:disabled):hover {
@@ -59,7 +59,7 @@
 
 :is(.search-filter-form, .search-results, .notification-center) {
   border: 1px solid var(--discovery-edge);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   background: var(--discovery-surface);
 }
 .discovery-section-header,
@@ -71,14 +71,14 @@
   background: var(--field);
 }
 .discovery-section-header {
-  border-radius: 15px 15px 0 0;
+  border-radius: calc(15px * var(--corner-scale)) calc(15px * var(--corner-scale)) 0 0;
   border-bottom: 1px solid var(--discovery-edge);
   margin: 0;
   font: 650 14px/1.35 var(--font-sans);
 }
 .discovery-section-footer {
   justify-content: center;
-  border-radius: 0 0 15px 15px;
+  border-radius: 0 0 calc(15px * var(--corner-scale)) calc(15px * var(--corner-scale));
   border-top: 1px solid var(--discovery-edge);
 }
 .discovery-error {
@@ -108,7 +108,7 @@
   height: 22px;
   padding: 11px;
   margin: 0 auto 12px;
-  border-radius: 13px;
+  border-radius: calc(13px * var(--corner-scale));
   background: var(--discovery-tint);
   color: var(--accent);
   opacity: 1;
@@ -151,7 +151,7 @@
   min-height: 46px;
   padding-inline: 12px 4px;
   border: 1px solid var(--form-edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   color: var(--muted);
   background: var(--field);
 }
@@ -191,7 +191,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 5px 16px;
-  border-radius: 0 0 15px 15px;
+  border-radius: 0 0 calc(15px * var(--corner-scale)) calc(15px * var(--corner-scale));
   list-style: none;
   color: var(--muted);
   cursor: pointer;
@@ -237,7 +237,7 @@
   min-width: 0;
   padding: 4px 12px 12px;
   border: 1px solid var(--discovery-edge);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
 }
 .search-filter-group legend {
   padding-inline: 5px;
@@ -297,7 +297,7 @@
 }
 :is(.search-hit-link, .notification-link, .discovery-icon-button):focus-visible {
   outline-offset: -2px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .search-hit-copy,
 .notification-text {
@@ -364,7 +364,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--discovery-edge);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
 }
 .omnibar-result > :first-child {
   flex: 1;
@@ -395,7 +395,7 @@
   height: 20px;
   place-items: center;
   border: 1px solid var(--discovery-edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   background: var(--field);
   font: inherit;
 }
@@ -422,7 +422,7 @@ body .quick-search-footer > a.quiet {
   );
   overflow: hidden;
   border: 1px solid var(--form-edge);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   background: var(--discovery-surface);
   box-shadow:
     0 8px 20px #0002,
@@ -443,7 +443,7 @@ body .quick-search-footer > a.quiet {
   border-bottom: 1px solid var(--discovery-edge);
 }
 .notification-toolbar {
-  border-radius: 15px 15px 0 0;
+  border-radius: calc(15px * var(--corner-scale)) calc(15px * var(--corner-scale)) 0 0;
   justify-content: flex-start;
 }
 .notification-toolbar > .notification-mark-all {
@@ -462,7 +462,7 @@ body .quick-search-footer > a.quiet {
   max-width: 100%;
   padding-inline: 9px 31px;
   border: 1px solid var(--discovery-edge);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background-color: var(--discovery-surface);
   color: var(--text);
   font: inherit;
@@ -499,7 +499,7 @@ body :is(.notification-popover > footer, .notification-toolbar) > .quiet {
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--discovery-edge);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: var(--discovery-surface);
 }
 .notification-filters button {
@@ -508,7 +508,7 @@ body :is(.notification-popover > footer, .notification-toolbar) > .quiet {
   gap: 6px;
   padding: 5px 12px;
   min-height: 32px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
   color: var(--muted);
   font-size: 13px;
   font-weight: 570;

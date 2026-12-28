@@ -37,7 +37,7 @@
   gap: 8px;
   min-height: 24px;
   padding-inline: 5px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   overflow-wrap: anywhere;
 }
 
@@ -63,7 +63,7 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   color: white;
   font-size: 25px;
   line-height: 1;
@@ -87,7 +87,7 @@
   min-height: 44px;
   padding: 0;
   text-align: start;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 
 .list-header h1 button:hover {
@@ -109,7 +109,7 @@
   min-width: 44px;
   min-height: 44px;
   padding-inline: 11px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   color: var(--muted);
 }
 
@@ -188,7 +188,7 @@
   gap: 6px;
   min-height: 44px;
   padding: 7px 12px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale));
   font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
@@ -261,7 +261,7 @@
   place-items: center;
   padding-inline: 0;
   width: 32px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 
 .list-board .section-drag:is(:hover, :focus-visible) {
@@ -284,7 +284,7 @@
   max-width: 100%;
   text-align: start;
   overflow-wrap: anywhere;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 
 .list-board .section-heading h3 button:disabled {
@@ -305,7 +305,7 @@
   width: 40px;
   min-height: 44px;
   list-style: none;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
 }
 
@@ -333,7 +333,7 @@
   height: 2px;
   max-width: calc(100% - 24px);
   inset: auto auto -1px 12px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corner-scale));
   background: color-mix(in srgb, var(--list-accent) 78%, var(--accent));
 }
 
@@ -379,11 +379,11 @@
   padding: 6px 8px 6px 12px;
   gap: 4px;
   margin: 0;
-  border-radius: 8px;
+  border-radius: 0;
   border-bottom: 0;
 }
 
-.list-workspace .list-board .task-branch > .task:has(> .task-drag-grip) {
+.list-workspace .list-board .task-branch > .task.is-reorderable {
   padding-inline-start: 35px;
 }
 
@@ -447,7 +447,7 @@
   min-height: 36px;
   margin: -3px 12px 5px 80px;
   padding: 4px 7px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   font-size: 12px;
 }
 
@@ -475,7 +475,7 @@
   height: 42px;
   padding: 9px;
   margin: 0 0 4px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: var(--list-active);
   color: var(--accent);
 }

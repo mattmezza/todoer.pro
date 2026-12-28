@@ -48,7 +48,7 @@
 
 .task-reminder {
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: calc(0.5rem * var(--corner-scale));
   padding: 0.5rem;
 }
 
@@ -182,7 +182,7 @@
   gap: 6px;
   min-height: 34px;
   padding: 4px 7px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
   font: 550 13px/1.3 var(--font-sans);
   text-align: start;
@@ -248,7 +248,7 @@
   min-width: 0;
   min-height: 38px;
   padding-inline: 8px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: transparent;
   color: var(--muted);
   font-size: 12px;
@@ -269,7 +269,7 @@
 }
 
 .task-details-toggle,
-.task-panel-header :is(.planning-detail-dismiss, .planning-detail-open-page),
+.task-panel-header .planning-detail-dismiss,
 :is(.task-panel-header, .task-hero-toolbar) .task-actions > .menu-trigger {
   display: inline-flex;
   align-items: center;
@@ -280,26 +280,20 @@
   min-height: 38px;
   margin: 0;
   padding: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
   font-size: 13px;
   font-weight: 580;
 }
 
-.task-hero-toolbar > .task-details-toggle,
-.task-panel-header .planning-detail-open-page {
+.task-hero-toolbar > .task-details-toggle {
   padding-inline: 10px;
-}
-
-.task-panel-header .task-details-toggle > span {
-  display: none;
 }
 
 :is(.task-panel-header, .task-hero-toolbar)
   :is(
     .entity-reference,
     .planning-detail-dismiss,
-    .planning-detail-open-page,
     .menu-trigger,
     .task-details-toggle
   ):is(:hover, :focus-visible, [aria-expanded='true']) {
@@ -350,17 +344,6 @@
   padding-block: 8px;
 }
 
-.task-panel-header .panel-heading-tools {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 2px;
-}
-
-.task-panel-header .panel-heading-tools > .task-actions {
-  margin: 0;
-}
-
 .task-panel-navigation {
   display: flex;
   margin-block-end: 6px;
@@ -373,7 +356,7 @@
   min-width: 0;
   min-height: 32px;
   padding-inline: 6px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
   font-size: 13px;
 }
@@ -499,7 +482,7 @@
   align-items: center;
   gap: 7px;
   min-height: 38px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   padding: 4px 8px;
   color: var(--muted);
   font: 560 13px/1.35 var(--font-sans);
@@ -545,7 +528,7 @@
   min-width: 0;
   min-height: 48px;
   padding: 5px 7px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   text-align: start;
 }
 
@@ -634,7 +617,7 @@
   width: min(22%, 100px);
   border: 0;
   height: 5px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   overflow: hidden;
   background: var(--line);
   accent-color: var(--accent);
@@ -650,13 +633,13 @@
 
 :is(.space-detail, .checklist-heading) progress::-webkit-progress-value {
   background: var(--accent);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   transition: width 180ms ease-out;
 }
 
 :is(.space-detail, .checklist-heading) progress::-moz-progress-bar {
   background: var(--accent);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
 }
 
 .task-workspace .task-page-checklist .task-page-child > .task {
@@ -721,7 +704,7 @@
   padding: 4px 8px;
   gap: 7px;
   border: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   font: 560 13px/1.35 var(--font-sans);
 }
 
@@ -753,7 +736,7 @@
   gap: 6px;
   min-height: 44px;
   padding: 0 3px 4px;
-  border-radius: 9px 9px 0 0;
+  border-radius: calc(9px * var(--corner-scale)) calc(9px * var(--corner-scale)) 0 0;
   color: var(--muted);
   font: 550 13px/1.25 var(--font-sans);
 }
@@ -774,7 +757,7 @@
   inset: auto 5px 0;
   height: 2px;
   background: currentColor;
-  border-radius: 3px 3px 0 0;
+  border-radius: calc(3px * var(--corner-scale)) calc(3px * var(--corner-scale)) 0 0;
 }
 
 .task-detail-content {
@@ -827,7 +810,7 @@ body dialog.app-dialog.task-inspector-dialog {
   gap: 2px;
   min-height: 57px;
   padding: 4px 1px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale));
   color: var(--task-priority-tone);
   font-size: 13px;
   font-weight: 650;
@@ -995,10 +978,6 @@ body dialog.app-dialog.task-inspector-dialog {
     padding-block-start: max(8px, env(safe-area-inset-top));
   }
 
-  .task-panel-header .planning-detail-open-page > span {
-    display: none;
-  }
-
   .task-hero {
     --task-check-gutter: 49px;
   }
@@ -1012,13 +991,7 @@ body dialog.app-dialog.task-inspector-dialog {
   }
 
   :is(.task-panel-header, .task-hero-toolbar)
-    :is(
-      .entity-reference,
-      .planning-detail-dismiss,
-      .planning-detail-open-page,
-      .menu-trigger,
-      .task-details-toggle
-    ),
+    :is(.entity-reference, .planning-detail-dismiss, .menu-trigger, .task-details-toggle),
   .task-hero-meta
     :is(.task-priority-toggle, .task-panel-subtasks, .task-completion-label),
   .task-panel-navigation a,
@@ -1028,12 +1001,7 @@ body dialog.app-dialog.task-inspector-dialog {
   }
 
   :is(.task-panel-header, .task-hero-toolbar)
-    :is(
-      .planning-detail-dismiss,
-      .planning-detail-open-page,
-      .menu-trigger,
-      .task-details-toggle
-    ) {
+    :is(.planning-detail-dismiss, .menu-trigger, .task-details-toggle) {
     min-width: 44px;
   }
 }
@@ -1092,4 +1060,68 @@ body dialog.app-dialog.task-inspector-dialog {
   .text-editor .discard-draft span {
     display: none;
   }
+}
+
+.task-schedule-details {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.task-schedule-details > span {
+  color: var(--accent);
+  font-size: 19px;
+  line-height: 1;
+}
+
+.task-schedule-details:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+.task-title-editor {
+  flex: 1;
+  min-width: 0;
+}
+
+body form.text-editor[data-edit-field] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+body form.text-editor[data-edit-field] .composer-body {
+  padding: 0;
+}
+
+body form.text-editor[data-edit-field='title'] .composer-body {
+  gap: 2px;
+}
+
+body form.text-editor[data-edit-field] .composer-title {
+  padding-block: 4px 8px;
+  border-block-end: 1px solid var(--accent);
+  font-size: 18px;
+}
+
+body .task-title-editor form.text-editor .composer-title {
+  font-size: clamp(22px, 3vw, 36px);
+  line-height: 1.15;
+}
+
+body form.text-editor[data-edit-field] .composer-description {
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: calc(8px * var(--corner-scale));
+  background: var(--field);
+}
+
+form.text-editor[data-edit-field] .composer-footer {
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
 }

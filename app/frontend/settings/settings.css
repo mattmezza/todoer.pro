@@ -15,7 +15,7 @@ body.settings-page > main {
   margin-bottom: 24px;
   padding: var(--settings-card-padding);
   border: 1px solid var(--settings-edge);
-  border-radius: 20px;
+  border-radius: calc(20px * var(--corner-scale));
   background:
     radial-gradient(
       ellipse at 86% 0%,
@@ -49,7 +49,7 @@ body.settings-page > main {
   place-items: center;
   height: 54px;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--settings-edge));
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   background: color-mix(in srgb, var(--accent) 12%, var(--settings-surface));
   color: var(--accent);
 }
@@ -73,7 +73,7 @@ body.settings-page > main {
 .settings-navigation .nav-link[aria-current='page'] {
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 12%, var(--sidebar));
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .settings-navigation .nav-link[aria-current='page'] .ui-icon {
   color: var(--accent);
@@ -105,7 +105,7 @@ body.settings-page > main {
   margin: 0;
   padding: var(--settings-card-padding);
   border: 1px solid var(--settings-edge);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   background: var(--settings-surface);
 }
 .settings-screen-content h2 {
@@ -196,7 +196,7 @@ body dialog.app-dialog.about-dialog {
   width: min(460px, calc(100% - 24px));
   padding: clamp(14px, 3vw, 20px);
   border-color: var(--about-edge);
-  border-radius: 24px;
+  border-radius: calc(24px * var(--corner-scale));
   background: var(--about-surface);
 }
 body dialog.about-dialog .dialog-heading {
@@ -210,7 +210,7 @@ body dialog.about-dialog .dialog-heading h2 {
   letter-spacing: 0;
 }
 body dialog.about-dialog .dialog-heading button {
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: color-mix(in srgb, var(--accent) 6%, var(--about-surface));
   border: 1px solid var(--about-edge);
 }
@@ -224,7 +224,7 @@ body dialog.about-dialog .dialog-heading button:hover {
   padding: 27px 15px 25px;
   overflow: hidden;
   border: 1px solid var(--about-edge);
-  border-radius: 17px;
+  border-radius: calc(17px * var(--corner-scale));
   background:
     radial-gradient(ellipse at 50% 12%, light-dark(#b6d2fb, #263d66), transparent 73%),
     linear-gradient(155deg, light-dark(#f2f7ff, #17253f), light-dark(#f7f6fc, #111b2c));
@@ -235,7 +235,7 @@ body dialog.about-dialog .dialog-heading button:hover {
   width: 88px;
   height: 88px;
   border: 1px solid color-mix(in srgb, var(--accent) 29%, transparent);
-  border-radius: 25px;
+  border-radius: calc(25px * var(--corner-scale));
   background: color-mix(in srgb, var(--accent) 10%, var(--about-surface));
   box-shadow: 0 10px 24px light-dark(#3565b123, #02071144);
 }
@@ -278,7 +278,7 @@ body dialog.about-dialog .dialog-heading button:hover {
   margin-top: 12px;
   padding: 12px;
   border: 1px solid var(--about-edge);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--corner-scale));
 }
 .about-docs:hover {
   border-color: var(--accent);
@@ -289,7 +289,7 @@ body dialog.about-dialog .dialog-heading button:hover {
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: color-mix(in srgb, var(--accent) 11%, var(--about-surface));
   color: var(--accent);
 }
@@ -333,7 +333,7 @@ body dialog.about-dialog .dialog-heading button:hover {
   .settings-page-icon {
     flex-basis: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--corner-scale));
   }
   .settings-page-icon .ui-icon {
     width: 22px;
@@ -343,7 +343,7 @@ body dialog.about-dialog .dialog-heading button:hover {
     display: block;
     margin-bottom: var(--settings-gap);
     border: 1px solid var(--settings-edge);
-    border-radius: 12px;
+    border-radius: calc(12px * var(--corner-scale));
     background: var(--settings-surface);
   }
   .settings-mobile-menu summary {
@@ -382,7 +382,7 @@ body dialog.about-dialog .dialog-heading button:hover {
     gap: 7px;
     min-height: 44px;
     padding: 8px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
     color: var(--muted);
     font-size: 13px;
   }
@@ -393,4 +393,105 @@ body dialog.about-dialog .dialog-heading button:hover {
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
+}
+
+.settings-preference-card .play-preference-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+}
+
+.sound-directions {
+  display: flex;
+  gap: 4px;
+  margin-block: 4px 8px;
+}
+
+.sound-directions > button,
+.sound-preview {
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: calc(8px * var(--corner-scale));
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sound-directions > button[aria-pressed='true'],
+:is(.sound-directions > button, .sound-preview):hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+
+.settings-screen-content .sound-gallery {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sound-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.sound-option + .sound-option {
+  border-block-start: 1px solid var(--line);
+}
+
+.sound-option > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.sound-option small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sound-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.appearance-fonts .corner-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  gap: 8px;
+}
+
+.corner-choices > label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: calc(9px * var(--corner-scale));
+  cursor: pointer;
+}
+
+.corner-choices > label:has(:checked) {
+  border-color: var(--accent);
+}
+
+.corner-sample {
+  grid-column: span 2;
+  grid-row: 1;
+  width: 100%;
+  height: 24px;
+  border: 1px solid currentColor;
+  background: var(--hover);
+  color: var(--accent);
 }

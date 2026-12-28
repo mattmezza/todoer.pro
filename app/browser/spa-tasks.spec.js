@@ -31,6 +31,7 @@ test('list capture opens a same-document task with editable sub-tasks and discus
   expect(
     await panel.evaluate((element) => element.scrollWidth <= element.clientWidth),
   ).toBe(true);
+  await panel.getByRole('button', { name: 'Task actions' }).click();
   await panel.getByRole('link', { name: 'Open full task' }).click();
   await expect(page).toHaveURL(/\/tasks\//);
   expect(await page.evaluate(() => window.todoerTaskTestDocument === document)).toBe(

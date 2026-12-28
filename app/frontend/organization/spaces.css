@@ -62,7 +62,7 @@
 .space-detail .space-overview-metrics {
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--corner-scale));
 }
 .spaces-dashboard .space-card {
   display: flex;
@@ -111,7 +111,7 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   font-weight: 650;
 }
 .space-monogram {
@@ -131,7 +131,7 @@
   height: 32px;
   background: color-mix(in srgb, var(--mark-color) 29%, var(--field));
   border: 1px solid color-mix(in srgb, var(--mark-color) 50%, var(--line));
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--text);
 }
 .space-card-description {
@@ -169,7 +169,7 @@
   min-height: 42px;
   padding: 3px 6px;
   margin-inline: -6px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   font-weight: 500;
 }
 .space-list-preview a:hover {
@@ -178,7 +178,7 @@
 .space-list-preview .space-list-mark {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 .space-card-footer {
   border-top: 1px solid var(--line);
@@ -227,7 +227,7 @@
   padding: clamp(14px, 2.5vw, 22px);
   background: var(--form-surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
 }
 .space-settings-card :is(h2, h3) {
   margin: 0;
@@ -239,7 +239,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale));
   font-size: 14px;
 }
 .space-settings-card .secondary:hover:enabled,
@@ -264,7 +264,7 @@
 .space-permissions .permissions-public {
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: var(--field);
 }
 .permissions-public-copy,
@@ -280,7 +280,7 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
   font-size: 15px;
@@ -297,7 +297,7 @@
   border-top: 1px solid var(--line);
 }
 .space-permissions .member-row > button {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .space-permissions form.permissions-add {
   grid-template-columns: minmax(0, 1fr) minmax(7rem, 9rem);
@@ -359,7 +359,7 @@
   display: grid;
   gap: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   padding: 12px;
   min-width: 0;
 }
@@ -395,7 +395,7 @@
   height: 36px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .entity-color-choice {
   background: var(--swatch);
@@ -475,7 +475,7 @@
 }
 .space-planning-counts a {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   min-height: 36px;
   display: inline-flex;
   align-items: center;
@@ -523,7 +523,7 @@
   flex: 0 0 44px;
   height: 44px;
   margin: -6px -6px -6px auto;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
   font-size: 19px;
   letter-spacing: -0.18em;
@@ -541,7 +541,7 @@
   content: '';
   position: absolute;
   z-index: 3;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner-scale));
   background: var(--accent);
   pointer-events: none;
 }
@@ -602,7 +602,7 @@
 .space-add-list-card {
   justify-content: center;
   border: 1px dashed var(--control-line);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--corner-scale));
 }
 .archived-list-grid {
   margin-top: 18px;
@@ -674,7 +674,7 @@
 }
 .entity-list-options {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
 }
 .entity-list-options > summary {
   display: grid;
@@ -702,7 +702,7 @@
   font-size: 12px;
 }
 .entity-list-options[open] > summary {
-  border-radius: 12px 12px 0 0;
+  border-radius: calc(12px * var(--corner-scale)) calc(12px * var(--corner-scale)) 0 0;
 }
 .entity-list-options[open] > summary > .ui-icon {
   rotate: 180deg;

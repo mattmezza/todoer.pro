@@ -67,9 +67,14 @@ test('Escape dismisses the task menu before the panel, and detail tabs work on t
   const task = await listWithTask(page);
   await link(page, task.title).click();
   await button(panel(page), 'Task actions').click();
-  await expect(button(panel(page), 'Edit task…')).toBeVisible();
+  await expect(button(panel(page), 'Rename task…')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(button(panel(page), 'Task actions')).toBeFocused();
+  await button(panel(page), 'Open task details').click();
+  const inspector = page.getByRole('dialog', { name: 'Task details' });
+  await expect(inspector.getByRole('tab', { name: 'Planning' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await button(panel(page), 'Task actions').click();
   await link(panel(page), 'Open full task').click();
   await button(page, 'Task details').click();
   const details = panel(page);

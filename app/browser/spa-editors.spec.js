@@ -12,19 +12,35 @@ test('task and checklist editors preserve focus, drafts and Markdown', async ({
   await expect(progress).toHaveAttribute('max', '1');
   const heading = button(page, task.title);
   await heading.click();
-  const editor = page.locator('[data-brief-form]');
+  const titleEditor = page.locator('[data-brief-form][data-edit-field="title"]');
+  await expect(titleEditor.getByLabel('Task description')).toHaveCount(0);
+  await titleEditor.getByLabel('Task title').fill('Unsubmitted title');
+  await titleEditor.getByLabel('Task title').press('Escape');
+  await expect(heading).toBeFocused();
+
+  const addDescription = button(page, 'Add description');
+  await addDescription.click();
+  const editor = page.locator('[data-brief-form][data-edit-field="description"]');
   const description = editor.getByLabel('Task description');
+  await expect(editor.getByLabel('Task title')).toHaveCount(0);
+  await expect(heading).toBeVisible();
   await description.fill('Dinner');
   await description.selectText();
   await description.press('Control+b');
   await expect(description).toHaveValue('**Dinner**');
   await description.press('Escape');
-  await expect(heading).toBeFocused();
-  await button(page, 'Add description').click();
+  await expect(addDescription).toBeFocused();
+  await addDescription.click();
   await expect(description).toBeFocused();
   await expect(description).toHaveValue('**Dinner**');
   await description.press('Control+Enter');
   await expect(page.locator('[data-saved-description] strong')).toHaveText('Dinner');
+  await heading.click();
+  await expect(titleEditor.getByLabel('Task title')).toHaveValue('Unsubmitted title');
+  await expect(
+    titleEditor.getByText('This task changed while you were editing.'),
+  ).toHaveCount(0);
+  await titleEditor.getByLabel('Task title').press('Escape');
   const revised = unique();
   await link(page, child.title).click({ button: 'right' });
   const title = page.locator('.inline-task-editor').getByLabel('Task title');
@@ -82,11 +98,11 @@ test('saving a description preserves a literal title with date or priority notat
   const form = page.locator('[data-brief-form]');
   await form.getByLabel('Task title').fill(title);
   await button(form, 'Use literal text').click();
-  await button(form, 'Save changes').click();
+  await button(form, 'Save').click();
   await expect(button(page, title)).toBeVisible();
   await button(page, 'Add description').click();
   await form.getByLabel('Task description').fill('Keep the original wording.');
-  await button(form, 'Save changes').click();
+  await button(form, 'Save').click();
   await expect(page.locator('[data-saved-description]')).toContainText(
     'Keep the original wording.',
   );

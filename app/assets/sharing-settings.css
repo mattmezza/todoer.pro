@@ -45,7 +45,7 @@
   gap: 8px;
   min-height: 36px;
   padding: 7px 12px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   line-height: 1.4;
   width: fit-content;
 }
@@ -139,7 +139,7 @@
   padding: 16px;
   margin: 20px 0;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
 }
 .list-settings-panel .sharing-panel > form > button {
   justify-self: start;

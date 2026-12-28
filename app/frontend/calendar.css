@@ -39,7 +39,7 @@
 
 .calendar-shell {
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner-scale));
   overflow: auto;
   max-height: calc(100dvh - 236px);
   min-height: 310px;
@@ -151,7 +151,7 @@
   border: 0;
   border-left: 3px solid var(--event-color);
   background: color-mix(in srgb, var(--event-color) 11%, var(--form-surface));
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
   padding: 6px;
   margin: 0 0 4px;
   font-size: 12px;
@@ -254,7 +254,7 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   overflow: hidden;
 }
 .calendar-month-weekday {
@@ -310,7 +310,7 @@
     width: 100%;
     height: 100%;
     margin: 0;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
   }
   .calendar-month-count {
     display: inline-block;
@@ -319,7 +319,7 @@
     color: var(--accent);
     font-size: 12px;
     font-weight: 600;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--corner-scale));
   }
   .calendar-month-day > :is(.calendar-month-task, .calendar-more, .calendar-add) {
     display: none;
@@ -336,7 +336,7 @@
   font-size: 12px;
   padding: 3px 5px;
   margin-bottom: 3px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
   background: color-mix(in srgb, var(--event-color) 11%, var(--form-surface));
 }
 .calendar-month-task:hover {
@@ -408,7 +408,7 @@
   padding: 3px;
   gap: 2px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner-scale));
   background: var(--form-surface);
 }
 .calendar-views :is(summary, button),
@@ -421,7 +421,7 @@
   padding: 0 12px;
   font-size: 13px;
   font-weight: 550;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
   cursor: pointer;
 }
@@ -444,7 +444,7 @@
   background: color-mix(in srgb, var(--accent) 13%, var(--form-surface));
 }
 .calendar-navigation input {
-  border-radius: 11px;
+  border-radius: calc(11px * var(--corner-scale));
   min-width: 0;
   padding: 0 10px;
   border-color: var(--line);
@@ -472,7 +472,7 @@
   color: var(--text);
   border: 1px solid var(--form-edge);
   padding: 6px;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--corner-scale));
   box-shadow: 0 12px 36px #0003;
   min-width: 170px;
 }
@@ -508,7 +508,7 @@
   border: 0;
   appearance: none;
   height: 5px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   width: clamp(55px, 9vw, 110px);
   background: var(--line);
   overflow: hidden;
@@ -518,11 +518,11 @@
 }
 .calendar-progress progress::-webkit-progress-value {
   background: var(--accent);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 .calendar-progress progress::-moz-progress-bar {
   background: var(--accent);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 .calendar-zone {
   margin-inline-start: auto;
@@ -531,7 +531,7 @@
   background: var(--hover);
   color: var(--accent);
   padding: 5px 9px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
 }
 .calendar-corner {
   display: grid;
@@ -570,7 +570,7 @@
 }
 .calendar-month-board,
 .calendar-agenda {
-  border-radius: 15px;
+  border-radius: calc(15px * var(--corner-scale));
 }
 .calendar-month-weekday {
   background: var(--field);
@@ -625,7 +625,7 @@
   min-height: 40px;
   font-weight: 600;
   padding: 4px 9px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale));
 }
 .calendar-agenda header button:hover,
 .calendar-agenda .is-today header button,

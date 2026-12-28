@@ -20,7 +20,7 @@
     section = false,
     creating = false,
     full = false,
-    focus = 'title',
+    field = 'title',
     conflict = false,
     onresolve,
     ondiscard,
@@ -30,15 +30,18 @@
   let nameInput = $state();
   let tools;
   let descriptionInput = $state();
+  let showTitle = $derived(section || field === 'title');
+  let showDescription = $derived(section || field === 'description');
   let interpretation = $derived(
     !section &&
+      showTitle &&
       !!title.trim() &&
       title !== originalTitle &&
       parseCapture(title, { now: captureToday(appState.session?.prefs?.timezone) }),
   );
 
   onMount(() => {
-    if (focus === 'description') descriptionInput.focus();
+    if (!showTitle) descriptionInput.focus();
     else {
       nameInput.focus();
       if (!full) nameInput.select();
@@ -65,37 +68,42 @@
   use:revealComposer
   class="composer text-editor"
   class:inline-task-editor={!section && !full}
+  data-edit-field={section ? undefined : field}
   data-brief-form={full || undefined}
   data-section-create={(section && creating) || undefined}
   {onsubmit}
   onkeydown={shortcut}
 >
   <div class="composer-body">
-    <textarea
-      class="composer-title"
-      name="title"
-      aria-describedby={section ? undefined : `${uid}-interpretation`}
-      aria-label={section ? 'Section name' : 'Task title'}
-      placeholder={section ? 'Section name' : 'Task name'}
-      rows="1"
-      required
-      maxlength="500"
-      readonly={busy}
-      bind:this={nameInput}
-      bind:value={title}
-      use:autosize={title}></textarea>
-    <textarea
-      class="composer-description"
-      name="description"
-      aria-label={section ? 'Section description' : 'Task description'}
-      placeholder="Description (optional)"
-      rows={section ? 2 : 1}
-      maxlength="100000"
-      readonly={busy}
-      bind:this={descriptionInput}
-      bind:value={description}
-      use:autosize={description}></textarea>
-    {#if !section}
+    {#if showTitle}
+      <textarea
+        class="composer-title"
+        name="title"
+        aria-describedby={section ? undefined : `${uid}-interpretation`}
+        aria-label={section ? 'Section name' : 'Task title'}
+        placeholder={section ? 'Section name' : 'Task name'}
+        rows="1"
+        required
+        maxlength="500"
+        readonly={busy}
+        bind:this={nameInput}
+        bind:value={title}
+        use:autosize={title}></textarea>
+    {/if}
+    {#if showDescription}
+      <textarea
+        class="composer-description"
+        name="description"
+        aria-label={section ? 'Section description' : 'Task description'}
+        placeholder={section ? 'Description (optional)' : 'Add context, links or notes…'}
+        rows="2"
+        maxlength="100000"
+        readonly={busy}
+        bind:this={descriptionInput}
+        bind:value={description}
+        use:autosize={description}></textarea>
+    {/if}
+    {#if !section && showTitle}
       <Notation
         id={`${uid}-interpretation`}
         input={nameInput}
@@ -105,12 +113,14 @@
       />
     {/if}
   </div>
-  <MarkdownTools
-    bind:this={tools}
-    input={descriptionInput}
-    bind:value={description}
-    {busy}
-  />
+  {#if showDescription}
+    <MarkdownTools
+      bind:this={tools}
+      input={descriptionInput}
+      bind:value={description}
+      {busy}
+    />
+  {/if}
   {#if conflict}
     <div class="draft-notice">
       This task changed while you were editing.
@@ -135,9 +145,9 @@
     {/if}
     <FormActions
       {busy}
-      disabled={!title.trim()}
+      disabled={showTitle && !title.trim()}
       {oncancel}
-      submitLabel={creating ? 'Add section' : full ? 'Save changes' : 'Save'}
+      submitLabel={creating ? 'Add section' : 'Save'}
     />
   </div>
 </form>

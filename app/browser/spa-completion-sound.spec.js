@@ -64,8 +64,8 @@ test('checkbox sounds follow the saved change and share the device preference', 
 }) => {
   const task = await listWithTask(page);
   const check = row(page, task.title).locator('.completion');
-  await button(page, 'List actions').click();
-  await button(page, 'Show completed').click();
+  const all = button(page.getByRole('group', { name: 'Task filter' }), 'All');
+  await all.click();
 
   const path = '**/api/v1/tasks/' + task.id;
   const paused = await pauseRequest(page, path);
@@ -94,12 +94,60 @@ test('checkbox sounds follow the saved change and share the device preference', 
     .getByLabel('Play a sound when completing or reopening tasks on this device')
     .uncheck();
   await page.goto('/lists/' + task.list_id);
+  await all.click();
   await check.click();
   await expect(check).toHaveAttribute('aria-pressed', 'true');
   await check.click();
   await expect(check).toHaveAttribute('aria-pressed', 'false');
   expect(await notes(page)).toEqual([]);
   expect(await page.evaluate(() => window.completionAudioStarts)).toBe(0);
+});
+
+test('the sound gallery previews and saves independent effects for both directions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, '/settings');
+  const saved = await (await page.request.get('/api/v1/notification-preferences')).json();
+  const task = await createTask(page);
+  try {
+    await button(page, 'Preview Wood for done tasks').click();
+    await expectNotes(page, [300, 505]);
+    await page.getByRole('radio', { name: /^Wood/ }).check();
+    await expect(page.getByRole('main').getByRole('status')).toContainText(
+      'Task sound saved.',
+    );
+
+    await button(page, 'Reopened').click();
+    await button(page, 'Preview Bubble for reopened tasks').click();
+    await expectNotes(page, [300, 505, 660, 380]);
+    const updated = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/notification-preferences') &&
+        response.request().method() === 'PATCH',
+    );
+    await page.getByRole('radio', { name: /^Bubble/ }).check();
+    expect(await (await updated).json()).toMatchObject({
+      completion_sound: 'wood',
+      reopening_sound: 'bubble',
+    });
+
+    await page.goto('/tasks/' + task.id);
+    await button(page, 'Complete task').click();
+    await expectNotes(page, [300, 505]);
+    await button(page, 'Undo').click();
+    await expectNotes(page, [300, 505, 660, 380]);
+  } finally {
+    await write(
+      page,
+      'notification-preferences',
+      {
+        completion_sound: saved.completion_sound,
+        reopening_sound: saved.reopening_sound,
+      },
+      'PATCH',
+    );
+  }
 });
 
 test('Inbox Undo and Calendar context actions sound the saved direction', async ({

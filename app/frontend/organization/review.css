@@ -27,7 +27,7 @@
   align-items: center;
   gap: 9px;
   padding-inline: 12px 5px;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--corner-scale));
   background: var(--hover);
   color: var(--accent);
 }
@@ -59,7 +59,7 @@
   min-height: 40px;
   padding: 5px 8px;
   border: 1px solid var(--control-line);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--corner-scale));
   background: var(--field);
   color: var(--text);
 }
@@ -67,7 +67,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0 0 22px;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--corner-scale));
   padding-block: 21px;
   background: linear-gradient(105deg, var(--selection), var(--field) 92%);
 }
@@ -142,7 +142,7 @@
   padding: 20px 16px;
   margin-top: 15px;
   background: var(--field);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
 }
 .review-empty svg {
   flex: none;

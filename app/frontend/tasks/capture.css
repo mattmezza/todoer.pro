@@ -49,7 +49,7 @@ dialog .capture-composer :is(.composer-title, .composer-description):focus-visib
 .capture-composer .capture-suggestions button {
   display: block;
   width: 100%;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner-scale));
   text-align: left;
 }
 
@@ -81,7 +81,7 @@ dialog .capture-composer :is(.composer-title, .composer-description):focus-visib
 .capture-select {
   position: relative;
   min-width: 0;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
 }
 
@@ -126,7 +126,7 @@ dialog .capture-composer :is(.composer-title, .composer-description):focus-visib
   min-width: 0;
   margin-top: 6px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: var(--hover);
 }
 
@@ -252,7 +252,7 @@ dialog .capture-composer .notation:empty {
 }
 .notation button {
   padding: 6px 9px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   max-width: 100%;
   text-align: left;
 }

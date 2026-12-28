@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { button, createTask, login, row, write } from './spa-support.js';
 
 async function openSettings(page, path) {
   await page.goto('/signin');
@@ -87,5 +88,72 @@ test('mobile preference switches keep the handle inside the track', async ({ pag
       });
       expect(dimensions.track).toBeGreaterThanOrEqual(dimensions.knob * 2);
     }
+  }
+});
+
+test('appearance radius changes controls while list row highlights stay square', async ({
+  page,
+}) => {
+  await login(page, '/settings/appearance');
+  const { corner_radius } = await (
+    await page.request.get('/api/v1/notification-preferences')
+  ).json();
+  const task = await createTask(page);
+  try {
+    for (const [label, expected] of [
+      ['None', '0px'],
+      ['Large', '14.4px'],
+    ]) {
+      await page.getByRole('radio', { name: label, exact: true }).check();
+      await button(page, 'Save appearance').click();
+      await expect(page.locator('main')).toHaveAttribute(
+        'data-corners',
+        label.toLowerCase(),
+      );
+      await page.goto('/lists/' + task.list_id + '?task=' + task.id);
+      const item = row(page, task.title);
+      await expect(item).toHaveClass(/is-selected/);
+      await expect(item).toHaveCSS('border-radius', '0px');
+      await expect(button(page, 'Add task').first()).toHaveCSS('border-radius', expected);
+      await page.goto('/settings/appearance');
+    }
+  } finally {
+    await write(page, 'notification-preferences', { corner_radius }, 'PATCH');
+  }
+});
+
+test('Inbox settlement follows task completion, Undo and the account preference', async ({
+  page,
+}) => {
+  await login(page);
+  const prefs = await (await page.request.get('/api/v1/notification-preferences')).json();
+  const task = await createTask(page);
+  const taskRow = row(page, task.title);
+  try {
+    expect(prefs.auto_settle_completed).toBe(true);
+    await page.reload();
+    await button(taskRow, 'Complete task').click();
+    await expect(taskRow).toHaveCount(0);
+    await button(page, 'Undo').click();
+    await expect(taskRow).toBeVisible();
+
+    await page.goto('/settings');
+    await page.getByLabel('Automatically settle completed tasks').uncheck();
+    await button(page, 'Save Inbox preference').click();
+    await expect(page.getByRole('main').getByRole('status')).toContainText(
+      'Inbox preference saved.',
+    );
+    await page.goto('/inbox');
+    await button(taskRow, 'Complete task').click();
+    await expect(taskRow).toHaveAttribute('data-complete', 'true');
+    await page.reload();
+    await expect(taskRow).toHaveAttribute('data-complete', 'true');
+  } finally {
+    await write(
+      page,
+      'notification-preferences',
+      { auto_settle_completed: prefs.auto_settle_completed },
+      'PATCH',
+    );
   }
 });

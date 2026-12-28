@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte';
   import CompletionButton from './tasks/CompletionButton.svelte';
-  import { completionMotion } from './tasks/completion-motion.js';
+  import { completionExit, completionMotion } from './tasks/completion-motion.js';
   import TaskMenu from './tasks/TaskMenu.svelte';
   import TaskIndicators from './TaskIndicators.svelte';
   import { appState, openTask, refresh } from './state.svelte.js';
@@ -32,6 +32,7 @@
   let busy = $state(false);
   let error = $state('');
   let menu = $state();
+  let autoSettling = false;
   let row;
   $effect(() => {
     if (!rollObserver) return;
@@ -78,14 +79,16 @@
   }
 
   function complete() {
-    write(() =>
-      changeCompletion(
+    write(async () => {
+      const saved = await changeCompletion(
         { ...task, subtask_count: entry.subtask_count },
         !task.complete,
         false,
         confirmAction,
-      ),
-    );
+      );
+      autoSettling =
+        inbox && appState.session.prefs.auto_settle_completed && saved?.complete;
+    });
   }
 </script>
 
@@ -93,6 +96,7 @@
 <article
   bind:this={row}
   use:completionMotion={task}
+  out:completionExit={() => autoSettling}
   class={inbox
     ? 'task spa-entry workbench-task inbox-task'
     : 'task spa-entry planning-task'}

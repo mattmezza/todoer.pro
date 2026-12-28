@@ -50,6 +50,7 @@ test('Inbox, Today, calendar, search and task panels agree on the public address
   await item.getByLabel('Actions for ' + task.title).click();
   await button(item, 'Open details').click();
   await expect(page).toHaveURL(new RegExp('task=' + id + '$'));
+  await button(panel(page), 'Task actions').click();
   await link(panel(page), 'Open full task').click();
   await expect(page).toHaveURL(href);
   await page.goBack();
@@ -70,6 +71,7 @@ test('legacy task and list links keep their query and expose stable subtask brea
   const listId = lists.find((item) => item.id === root.list_id).reference;
   await page.goto('/lists/' + root.list_id + '?task=' + root.id + '&browser=1');
   await expect(page).toHaveURL('/lists/' + listId + '?task=' + parentId + '&browser=1');
+  await button(panel(page), 'Task actions').click();
   await expect(link(panel(page), 'Open full task')).toHaveAttribute(
     'href',
     '/tasks/' + parentId,

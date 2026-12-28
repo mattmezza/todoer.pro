@@ -43,7 +43,7 @@ body.review {
   max-width: 100%;
   padding: 9px;
   border: 1px solid var(--control-line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   background: var(--sidebar);
   color: var(--text);
 }
@@ -51,7 +51,7 @@ body.review {
   padding: 10px 18px;
   background: var(--accent);
   color: light-dark(#fff, #07121f);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
   min-height: 44px;
 }
 .review-metrics {

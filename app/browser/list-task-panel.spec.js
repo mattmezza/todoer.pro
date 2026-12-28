@@ -30,12 +30,20 @@ for (const width of [390, 1280]) {
     },
   );
   test(
-    'context edit saves a brief without opening the panel at ' + width,
+    'inline title and description editing stay separate at ' + width,
     async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       const task = await listWithTask(page);
-      await row(page, task.title).locator('.task-title').click({ button: 'right' });
+      const item = row(page, task.title);
+      await item.locator('.task-title').click({ button: 'right' });
       const editor = page.locator('.inline-task-editor');
+      await expect(editor.getByLabel('Task title')).toHaveValue(task.title);
+      await expect(editor.getByLabel('Task description')).toHaveCount(0);
+      await editor.getByLabel('Task title').press('Escape');
+      await button(item, 'Actions for ' + task.title).click();
+      await button(item, 'Add description').click();
+      await expect(editor.getByLabel('Task title')).toHaveCount(0);
+      await expect(item.locator('.task-title')).toHaveText(task.title);
       await editor.getByLabel('Task description').fill('Reread instructions');
       await button(editor, 'Save').click();
       await expect(row(page, task.title)).toContainText('Reread instructions');

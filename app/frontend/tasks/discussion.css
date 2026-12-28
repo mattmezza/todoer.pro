@@ -10,7 +10,7 @@
   min-height: 48px;
   padding: 8px 14px;
   border: 1px solid var(--control-line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner-scale));
   color: var(--muted);
   font-size: 14px;
   cursor: pointer;
@@ -50,7 +50,7 @@
   min-width: 36px;
   min-height: 36px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner-scale));
 }
 
 .markdown-tools > button:enabled:hover {
@@ -111,7 +111,7 @@
   padding: 4px 8px 4px 12px;
   border: 1px solid var(--line);
   background: var(--field);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
   font-size: 13px;
 }

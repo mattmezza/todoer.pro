@@ -62,12 +62,11 @@
   let treeError = $state('');
   let problem = $state('');
   let busy = $state(false);
-  let editing = $state(false);
+  let editing = $state('');
   let editTitle = $state('');
   let editDescription = $state('');
   let editRevision = $state(null);
   let editLiteral = $state(false);
-  let editFocus = $state('title');
   let titleButton = $state();
   let descriptionButton = $state();
   let addChild = $state(false);
@@ -197,7 +196,8 @@
       originalTask = tree = schedule = null;
       tags = [];
       sectionId = null;
-      editing = addChild = showTags = showExport = false;
+      editing = '';
+      addChild = showTags = showExport = false;
       showMove = showSchedule = detailsTab = problem = '';
       activity = [];
       activityCursor = null;
@@ -238,24 +238,48 @@
 
   $effect(() => {
     if (!editing || !prefix) return;
-    const draft = {
-      title: editTitle,
-      description: editDescription,
-      revision: editRevision,
-      literal: editLiteral,
-    };
+    const value = editing === 'title' ? editTitle : editDescription;
+    writeDraft(
+      editing,
+      value === (task[editing] ?? '')
+        ? null
+        : {
+            value,
+            revision: editRevision,
+            literal: editLiteral,
+          },
+    );
+  });
+
+  function readDrafts() {
+    const saved = JSON.parse(localStorage.getItem(prefix)) || {};
+    // Older versions saved both fields in a single draft.
+    if (typeof saved.title === 'string') {
+      const { title, description, revision, literal } = saved;
+      return {
+        ...(title !== task.title && { title: { value: title, revision, literal } }),
+        ...(description !== task.description && {
+          description: { value: description, revision },
+        }),
+      };
+    }
+    return saved;
+  }
+
+  function writeDraft(field, draft, updated) {
     try {
-      if (
-        task &&
-        draft.title === task.title &&
-        draft.description === (task.description || '')
-      )
-        localStorage.removeItem(prefix);
-      else localStorage.setItem(prefix, JSON.stringify(draft));
+      const drafts = readDrafts();
+      if (draft) drafts[field] = draft;
+      else delete drafts[field];
+      const other = drafts[field === 'title' ? 'description' : 'title'];
+      if (updated && other?.revision === editRevision) other.revision = updated.revision;
+      if (Object.keys(drafts).length)
+        localStorage.setItem(prefix, JSON.stringify(drafts));
+      else localStorage.removeItem(prefix);
     } catch {
       /* Storage may be disabled. */
     }
-  });
+  }
 
   $effect(() => {
     if (!canWrite) return;
@@ -327,52 +351,51 @@
   }
 
   function openEditor(field = 'title') {
+    if (busy) return;
     let saved;
     try {
-      saved = JSON.parse(localStorage.getItem(prefix));
+      saved = readDrafts()[field];
     } catch {
       /* Storage may be disabled. */
     }
     editLiteral = saved?.literal ?? false;
-    editTitle = saved?.title ?? task.title;
-    editDescription = saved?.description ?? task.description ?? '';
+    editTitle = field === 'title' ? (saved?.value ?? task.title) : task.title;
+    editDescription =
+      (field === 'description' ? (saved?.value ?? task.description) : task.description) ??
+      '';
     editRevision = saved?.revision ?? task.revision;
-    editing = true;
+    editing = field;
     problem = '';
-    editFocus = field;
   }
 
   async function closeEditor() {
-    editing = false;
+    const field = editing;
+    editing = '';
     problem = '';
     await tick();
-    (editFocus === 'description' ? descriptionButton || titleButton : titleButton)?.focus(
-      {
-        preventScroll: true,
-      },
-    );
+    (field === 'description' ? descriptionButton : titleButton)?.focus({
+      preventScroll: true,
+    });
   }
 
-  function discardEdit() {
+  function discardEdit(field, updated) {
+    writeDraft(field, null, updated);
     closeEditor();
-    try {
-      localStorage.removeItem(prefix);
-    } catch {
-      /* Storage may be disabled. */
-    }
   }
 
   function saveEdit(event) {
     event.preventDefault();
+    const field = editing;
+    const value = field === 'title' ? editTitle : editDescription;
     run(async () => {
       const { structuredEdit } = await import('./structured-edit.js');
       const updated = await structuredEdit(
         task,
-        { revision: editRevision, title: editTitle, description: editDescription },
+        { revision: editRevision, [field]: value },
         appState.session?.prefs?.timezone,
         editLiteral,
       );
-      discardEdit();
+      discardEdit(field, updated);
       originalTask = { ...originalTask, ...updated };
       if (rootRow) Object.assign(rootRow, updated);
       toast('Task updated.');
@@ -518,8 +541,9 @@
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (event.target.closest('input, textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') {
-      if (editing) closeEditor();
-      else if (detailsTab) closeDetails();
+      if (editing) {
+        if (!busy) closeEditor();
+      } else if (detailsTab) closeDetails();
       else if (panel) closeTask();
       return;
     }
@@ -581,14 +605,19 @@
 {#snippet detailsToggle()}
   <button
     type="button"
-    class="task-details-toggle"
+    class={panel ? 'task-schedule-details' : 'task-details-toggle'}
     data-open-advanced
     aria-label={panel ? 'Open task details' : 'Task details'}
     aria-expanded={Boolean(detailsTab)}
+    aria-haspopup={panel ? 'dialog' : undefined}
     bind:this={settingsToggle}
     onclick={() => (detailsTab ? closeDetails() : (detailsTab = 'Planning'))}
   >
-    <Icon name="panel" size={17} /> <span>Details</span>
+    {#if panel}
+      Task details <span aria-hidden="true">›</span>
+    {:else}
+      <Icon name="adjustments" size={17} /> <span>Details</span>
+    {/if}
   </button>
 {/snippet}
 
@@ -608,24 +637,31 @@
       disabled={!canWrite || busy}
       onclick={() => changeRootCompletion(!task.complete)}
     />
-    <h1>
-      <button
-        type="button"
-        class="task-title-display"
-        bind:this={titleButton}
-        data-edit-title
-        data-completion-title
-        disabled={!canWrite}
-        onclick={() => openEditor()}
-        oncontextmenu={(event) => {
-          if (!canWrite) return;
-          event.preventDefault();
-          openEditor();
-        }}
-      >
-        {task.title}
-      </button>
-    </h1>
+    {#if editing === 'title'}
+      <div class="task-title-editor">
+        <h1 class="sr-only">{task.title}</h1>
+        {@render editor()}
+      </div>
+    {:else}
+      <h1>
+        <button
+          type="button"
+          class="task-title-display"
+          bind:this={titleButton}
+          data-edit-title
+          data-completion-title
+          disabled={!canWrite}
+          onclick={() => openEditor()}
+          oncontextmenu={(event) => {
+            if (!canWrite) return;
+            event.preventDefault();
+            openEditor();
+          }}
+        >
+          {task.title}
+        </button>
+      </h1>
+    {/if}
   </div>
 {/snippet}
 
@@ -697,9 +733,16 @@
     label="Task actions"
     bind:this={menu}
   >
+    {#if panel}
+      <a href={taskHref(task)}><Icon name="open" /> Open full task</a>
+    {/if}
     {#if canWrite}
       <button type="button" onclick={() => openEditor()}>
-        <Icon name="edit" /> Edit task…
+        <Icon name="edit" /> Rename task…
+      </button>
+      <button type="button" onclick={() => openEditor('description')}>
+        <Icon name="list" />
+        {task.description ? 'Edit description…' : 'Add description…'}
       </button>
       {#if children.length}
         <button type="button" onclick={() => changeRootCompletion(true, true)}>
@@ -714,9 +757,6 @@
       </button>
       <button type="button" onclick={editTags}><Icon name="edit" /> Edit tags…</button>
     {/if}
-    <button type="button" onclick={() => (detailsTab = 'Planning')}>
-      <Icon name="adjustments" /> Task settings…
-    </button>
     <button type="button" onclick={() => (showExport = true)}>
       <Icon name="download" /> Export…
     </button>
@@ -781,6 +821,42 @@
   </div>
 {/snippet}
 
+{#snippet editor()}
+  {#await import('./TaskEditor.svelte')}
+    <Loading kind="form" label="Loading task editor" />
+  {:then editor}
+    <editor.default
+      originalTitle={task.title}
+      bind:literal={editLiteral}
+      full
+      bind:title={editTitle}
+      bind:description={editDescription}
+      {busy}
+      field={editing}
+      onsubmit={saveEdit}
+      oncancel={closeEditor}
+      ondiscard={(
+        editing === 'title'
+          ? editTitle !== task.title
+          : editDescription !== (task.description || '')
+      )
+        ? () => discardEdit(editing)
+        : undefined}
+      error={problem}
+      conflict={editRevision !== task.revision}
+      onresolve={() => {
+        editRevision = task.revision;
+        problem = '';
+      }}
+    />
+  {:catch}
+    <p role="alert">Could not load the task editor.</p>
+    <button type="button" class="task-section-action" onclick={closeEditor}>
+      Close editor
+    </button>
+  {/await}
+{/snippet}
+
 {#snippet content()}
   {#if !task && loading}
     <Loading kind="task" label="Loading task" />
@@ -803,7 +879,7 @@
       class="task-page task-workspace"
       class:full-task={!panel}
       class:is-complete={task.complete}
-      data-edit-mode={editing ? 'combined' : undefined}
+      data-edit-mode={editing || undefined}
       data-priority={priority ?? ''}
       style:--task-location-tone={list ? listColor(list.color) : undefined}
       data-task-page
@@ -840,161 +916,123 @@
               {task.parent_id ? 'Sub-task' : 'Task'}
             </span>
           </nav>
-          {#if !editing}
-            <div class="task-hero-toolbar">
-              {@render reference()}
-              {@render detailsToggle()}
-              {@render actions()}
-            </div>
-          {/if}
+          <div class="task-hero-toolbar">
+            {@render reference()}
+            {@render detailsToggle()}
+            {@render actions()}
+          </div>
         </div>
       {/if}
-      {#if !editing}
-        <header class="task-hero">
-          {#if panel}
-            <nav class="task-panel-navigation" aria-label="Task hierarchy">
-              {#if parent}
-                <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
-                  <Icon name="back" size={15} />
-                  <span>Parent</span>
-                  <strong>{parent.title || parent.public_reference}</strong>
-                </a>
-              {:else if list && task.list_id !== appState.session.inbox_id}
-                <a href={`/lists/${encodeURIComponent(list.reference)}`}>
-                  <Icon name="list" size={15} />
-                  <strong>#{list.slug || list.title}</strong>
-                </a>
-              {:else}
-                <a href="/inbox">
-                  <Icon name="inbox" size={15} /> <strong>Inbox</strong>
-                </a>
-              {/if}
-            </nav>
-          {/if}
-          {@render taskHeading()}
-          {#if schedule || leafTasks.length || task.complete || tags.length}
-            <div class="task-hero-meta">
-              {#if task.complete}{@render completionStatus()}{/if}
-              {#if schedule}{@render priorityPicker()}{/if}
-              {#if leafTasks.length}{@render subtasksShortcut()}{/if}
-              {#if tags.length}
-                <ul class="task-hero-tags" aria-label="Task tags">
-                  {#each tags as tag (tag.id)}
-                    <li>
-                      <button
-                        type="button"
-                        class="inbox-tag"
-                        onclick={() => (detailsTab = 'Tags')}
-                      >
-                        +{tag.name}
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          {/if}
-        </header>
-      {/if}
-      {#if schedule && !editing}
+      <header class="task-hero">
+        {#if panel}
+          <nav class="task-panel-navigation" aria-label="Task hierarchy">
+            {#if parent}
+              <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
+                <Icon name="back" size={15} />
+                <span>Parent</span>
+                <strong>{parent.title || parent.public_reference}</strong>
+              </a>
+            {:else if list && task.list_id !== appState.session.inbox_id}
+              <a href={`/lists/${encodeURIComponent(list.reference)}`}>
+                <Icon name="list" size={15} />
+                <strong>#{list.slug || list.title}</strong>
+              </a>
+            {:else}
+              <a href="/inbox">
+                <Icon name="inbox" size={15} /> <strong>Inbox</strong>
+              </a>
+            {/if}
+          </nav>
+        {/if}
+        {@render taskHeading()}
+        {#if schedule || leafTasks.length || task.complete || tags.length}
+          <div class="task-hero-meta">
+            {#if task.complete}{@render completionStatus()}{/if}
+            {#if schedule}{@render priorityPicker()}{/if}
+            {#if leafTasks.length}{@render subtasksShortcut()}{/if}
+            {#if tags.length}
+              <ul class="task-hero-tags" aria-label="Task tags">
+                {#each tags as tag (tag.id)}
+                  <li>
+                    <button
+                      type="button"
+                      class="inbox-tag"
+                      onclick={() => (detailsTab = 'Tags')}
+                    >
+                      +{tag.name}
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+      </header>
+      {#if schedule}
         <section
           class="task-schedule-summary task-date-summary"
           aria-label="Task schedule"
         >
           <div class="task-section-heading">
             <h2>Schedule</h2>
-            <button
-              type="button"
-              class="task-section-action"
-              data-task-due
-              aria-label="Edit planning"
-              onclick={() => (detailsTab = 'Planning')}
-            >
-              <Icon name="adjustments" size={16} /> Planning
-            </button>
+            {#if panel}{@render detailsToggle()}{/if}
           </div>
           {@render dateFields(true)}
         </section>
       {/if}
       {#if problem && !editing && !detailsTab}<p role="alert">{problem}</p>{/if}
-      {#if editing}
-        {#await import('./TaskEditor.svelte')}
-          <Loading kind="form" label="Loading task editor" />
-        {:then editor}
-          <editor.default
-            originalTitle={task.title}
-            bind:literal={editLiteral}
-            full
-            bind:title={editTitle}
-            bind:description={editDescription}
-            {busy}
-            focus={editFocus}
-            onsubmit={saveEdit}
-            oncancel={closeEditor}
-            ondiscard={editTitle !== task.title ||
-            editDescription !== (task.description || '')
-              ? discardEdit
-              : undefined}
-            error={problem}
-            conflict={editRevision !== task.revision}
-            onresolve={() => {
-              editRevision = task.revision;
-              problem = '';
-            }}
-          />
-        {:catch}
-          <p role="alert">Could not load the task editor.</p>
-          <button type="button" class="task-section-action" onclick={closeEditor}>
-            Close editor
-          </button>
-        {/await}
-      {:else if task.description || canWrite}
+      {#if task.description || canWrite}
         <section class="task-page-brief" aria-label="Task description">
-          {#if task.description}
-            <div class="task-section-heading">
-              <h2><Icon name="list" size={17} /> Description</h2>
-              {#if canWrite}
-                <button
-                  type="button"
-                  class="task-section-action"
-                  data-edit-description
-                  bind:this={descriptionButton}
-                  onclick={() => openEditor('description')}
-                >
-                  <Icon name="edit" size={16} /> <span>Edit</span><span class="sr-only">
-                    description
-                  </span>
-                </button>
-              {/if}
-            </div>
-          {/if}
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (The adjacent Edit description button supports keyboard editing without nesting Markdown links inside a button.) -->
-          <div
-            class="markdown"
-            data-saved-description
-            hidden={!task.description}
-            onclick={(event) => {
-              if (canWrite && !event.target.closest('a,button,input'))
+          {#if editing === 'description'}
+            <div class="task-section-heading"><h2>Description</h2></div>
+            {@render editor()}
+          {:else}
+            {#if task.description}
+              <div class="task-section-heading">
+                <h2><Icon name="list" size={17} /> Description</h2>
+                {#if canWrite}
+                  <button
+                    type="button"
+                    class="task-section-action"
+                    data-edit-description
+                    bind:this={descriptionButton}
+                    onclick={() => openEditor('description')}
+                  >
+                    <Icon name="edit" size={16} /> <span>Edit</span><span class="sr-only">
+                      description
+                    </span>
+                  </button>
+                {/if}
+              </div>
+            {/if}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (The adjacent Edit description button supports keyboard editing without nesting Markdown links inside a button.) -->
+            <div
+              class="markdown"
+              data-saved-description
+              hidden={!task.description}
+              onclick={(event) => {
+                if (canWrite && !event.target.closest('a,button,input'))
+                  openEditor('description');
+              }}
+              oncontextmenu={(event) => {
+                if (!canWrite || event.target.closest('a')) return;
+                event.preventDefault();
                 openEditor('description');
-            }}
-            oncontextmenu={(event) => {
-              if (!canWrite || event.target.closest('a')) return;
-              event.preventDefault();
-              openEditor('description');
-            }}
-          >
-            {#if task.description_html}{@html task.description_html}{:else}{task.description}{/if}
-          </div>
-          {#if canWrite && !task.description}
-            <button
-              type="button"
-              class="task-add-description"
-              data-edit-description
-              bind:this={descriptionButton}
-              onclick={() => openEditor('description')}
+              }}
             >
-              <Icon name="edit" size={17} /> Add description
-            </button>
+              {#if task.description_html}{@html task.description_html}{:else}{task.description}{/if}
+            </div>
+            {#if canWrite && !task.description}
+              <button
+                type="button"
+                class="task-add-description"
+                data-edit-description
+                bind:this={descriptionButton}
+                onclick={() => openEditor('description')}
+              >
+                <Icon name="edit" size={17} /> Add description
+              </button>
+            {/if}
           {/if}
         </section>
       {/if}
@@ -1406,19 +1444,7 @@
     {#snippet header()}
       {#if task}
         {@render reference()}
-        <div class="panel-heading-tools">
-          <a
-            href={taskHref(task)}
-            class="planning-detail-open-page"
-            aria-label="Open full task"
-            title="Open full task"
-          >
-            <Icon name="open" size={16} />
-            <span>Open</span>
-          </a>
-          {@render detailsToggle()}
-          {@render actions()}
-        </div>
+        {@render actions()}
       {/if}
     {/snippet}
     {@render content()}
