@@ -11,14 +11,11 @@
   import { confirmAction } from './confirmation.svelte.js';
   import { taskHref } from './tasks/task-actions.js';
   import RecurrenceScheduleField from './tasks/RecurrenceScheduleField.svelte';
-
-  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const recurrenceDates = {
-    due: 'Due date',
-    planned: 'Planned date',
-    both: 'Planned and due dates',
-  };
-  const stateNames = { active: 'Active', paused: 'Paused', stopped: 'Stopped' };
+  import {
+    recurrenceCadence,
+    recurrenceDates,
+    recurrenceStates,
+  } from './tasks/recurrence.js';
   const dayFormat = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeZone: 'UTC',
@@ -137,18 +134,6 @@
       ? dateFormat.format(new Date(local + 'Z'))
       : dayFormat.format(new Date(local + 'T12:00:00Z'));
   }
-
-  function describe(rule) {
-    if (rule.kind === 'daily')
-      return rule.interval_days === 1
-        ? 'Every day'
-        : 'Every ' + rule.interval_days + ' days';
-    if (rule.kind === 'completion_relative')
-      return rule.days === 1
-        ? 'One day after completion'
-        : rule.days + ' days after completion';
-    return rule.days.map((day) => weekdays[day - 1]).join(', ');
-  }
 </script>
 
 <svelte:head><title>Recurring · Todoer</title></svelte:head>
@@ -181,7 +166,7 @@
       <button type="button" aria-pressed={filter === ''} onclick={() => (filter = '')}>
         All <span>{model.length}</span>
       </button>
-      {#each Object.entries(stateNames) as [state, name] (state)}
+      {#each Object.entries(recurrenceStates) as [state, name] (state)}
         <button
           type="button"
           aria-pressed={filter === state}
@@ -206,9 +191,9 @@
               </a>
             </h2>
             <p class="series-details">
-              {describe(series.spec.rule)} ·
+              {recurrenceCadence(series.spec.rule)} ·
               <span class="series-status" data-state={series.state}>
-                {stateNames[series.state]}
+                {recurrenceStates[series.state]}
               </span>
               · {recurrenceDates[series.spec.schedule_on ?? 'due']}
             </p>

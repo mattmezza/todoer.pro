@@ -14,6 +14,7 @@ test('task and checklist editors preserve focus, drafts and Markdown', async ({
   await heading.click();
   const titleEditor = page.locator('[data-brief-form][data-edit-field="title"]');
   await expect(titleEditor.getByLabel('Task description')).toHaveCount(0);
+  await expect(titleEditor.getByLabel('Task title')).toHaveAttribute('autocorrect', 'on');
   await titleEditor.getByLabel('Task title').fill('Unsubmitted title');
   await titleEditor.getByLabel('Task title').press('Escape');
   await expect(heading).toBeFocused();
@@ -22,6 +23,7 @@ test('task and checklist editors preserve focus, drafts and Markdown', async ({
   await addDescription.click();
   const editor = page.locator('[data-brief-form][data-edit-field="description"]');
   const description = editor.getByLabel('Task description');
+  await expect(description).toHaveAttribute('autocorrect', 'on');
   await expect(editor.getByLabel('Task title')).toHaveCount(0);
   await expect(heading).toBeVisible();
   await description.fill('Dinner');

@@ -8,7 +8,7 @@
   import Icon from '../Icon.svelte';
   import MarkdownTools from './MarkdownTools.svelte';
   import { appState, toast } from '../state.svelte.js';
-  import { queueCapture, syncCapture } from './capture-queue.js';
+  import { loadPendingCaptureView, queueCapture, syncCapture } from './capture-queue.js';
   import { captureToday } from '../../assets/capture-dates.mjs';
   import { parseCapture } from '../../assets/smart-capture-parser.mjs';
   import { priorityNames } from './task-actions.js';
@@ -19,12 +19,13 @@
     parentId = '',
     sections = [],
     onclose,
-    onsaved,
+    onqueued,
     inline = false,
     formId,
     initialTitle = '',
     initialDescription = '',
     literalTitle = false,
+    retryRecord,
   } = $props();
 
   const uid = $props.id();
@@ -37,9 +38,20 @@
       listId,
       sectionId,
       parentId,
+      ...(retryRecord ? [retryRecord.key] : []),
     ]),
   );
   const draft = untrack(() => {
+    if (retryRecord) {
+      const { tasks, metadata } = retryRecord.payload;
+      return {
+        ...tasks[0],
+        literal: true,
+        priority: metadata?.priority == null ? '' : String(metadata.priority),
+        planned: metadata?.planned_date,
+        due: metadata?.due_date,
+      };
+    }
     if (initialTitle || initialDescription)
       return { title: initialTitle, description: initialDescription };
     try {
@@ -104,7 +116,6 @@
   let shift = $state(false);
   let busy = $state(false);
   let error = $state('');
-  let saved = $state('');
   let account = $derived(appState.session?.account_id);
   let inbox = $derived(appState.session?.inbox_id);
   let lists = $derived(
@@ -150,6 +161,7 @@
   $effect(() => {
     const scope = account;
     if (!scope) return;
+    void loadPendingCaptureView().catch(() => {});
     let active = true;
     api('/capture/options')
       .then((data) => {
@@ -249,22 +261,30 @@
     }
     busy = true;
     error = '';
-    saved = '';
-    const retainForm = repeat || inline;
+    const retainForm = repeat && !retryRecord;
     const metadata = captureMetadata(parsed);
+    if (retryRecord) {
+      const previous = retryRecord.payload.metadata;
+      metadata.tags = [...(previous?.tags ?? []), ...(metadata.tags ?? [])];
+      metadata.duration_minutes ??= previous?.duration_minutes;
+    }
     if (priority) metadata.priority = Number(priority);
     if (planned) metadata.planned_date = planned;
     if (due) metadata.due_date = due;
     let record;
     try {
+      const section = parsed.section_id || sectionId;
       record = await queueCapture(
         scope,
-        target,
-        parsed.title,
-        description,
-        parsed.section_id || sectionId || null,
-        parsed.spans.length || priority || planned || due ? metadata : null,
-        parentId || null,
+        {
+          list_id: target,
+          tasks: [{ title: parsed.title, description, parent_id: parentId || null }],
+          ...(section ? { section_id: section } : {}),
+          ...(retryRecord || parsed.spans.length || priority || planned || due
+            ? { metadata }
+            : {}),
+        },
+        retryRecord?.key,
       );
     } catch (queueError) {
       error = `Could not save this capture on this device. ${queueError.message}`;
@@ -280,24 +300,42 @@
     extra = '';
     literal = false;
     showOptions = false;
-    if (retainForm) titleInput?.focus();
     try {
-      const pending = navigator.onLine ? await syncCapture(scope, record.key) : record;
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      /* Private browsing may disable session storage. */
+    }
+    busy = false;
+    if (retainForm) titleInput?.focus();
+    else if (onqueued) onqueued({ listId: target });
+    else onclose?.();
+    if (!navigator.onLine) {
+      toast('Task saved on this device. It will sync when connected.');
+      return;
+    }
+    await tick();
+    const row = document.querySelector(`[data-pending-capture="${record.key}"]`);
+    const bounds = row?.getBoundingClientRect();
+    if (
+      !bounds ||
+      bounds.bottom <= 0 ||
+      bounds.top >= innerHeight ||
+      row.closest('[inert]')
+    )
+      toast('Saving task…');
+    try {
+      const pending = await syncCapture(scope, record.key);
       if (pending) {
-        saved =
+        toast(
           pending.status === 'needs_attention'
             ? `Capture needs attention. ${pending.error}`
-            : 'Task saved on this device. It will sync when connected.';
-        toast(saved);
+            : 'Task saved on this device. It will sync when connected.',
+        );
       } else {
-        onsaved?.({ listId: target, pending: false });
+        toast('Task added.');
       }
     } catch {
-      saved = 'Task saved on this device. It will sync when connected.';
-      toast(saved);
-    } finally {
-      busy = false;
-      if (!retainForm) onclose?.();
+      toast('Task saved on this device. It will sync when connected.');
     }
   }
 </script>
@@ -353,6 +391,8 @@
         required
         maxlength="500"
         autocomplete="off"
+        autocorrect="on"
+        spellcheck="true"
         rows="1"></textarea>
       <ul
         id={`${uid}-suggestions`}
@@ -389,6 +429,8 @@
       class="composer-description"
       use:autosize={description}
       placeholder="Description (optional)"
+      autocorrect="on"
+      spellcheck="true"
       bind:value={description}
       rows="1"
       maxlength="100000"></textarea>
@@ -487,10 +529,9 @@
       {#if sections.length && !sectionId}<span><code>$section</code> Section</span>{/if}
     </div>
     {#if error}<p class="field-help" role="alert">{error}</p>{/if}
-    {#if saved}<p class="field-help" role="status">{saved}</p>{/if}
   </div>
   <div class="composer-footer capture-footer">
-    {#if !inline}
+    {#if !inline && !retryRecord}
       <label class="capture-repeat">
         <input
           class="toggle"

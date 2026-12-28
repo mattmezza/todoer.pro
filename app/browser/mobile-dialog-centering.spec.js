@@ -1,26 +1,34 @@
 import { test, expect } from '@playwright/test';
+import { button, login, unique, write } from './spa-support.js';
 
-test('mobile dialogs center and scroll within the viewport', async ({ page }) => {
+test('mobile list and confirmation dialogs stay centered within the viewport', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  await page.goto('/today');
-  await page.evaluate(() => document.querySelector('#list-create-dialog').showModal());
-  const dialog = page.locator('#list-create-dialog');
+  await login(page);
+  const space = await write(page, 'workspaces', { title: unique() });
+  await page.goto(`/space/${space.id}`);
+  await button(page.locator('#main'), 'Add list').click();
+  const dialog = page.getByRole('dialog', { name: 'Add a new list' });
   await expect(dialog).toBeVisible();
-  const bounds = await dialog.boundingBox();
-  expect(Math.abs(bounds.y + bounds.height / 2 - 422)).toBeLessThan(3);
-  expect(bounds.height).toBeLessThanOrEqual(812);
-  await page.evaluate(() => document.querySelector('#list-create-dialog').close());
-  await page.evaluate(async () => {
-    const { confirmAction } = await import(
-      (document.querySelector('meta[name="asset-base"]')?.content || '/assets/') +
-        'confirm.js'
-    );
-    void confirmAction('Delete this test item?');
-  });
-  const confirmation = page.locator('.confirmation-dialog[open]');
+  await expect
+    .poll(async () => {
+      const bounds = await dialog.boundingBox();
+      return Math.abs(bounds.y + bounds.height / 2 - 422);
+    })
+    .toBeLessThan(3);
+  expect((await dialog.boundingBox()).height).toBeLessThanOrEqual(828);
+  await button(dialog, 'Close').click();
+  await page.goto('/lists/groceries');
+  await button(page, 'List actions').click();
+  await button(page, 'Archive list…').click();
+  const confirmation = page.getByRole('dialog', { name: 'Archive list?' });
   await expect(confirmation).toBeVisible();
-  const confirmationBox = await confirmation.boundingBox();
-  expect(Math.abs(confirmationBox.y + confirmationBox.height / 2 - 422)).toBeLessThan(3);
+  await expect
+    .poll(async () => {
+      const bounds = await confirmation.boundingBox();
+      return Math.abs(bounds.y + bounds.height / 2 - 422);
+    })
+    .toBeLessThan(3);
+  await button(confirmation, 'Cancel').click();
 });

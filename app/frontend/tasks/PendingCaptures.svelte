@@ -1,22 +1,29 @@
 <script>
-  import { onMount, untrack } from 'svelte';
-  import { appState, toast } from '../state.svelte.js';
+  import { appState, capture, toast } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { removePendingCapture, syncCaptures } from './capture-queue.js';
-  import { listPending } from './offline.js';
 
-  let pending = $state([]);
   let syncing = $state(false);
   let account = $derived(appState.session?.account_id);
+  let pending = $derived(
+    appState.pendingCaptures.filter(
+      (record) =>
+        record.scope === account &&
+        (!saving(record) || !appState.visibleCaptureRows[record.key]),
+    ),
+  );
+  let canSync = $derived(
+    pending.some((record) => record.status === 'pending' && !saving(record)),
+  );
   let status = $state('');
 
-  async function load() {
-    const scope = account;
-    const records = scope ? await listPending(scope).catch(() => []) : [];
-    if (scope === account) {
-      pending = records;
-      return records.length;
-    }
+  function saving(record) {
+    return (
+      appState.captureSyncing &&
+      appState.online &&
+      record.status === 'pending' &&
+      !record.error
+    );
   }
 
   async function sync() {
@@ -47,22 +54,7 @@
       toast(error.message);
     }
   }
-
-  $effect(() => {
-    if (account) {
-      untrack(() => load().then((count) => count && sync()));
-    } else {
-      pending = [];
-    }
-  });
-
-  onMount(() => {
-    window.addEventListener('todoer:captures', load);
-    return () => window.removeEventListener('todoer:captures', load);
-  });
 </script>
-
-<svelte:window ononline={sync} />
 
 {#if pending.length}
   <section id="pending-captures" aria-label="Pending captures">
@@ -76,21 +68,41 @@
           <span>{record.payload.tasks[0].title}</span>
           {#if record.status === 'needs_attention'}<span role="alert">
               {record.error}
-            </span>{/if}
-          <button
-            type="button"
-            class="min-h-11"
-            onclick={() => discard(record)}
-            aria-label={`Discard pending capture ${record.payload.tasks[0].title}`}
-          >
-            Discard
-          </button>
+            </span>
+            <button
+              type="button"
+              class="min-h-11"
+              onclick={() =>
+                capture({
+                  listId: record.payload.list_id,
+                  sectionId: record.payload.section_id,
+                  parentId: record.payload.tasks[0].parent_id,
+                  retryRecord: record,
+                })}
+            >
+              Edit and retry
+            </button>
+          {/if}
+          {#if saving(record)}
+            <small>Saving…</small>
+          {:else}
+            <button
+              type="button"
+              class="min-h-11"
+              onclick={() => discard(record)}
+              aria-label={`Discard pending capture ${record.payload.tasks[0].title}`}
+            >
+              Discard
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
-    <button type="button" id="retry-captures" disabled={syncing} onclick={sync}>
-      {syncing ? 'Syncing…' : 'Sync pending captures'}
-    </button>
+    {#if canSync}
+      <button type="button" id="retry-captures" disabled={syncing} onclick={sync}>
+        {syncing ? 'Syncing…' : 'Sync pending captures'}
+      </button>
+    {/if}
     {#if status}<p role="alert">{status}</p>{/if}
   </section>
 {/if}

@@ -13014,7 +13014,7 @@
     "/api/v1/tasks/{id}/details": {
       "get": {
         "operationId": "readTaskDetails",
-        "summary": "Read a consistent task revision with schedule, tags, section and write access",
+        "summary": "Read a consistent task revision with schedule, recurrence, tags, section and write access",
         "responses": {
           "200": {
             "description": "Success",
@@ -13053,6 +13053,17 @@
                               ]
                             }
                           }
+                        }
+                      ]
+                    },
+                    "recurrence": {
+                      "description": "Recurrence for this task's occurrence, or null for a task outside a series.",
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/TaskRecurrence"
+                        },
+                        {
+                          "type": "null"
                         }
                       ]
                     },
@@ -15013,6 +15024,40 @@
               "days"
             ]
           }
+        ]
+      },
+      "TaskRecurrence": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/RecurrenceRule"
+          },
+          "schedule_on": {
+            "type": "string",
+            "enum": [
+              "due",
+              "planned",
+              "both"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "active",
+              "paused",
+              "stopped",
+              null
+            ],
+            "description": "Current series state for an outstanding occurrence, or null for a historical occurrence."
+          }
+        },
+        "required": [
+          "rule",
+          "schedule_on",
+          "state"
         ]
       },
       "RecurrenceSpec": {

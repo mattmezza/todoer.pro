@@ -1047,9 +1047,6 @@ input[type='checkbox'] {
 .add-section-trigger {
   margin: 72px auto 40px;
 }
-.task-section:not([data-section-id='']) {
-  margin-top: 64px;
-}
 .section-heading {
   display: flex;
   align-items: center;
@@ -1068,10 +1065,6 @@ input[type='checkbox'] {
 }
 .task-section:has(.section-collapse:not([open])) > :not(.section-heading) {
   display: none;
-}
-.section-description {
-  margin: 12px 36px;
-  color: var(--muted);
 }
 .section-capture {
   margin-left: 24px;
@@ -1760,11 +1753,6 @@ textarea {
   resize: none;
 }
 
-/* Keep separators between tasks, without a trailing rule above Add task. */
-.section-tasks > .task:last-child {
-  border-bottom: 0;
-}
-
 /* Match each control's centre to the first 26px title line. */
 .reference-list-page .task-title {
   display: inline;
@@ -1794,7 +1782,6 @@ textarea {
   width: 44px;
   flex: 0 0 44px;
 }
-.reference-list-page .section-heading > .entity-menu > summary,
 .reference-list-page .task-actions > .task-menu {
   width: 44px;
   min-width: 44px;
@@ -2024,19 +2011,6 @@ textarea {
 .planning-list-page .planning-task .task-title {
   line-height: 26px;
 }
-.planning-date {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 14px;
-  flex: 0 0 auto;
-}
-.planning-date .ui-icon {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
-}
 .planning-empty {
   padding: 36px 0;
   max-width: 55ch;
@@ -2073,10 +2047,6 @@ textarea {
   }
 }
 @media (max-width: 640px) {
-  .planning-date {
-    font-size: 12px;
-    max-width: 120px;
-  }
   .planning-list-page .planning-task {
     gap: 10px;
   }
@@ -2632,37 +2602,6 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
     padding-right: 28px;
   }
 }
-.reference-list-page .section-heading > .section-collapse {
-  position: absolute;
-  left: -22px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 18px;
-}
-.reference-list-page .section-collapse > summary {
-  min-width: 18px;
-  width: 18px;
-  min-height: 32px;
-  height: 32px;
-  padding: 0;
-  line-height: 32px;
-  list-style-position: inside;
-}
-
-.reference-list-page .section-tasks > .task {
-  position: relative;
-  margin-left: 12px;
-}
-.reference-list-page .section-tasks > .task > .completion {
-  margin-left: -12px;
-}
-.reference-list-page .section-tasks > .task > .task-drag-grip {
-  position: absolute;
-  left: -32px;
-  top: 18px;
-  margin-top: -9px;
-}
-
 /* Docked settings share the navigation surface and type scale. */
 @media (min-width: 1000px) {
   .task-settings-docked-open main:not(.task-page) {
@@ -2732,12 +2671,6 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   gap: 16px;
   align-items: center;
   justify-content: flex-end;
-}
-.planning-row-meta .planning-date {
-  width: 124px;
-  justify-content: flex-end;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .planning-row-meta .task-priority-summary {
   display: inline-flex;
@@ -5326,45 +5259,6 @@ form[data-load-failed],
 [data-list-display] h1 {
   font-family: var(--font-sans) !important;
 }
-.section-heading-copy {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-}
-.section-heading-copy > h2 {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 50%;
-  margin: 0;
-}
-.section-heading-copy > h2:only-child {
-  max-width: 100%;
-}
-.section-heading-copy > h2 > button {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.section-heading-copy .section-description {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 14px;
-}
-.section-heading-copy .section-description * {
-  display: inline;
-  margin: 0;
-}
-.section-heading-copy .section-description br {
-  display: none;
-}
 .section-heading > .section-reference {
   margin-left: auto;
   flex-shrink: 0;
@@ -6114,9 +6008,6 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   body[data-list] main > .breadcrumbs {
     display: none;
   }
-  .reference-list-page .task-section:not([data-section-id='']) {
-    margin-top: 40px;
-  }
   .reference-list-page .section-heading {
     min-height: 56px;
     padding: 8px 0;
@@ -6124,61 +6015,8 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
     -webkit-touch-callout: none;
     user-select: none;
   }
-  .reference-list-page .section-heading > .section-drag,
-  .reference-list-page .section-heading-copy .section-description {
-    display: none;
-  }
-  .reference-list-page .section-heading > .section-collapse {
-    position: static;
-    transform: none;
-    width: 36px;
-    flex: 0 0 36px;
-  }
-  .reference-list-page .section-collapse > summary {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 44px;
-    min-height: 44px;
-    padding: 0;
-    list-style: none;
-  }
-  .reference-list-page .section-collapse > summary::-webkit-details-marker {
-    display: none;
-  }
-  .reference-list-page .section-collapse > summary::before {
-    content: '›';
-    display: block;
-    font-size: 24px;
-    line-height: 1;
-    transform: rotate(0deg);
-  }
-  .reference-list-page .section-collapse[open] > summary::before {
-    transform: rotate(90deg);
-  }
   .reference-list-page .section-heading h2 {
     font-size: 17px;
-  }
-  .reference-list-page .section-heading-copy {
-    min-width: 0;
-  }
-  .reference-list-page .section-heading-copy > h2 {
-    max-width: 100%;
-  }
-  .reference-list-page .section-heading > .entity-menu {
-    margin-left: 0;
-  }
-  .reference-list-page .section-tasks > .task > .task-drag-grip {
-    display: none;
-  }
-}
-@media (max-width: 640px) {
-  .reference-list-page .section-tasks > .task {
-    -webkit-touch-callout: none;
-    user-select: none;
-  }
-  .reference-list-page .section-tasks > .task[aria-busy='true'] {
-    opacity: 0.55;
   }
 }
 /* Section ordering remains available to touch and keyboard users. */

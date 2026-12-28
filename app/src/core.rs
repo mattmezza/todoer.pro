@@ -1,5 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 #[cfg(test)]
 use uuid::Uuid;
 
@@ -101,6 +101,51 @@ pub(crate) fn task(c: &Connection, id: &str) -> Result<Task, Error> {
     )?;
     if deleted { Err(Error::NotFound) } else { Ok(t) }
 }
+pub(crate) fn idempotent_response<T: DeserializeOwned>(
+    c: &Connection,
+    actor: &str,
+    key: &str,
+    payload: &str,
+) -> Result<Option<T>, Error> {
+    if key.trim().is_empty() || key.len() > 200 {
+        return Err(Error::Invalid(
+            "idempotency key must contain 1–200 bytes".into(),
+        ));
+    }
+    let record = c
+        .query_row(
+            "SELECT payload,response FROM idempotency WHERE actor=?1 AND key=?2",
+            params![actor, key],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()?;
+    let Some((old, response)) = record else {
+        return Ok(None);
+    };
+    if old != payload {
+        return Err(Error::Conflict(
+            "idempotency key reused with different payload".into(),
+        ));
+    }
+    serde_json::from_str(&response)
+        .map(Some)
+        .map_err(|error| Error::Invalid(error.to_string()))
+}
+
+pub(crate) fn replay_capture(
+    c: &Connection,
+    actor: &str,
+    key: &str,
+    payload: &str,
+) -> Result<Option<Vec<Task>>, Error> {
+    let response: Option<Vec<Task>> = idempotent_response(c, actor, key, payload)?;
+    for original in response.iter().flatten() {
+        let current = task(c, &original.id)?;
+        access_rank(c, actor, &current.list_id, 2)?;
+    }
+    Ok(response)
+}
+
 fn access(c: &Connection, actor: &str, list: &str) -> Result<(), Error> {
     access_rank(c, actor, list, 1)
 }
@@ -150,7 +195,7 @@ pub(crate) fn actor_identity(
         Ok((actor.to_owned(), None))
     }
 }
-fn title(s: &str) -> Result<(), Error> {
+pub(crate) fn title(s: &str) -> Result<(), Error> {
     if s.trim().is_empty() || s.chars().count() > 500 || s.contains(['\r', '\n']) {
         Err(Error::Invalid(
             "title must be a single line of 1–500 characters".into(),
@@ -321,6 +366,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         59,
         include_str!("../migrations/059_recurrence_schedule.sql"),
     ),
+    (60, include_str!("../migrations/060_checklists.sql")),
 ];
 impl Store {
     pub fn open(path: &str) -> Result<Self, Error> {
@@ -477,6 +523,17 @@ impl Store {
         key: &str,
         request: Capture,
     ) -> Result<Vec<Task>, Error> {
+        let payload = serde_json::to_string(&request).expect("serialize capture");
+        self.capture_with_payload(actor, key, request, &payload)
+    }
+
+    pub(crate) fn capture_with_payload(
+        &mut self,
+        actor: &str,
+        key: &str,
+        request: Capture,
+        payload: &str,
+    ) -> Result<Vec<Task>, Error> {
         let tx = crate::agent_ops::begin_atomic(&mut self.conn)?;
         if request.list_id.starts_with("intake:")
             && !tx.query_row(
@@ -492,31 +549,7 @@ impl Store {
             crate::planning::ensure_personal_inbox(&tx, actor)?;
         }
         access_rank(&tx, actor, &request.list_id, 2)?;
-        if key.trim().is_empty() || key.len() > 200 {
-            return Err(Error::Invalid(
-                "idempotency key must contain 1–200 bytes".into(),
-            ));
-        }
-        let payload = serde_json::to_string(&request).expect("serialize capture");
-        if let Some((old, response)) = tx
-            .query_row(
-                "SELECT payload,response FROM idempotency WHERE actor=?1 AND key=?2",
-                params![actor, key],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-            )
-            .optional()?
-        {
-            if old != payload {
-                return Err(Error::Conflict(
-                    "idempotency key reused with different payload".into(),
-                ));
-            }
-            let result: Vec<Task> =
-                serde_json::from_str(&response).map_err(|e| Error::Invalid(e.to_string()))?;
-            for original in &result {
-                let current = task(&tx, &original.id)?;
-                access_rank(&tx, actor, &current.list_id, 2)?;
-            }
+        if let Some(result) = replay_capture(&tx, actor, key, payload)? {
             return Ok(result);
         }
         if request.tasks.is_empty() || request.tasks.len() > 100 {

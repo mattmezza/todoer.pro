@@ -22,8 +22,11 @@
   import { completionMotion } from './completion-motion.js';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
+  import PendingTaskRows from './PendingTaskRows.svelte';
+  import { capturesFor } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
+  import { recurrenceCadence, recurrenceDates, recurrenceStates } from './recurrence.js';
   import {
     archiveTask,
     changeCompletion,
@@ -54,6 +57,7 @@
   let originalTask = $state(null);
   let tree = $state(null);
   let schedule = $state(null);
+  let recurrence = $state(null);
   let tags = $state([]);
   let sectionId = $state(null);
   let loading = $state(true);
@@ -154,10 +158,16 @@
   );
   let parent = $derived(crumbs.at(-1));
   let children = $derived(tree?.items.filter((item) => item.id !== task?.id) || []);
+  let pendingChildren = $derived(
+    task ? capturesFor({ listId: task.list_id, parentId: task.id }) : [],
+  );
   let byParent = $derived(Map.groupBy(children, (child) => child.parent_id));
   let leafTasks = $derived(children.filter((child) => !byParent.has(child.id)));
   let completedChildren = $derived(leafTasks.filter(({ complete }) => complete).length);
   let timing = $derived(schedule?.schedule);
+  let canStartRecurrence = $derived(
+    canWrite && !task?.parent_id && !task?.complete && !recurrence,
+  );
   let priority = $derived(timing ? timing.priority : task?.priority);
   let planned = $derived(timing?.planned);
   let due = $derived(timing?.due);
@@ -193,7 +203,7 @@
     const controller = new AbortController();
     if (reference !== originalId) {
       originalId = reference;
-      originalTask = tree = schedule = null;
+      originalTask = tree = schedule = recurrence = null;
       tags = [];
       sectionId = null;
       editing = '';
@@ -222,6 +232,7 @@
           }
         }
         schedule = value.schedule;
+        recurrence = value.recurrence;
         tags = value.tags;
         sectionId = value.section_id;
         writable = value.writable;
@@ -799,7 +810,12 @@
 {/snippet}
 
 {#snippet dateFields(quick = false)}
-  <div class="task-planning-fields" class:task-planning-quick={quick}>
+  <div
+    class="task-planning-fields"
+    class:task-planning-quick={quick}
+    class:task-planning-timed={quick &&
+      (planned?.kind === 'timed' || due?.kind === 'timed')}
+  >
     {#each dates as { label, icon, value, empty } (label)}
       <button
         type="button"
@@ -978,6 +994,7 @@
             {#if panel}{@render detailsToggle()}{/if}
           </div>
           {@render dateFields(true)}
+          {#if recurrence}{@render recurrenceStatus()}{/if}
         </section>
       {/if}
       {#if problem && !editing && !detailsTab}<p role="alert">{problem}</p>{/if}
@@ -1046,7 +1063,7 @@
           aria-label="Sub-tasks"
           aria-busy={treeLoading}
         >
-          {#if children.length || addChild || treeError}
+          {#if children.length || pendingChildren.length || addChild || treeError}
             <div class="task-section-heading checklist-heading">
               <h2>
                 <Icon name="subtasks" size={17} /> Sub-tasks
@@ -1076,6 +1093,7 @@
             </p>{/if}
           {#if treeLoading && !tree}<Loading kind="rows" label="Loading sub-tasks" />{/if}
           {#if children.length}{@render childRows(byParent.get(task.id) || [])}{/if}
+          <PendingTaskRows records={pendingChildren} />
           {#if tree?.next_cursor}<button
               type="button"
               class="min-h-11"
@@ -1213,6 +1231,20 @@
   </div>
 {/snippet}
 
+{#snippet recurrenceStatus()}
+  <div class="task-property task-property-wide">
+    <span class="task-property-icon"><Icon name="repeat" size={16} /></span>
+    <span class="task-property-text">
+      <strong>
+        Recurring · {recurrenceStates[recurrence.state] ?? 'Past occurrence'}
+      </strong>
+      <span>
+        {recurrenceCadence(recurrence.rule)} · {recurrenceDates[recurrence.schedule_on]}
+      </span>
+    </span>
+  </div>
+{/snippet}
+
 {#snippet detailContent()}
   {#key detailsTab}
     <div
@@ -1263,10 +1295,15 @@
             {/each}
           </div>
         </section>
-        <section class="task-inspector-section" aria-label="Reminders and repeat">
+        <section
+          class="task-inspector-section"
+          aria-label={recurrence || canStartRecurrence
+            ? 'Reminders and repeat'
+            : 'Reminders'}
+        >
           <div class="task-section-heading">
             <h3>
-              <Icon name="bell" size={18} /> Reminders{canWrite && !task.parent_id
+              <Icon name="bell" size={18} /> Reminders{recurrence || canStartRecurrence
                 ? ' & repeat'
                 : ''}
             </h3>
@@ -1288,7 +1325,9 @@
             </span>
             {#if canWrite}<Icon name="edit" size={14} />{/if}
           </button>
-          {#if canWrite && !task.parent_id}
+          {#if recurrence}
+            {@render recurrenceStatus()}
+          {:else if canStartRecurrence}
             <button
               type="button"
               class="task-property task-property-wide"

@@ -241,11 +241,12 @@
   box-shadow: inset 0 -3px var(--accent);
 }
 
-.list-workspace .list-board .task-section:not([data-section-id='']) {
+.list-workspace .list-board:not(.list-columns) .task-section:not([data-section-id='']) {
   margin-block-start: 20px;
 }
 
-.list-board .task-section[data-section-id='']:has(> .section-tasks:empty) {
+.list-board:not(.list-columns)
+  .task-section[data-section-id='']:has(> .section-tasks:empty) {
   display: none;
 }
 
@@ -304,13 +305,14 @@
   place-items: center;
   width: 40px;
   min-height: 44px;
+  padding: 0;
   list-style: none;
   border-radius: calc(8px * var(--corner-scale));
   color: var(--muted);
 }
 
 .list-board .section-collapse > summary::-webkit-details-marker,
-.list-workspace .list-board .section-collapse > summary::before {
+.list-board .section-collapse > summary::marker {
   display: none;
 }
 
@@ -488,6 +490,71 @@
   font-size: 19px;
 }
 
+.list-columns .list-sections {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(19rem, 88%);
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-block: 2px 12px;
+  scrollbar-width: thin;
+}
+
+.list-workspace .list-columns .task-section {
+  container-type: inline-size;
+  min-block-size: 11rem;
+  margin-block-start: 0;
+  border: 1px solid var(--list-divider);
+  border-radius: calc(12px * var(--corner-scale));
+  background: color-mix(in srgb, var(--field) 58%, var(--bg));
+}
+
+.list-workspace .list-columns .task-section[data-column-drop] {
+  border-color: var(--accent);
+  background: var(--list-active);
+}
+
+.list-workspace .list-columns .section-heading {
+  padding-inline-start: 12px;
+}
+
+.list-columns .section-tasks {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+}
+
+.list-columns .section-tasks:empty {
+  padding: 0;
+}
+
+.list-columns .section-tasks > :is(.task-branch, .pending-task) {
+  background: var(--bg);
+  border: 1px solid var(--list-divider);
+  border-radius: calc(8px * var(--corner-scale));
+  min-width: 0;
+}
+
+.list-columns .pending-task {
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.list-columns .pending-task > small {
+  font-weight: 400;
+}
+
+.list-workspace .list-columns .task-branch > .task {
+  padding-inline: 3px;
+  border-radius: calc(7px * var(--corner-scale));
+  touch-action: pan-x pan-y;
+}
+
+.list-columns .task-tree-toggle {
+  margin-inline-start: 12px;
+}
+
 @container (max-width: 550px) {
   .list-board-toolbar {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -525,11 +592,61 @@
   }
 
   .list-workspace .list-board .task-branch > .task {
+    flex-wrap: wrap;
     padding-inline-end: 2px;
+  }
+
+  .list-workspace .list-board .task-branch > .task.is-reorderable {
+    padding-inline-start: 24px;
+  }
+
+  .list-workspace .list-board .task-branch > .task > .task-drag-grip {
+    inset-inline-start: 0;
+    width: 24px;
+    min-width: 24px;
+    cursor: grab;
+  }
+
+  .list-workspace .list-board .task-branch > .task > .task-indicators {
+    order: 1;
+    flex: 1 0 100%;
+    flex-direction: row;
+    gap: 8px;
+    padding-block-start: 0;
+    padding-inline-start: 48px;
   }
 }
 
+.checklist-fields {
+  display: grid;
+  gap: 16px;
+}
+
 @media (max-width: 640px) {
+  dialog.app-dialog[data-checklist-editor][open] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .checklist-form {
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+  }
+
+  .checklist-fields {
+    align-content: start;
+    overflow-y: auto;
+    margin: -4px;
+    padding: 4px;
+  }
+
+  .app-dialog .checklist-form.entry-form > .form-actions {
+    position: static;
+    margin-bottom: 0;
+    padding-block-end: 0;
+  }
+
   .reference-list-page > main:has(> .list-workspace) {
     padding-inline: max(14px, env(safe-area-inset-left))
       max(14px, env(safe-area-inset-right));

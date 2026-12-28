@@ -32,36 +32,34 @@ function validScope(scope) {
   if (typeof scope !== 'string' || !scope)
     throw new Error('An account scope is required');
 }
-export async function enqueueCapture(
-  scope,
-  list_id,
-  title,
-  description = '',
-  section_id = null,
-  metadata = null,
-  parent_id = null,
-) {
+export async function enqueueCapture(scope, payload, replaces) {
   validScope(scope);
   const key = crypto.randomUUID();
   const record = {
     id: `${scope}:${key}`,
     scope,
     key,
-    payload: {
-      list_id,
-      tasks: [{ title, description, parent_id }],
-      ...(section_id ? { section_id } : {}),
-      ...(metadata ? { metadata } : {}),
-    },
+    payload,
     createdAt: Date.now(),
     status: 'pending',
     leaseUntil: 0,
   };
-  await transact('readwrite', (store, done) => {
-    store.add(record);
-    done(record);
+  const saved = await transact('readwrite', (store, done) => {
+    function add() {
+      store.add(record);
+      done(record);
+    }
+    if (!replaces) return add();
+    const request = store.get(`${scope}:${replaces}`);
+    request.onsuccess = () => {
+      const previous = request.result;
+      if (previous?.status !== 'needs_attention') return;
+      add();
+      store.delete(previous.id);
+    };
   });
-  return record;
+  if (!saved) throw Error('This capture has already been resolved.');
+  return saved;
 }
 export async function listPending(scope) {
   validScope(scope);
@@ -142,7 +140,7 @@ export async function replayCaptures(scope, send) {
       sent++;
     } catch (error) {
       const status = Number(error.status || error.response?.status);
-      const attention = [400, 403, 409, 422].includes(status);
+      const attention = [400, 403, 404, 409, 422].includes(status);
       const message = String(error.message || error);
       await finish(record, false, attention, message);
       errors.push({
@@ -158,11 +156,15 @@ export async function replayCaptures(scope, send) {
 }
 export async function discardCapture(scope, key) {
   validScope(scope);
-  await transact('readwrite', (store) => {
+  const leased = await transact('readwrite', (store, done) => {
     const id = `${scope}:${key}`;
     const request = store.get(id);
     request.onsuccess = () => {
-      if (request.result?.scope === scope && request.result.key === key) store.delete(id);
+      const record = request.result;
+      if (record?.scope !== scope || record.key !== key) return;
+      if (record.leaseUntil > Date.now()) return done(true);
+      store.delete(id);
     };
   });
+  if (leased) throw Error('This capture is syncing. Try again when it finishes.');
 }

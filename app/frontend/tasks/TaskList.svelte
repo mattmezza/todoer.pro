@@ -9,12 +9,20 @@
   import Menu from '../Menu.svelte';
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
   import TaskRow from './TaskRow.svelte';
+  import PendingTaskRows from './PendingTaskRows.svelte';
+  import { capturesFor } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
-  import { applyBulk, completionNotice } from './task-actions.js';
+  import { applyBulk, completionNotice, taskPath } from './task-actions.js';
   import { prepareSound } from './completion-sound.js';
   import { completionEnter, completionExit } from './completion-motion.js';
 
-  let { listId, canWrite = true, showCompleted = false, onfilter } = $props();
+  let {
+    listId,
+    canWrite = true,
+    showCompleted = false,
+    layout = 'list',
+    onfilter,
+  } = $props();
   let board = $state.raw(null);
   let previouslyCompleted = $state.raw(new Set());
   let loading = $state(true);
@@ -35,15 +43,20 @@
   let archiveError = $state('');
   let dragTask = $state(null);
   let dropTask = $state(null);
+  let dropColumn = $state(null);
   let dragSection = $state('');
   let sectionDrop = $state.raw(null);
   let taskBoard;
+  let sectionContainer;
   let sectionPointer;
   let sectionScrollFrame = 0;
   let touchDrag;
+  let columnScrollFrame = 0;
+  let columns = $derived(layout === 'columns');
   let path = $derived(`/lists/${encodeURIComponent(listId)}`);
   let sections = $derived(board?.sections || []);
   let tasks = $derived(board?.tasks || []);
+  let pendingUnsectioned = $derived(capturesFor({ listId }));
   let completedCount = $derived(tasks.filter((task) => task.complete).length);
   let siblings = $derived(Map.groupBy(tasks, (task) => task.parent_id || ''));
   let groups = $derived(
@@ -96,10 +109,11 @@
     if (focusedSection === section.id) return;
     focusedSection = section.id;
     collapsed[section.id] = false;
+    const block = untrack(() => columns) ? 'nearest' : 'start';
     tick().then(() =>
       document
         .getElementById('section-' + section.id)
-        ?.scrollIntoView({ block: 'start' }),
+        ?.scrollIntoView({ block, inline: 'nearest' }),
     );
   });
 
@@ -107,6 +121,19 @@
     const url = new URL(appState.url);
     url.searchParams.set('section', section.reference || section.id);
     return url.pathname + url.search;
+  }
+
+  export function revealUnsectioned() {
+    if (columns && sectionContainer) sectionContainer.scrollLeft = 0;
+  }
+
+  async function copySectionReference(section) {
+    try {
+      await navigator.clipboard.writeText('$' + (section.reference || section.id));
+      toast('Section reference copied.');
+    } catch (failure) {
+      actionError = failure.message;
+    }
   }
 
   function sectionStats() {
@@ -154,7 +181,11 @@
   }
 
   function editSection(section) {
-    if (section && (collapsed[section.id] ?? closedSections.includes(section.id)))
+    if (
+      !columns &&
+      section &&
+      (collapsed[section.id] ?? closedSections.includes(section.id))
+    )
       collapsed[section.id] = false;
     editing = section || {};
     sectionTitle = section?.title || '';
@@ -200,7 +231,10 @@
   }
 
   function orderTask(task, direction) {
-    const ordered = siblings.get(task.parent_id || '') || [];
+    const peers = siblings.get(task.parent_id || '') || [];
+    const ordered = columns
+      ? peers.filter(({ section_id }) => section_id === task.section_id)
+      : peers;
     const current = ordered.findIndex(({ id }) => id === task.id);
     const target = ordered[current + direction];
     if (target) commitTaskOrder(task, target, direction > 0);
@@ -327,20 +361,75 @@
     else stopSectionDrag();
   }
 
-  onDestroy(stopSectionDrag);
+  onDestroy(() => {
+    stopSectionDrag();
+    stopDrag();
+  });
+
+  function crossColumn(target) {
+    if (!columns || !canWrite || busy || !dragTask || dragTask.parent_id) return null;
+    const section = target?.closest('[data-section-id]');
+    if (!section || !sectionContainer.contains(section)) return null;
+    const id = section.dataset.sectionId;
+    return id !== (dragTask.section_id || '') ? id : null;
+  }
+
+  function overBoard(event) {
+    if (dragSection) return overSectionDrag(event);
+    dropColumn = crossColumn(event.target);
+    if (dropColumn === null) return;
+    dropTask = null;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  }
+
+  function dropOnBoard(event) {
+    if (dragSection) return finishSectionDrop(event);
+    const sectionId = crossColumn(event.target);
+    if (sectionId === null) return;
+    event.preventDefault();
+    moveCard(dragTask, sectionId);
+    stopDrag();
+  }
+
+  function moveCard(task, sectionId) {
+    return run(async () => {
+      await api(`${taskPath(task.id)}/section`, 'PUT', {
+        revision: task.revision,
+        section_id: sectionId || null,
+      });
+      refresh();
+      toast('Task moved.');
+    });
+  }
 
   function dragStart(event, task) {
+    if (!canWrite || busy) {
+      event.preventDefault();
+      return;
+    }
     dragTask = task;
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', task.id);
   }
 
   function dragOver(event, task) {
-    if (!dragTask || dragTask.id === task.id || dragTask.parent_id !== task.parent_id)
-      return;
+    dropTask = rowDrop(task, event.currentTarget, event.clientY);
+    if (!dropTask) return;
     event.preventDefault();
-    const box = event.currentTarget.getBoundingClientRect();
-    dropTask = { task, after: event.clientY >= box.top + box.height / 2 };
+  }
+
+  function rowDrop(task, row, y) {
+    if (
+      !dragTask ||
+      !task ||
+      dragTask.id === task.id ||
+      dragTask.parent_id !== task.parent_id ||
+      (columns && dragTask.section_id !== task.section_id)
+    )
+      return null;
+    const { top, height } = row.getBoundingClientRect();
+    return { task, after: y >= top + height / 2 };
   }
 
   function drop(event, task) {
@@ -351,33 +440,56 @@
   }
 
   function stopDrag() {
+    cancelAnimationFrame(columnScrollFrame);
+    columnScrollFrame = 0;
+    touchDrag = undefined;
     dragTask = null;
     dropTask = null;
+    dropColumn = null;
   }
 
   function startTouch(event, task) {
-    if (event.pointerType === 'mouse') return;
+    if (!canWrite || busy || !event.isPrimary || event.pointerType === 'mouse') return;
     event.currentTarget.setPointerCapture(event.pointerId);
     touchDrag = { pointer: event.pointerId, task };
     dragTask = task;
   }
 
+  function updateTouchDrop({ clientX: x, clientY: y }) {
+    const target = document.elementFromPoint(x, y);
+    dropColumn = crossColumn(target);
+    const row = target?.closest('#task-list .task[data-id]');
+    const task = row && tasks.find(({ id }) => id === row.dataset.id);
+    dropTask = dropColumn === null ? rowDrop(task, row, y) : null;
+  }
+
+  function scrollColumnsTouch() {
+    columnScrollFrame = 0;
+    const { left, right, top, bottom } = sectionContainer.getBoundingClientRect();
+    const { clientX: x, clientY: y } = touchDrag;
+    if (y < top || y > bottom) return;
+    const distance = Math.min(0, x - left - 36) + Math.max(0, x - right + 36);
+    if (!distance) return;
+    sectionContainer.scrollBy({ left: Math.max(-12, Math.min(12, distance / 4)) });
+    updateTouchDrop(touchDrag);
+    columnScrollFrame = requestAnimationFrame(scrollColumnsTouch);
+  }
+
   function touchMove(event) {
     if (touchDrag?.pointer !== event.pointerId) return;
-    const row = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest('#task-list .task[data-id]');
-    const task = row && tasks.find(({ id }) => id === row.dataset.id);
-    if (!task || task.id === dragTask.id || task.parent_id !== dragTask.parent_id) return;
-    const bounds = row.getBoundingClientRect();
-    dropTask = { task, after: event.clientY >= bounds.top + bounds.height / 2 };
+    touchDrag.clientX = event.clientX;
+    touchDrag.clientY = event.clientY;
+    updateTouchDrop(touchDrag);
+    if (columns && !columnScrollFrame) scrollColumnsTouch();
   }
 
   function touchEnd(event) {
     if (touchDrag?.pointer !== event.pointerId) return;
-    if (event.type === 'pointerup' && dropTask)
-      commitTaskOrder(touchDrag.task, dropTask.task, dropTask.after);
-    touchDrag = undefined;
+    if (event.type === 'pointerup') {
+      updateTouchDrop(event);
+      if (dropColumn !== null) moveCard(touchDrag.task, dropColumn);
+      else if (dropTask) commitTaskOrder(touchDrag.task, dropTask.task, dropTask.after);
+    }
     stopDrag();
   }
 
@@ -537,6 +649,7 @@
             : ''}
           reorderable
           openInPanel
+          swipeable={!columns}
           onorder={orderTask}
           onmove={(item, mode) => {
             move = { task: item, mode };
@@ -572,22 +685,29 @@
 
 {#snippet tasksInSection(section)}
   {@const id = section?.id || ''}
-  <div class="section-tasks">{@render rows(groups.get(id) || [])}</div>
-  {#if section && captureSection !== id && !(groups.get(id) || []).some((task) => showCompleted || !task.complete)}
+  {@const sectionTasks = groups.get(id) || []}
+  {@const titled = Boolean(section || columns)}
+  {@const pending = section ? capturesFor({ listId, sectionId: id }) : pendingUnsectioned}
+  <div class="section-tasks">
+    {@render rows(sectionTasks)}
+    <PendingTaskRows records={pending} />
+  </div>
+  {#if titled && !pending.length && captureSection !== id && !sectionTasks.some((task) => showCompleted || !task.complete)}
     <p class="list-section-empty">
-      {groups.get(id)?.length
-        ? 'No open tasks in this section.'
-        : 'No tasks in this section.'}
+      {sectionTasks.length ? 'No open tasks' : 'No tasks'}{columns
+        ? '.'
+        : ' in this section.'}
     </p>
   {/if}
-  {#if canWrite}
-    {#if section && captureSection === id}
+  {#if canWrite && titled}
+    {#if captureSection === id}
       {@render captureEditor(id)}
-    {:else if section}
+    {:else}
       <button
         type="button"
         class="list-section-add"
         data-section-capture={id}
+        aria-label={columns ? `Add task to ${section?.title || 'No section'}` : undefined}
         onclick={() => {
           captureSection = id;
         }}
@@ -609,7 +729,12 @@
     formId={id ? undefined : 'capture-form'}
     onclose={() => {
       captureSection = null;
-      if (!id) tick().then(() => document.getElementById('capture-open')?.focus());
+      if (!id && !columns)
+        tick().then(() => document.getElementById('capture-open')?.focus());
+      else
+        tick().then(() =>
+          taskBoard?.querySelector(`[data-section-capture="${CSS.escape(id)}"]`)?.focus(),
+        );
     }}
   />
 {/snippet}
@@ -617,14 +742,18 @@
 <section
   id="task-list"
   class="list-board"
+  class:list-columns={columns}
   aria-label="Tasks"
   aria-busy={loading}
   bind:this={taskBoard}
-  ondragover={overSectionDrag}
+  ondragover={overBoard}
   ondragleave={(event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) sectionDrop = null;
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      sectionDrop = null;
+      dropColumn = null;
+    }
   }}
-  ondrop={finishSectionDrop}
+  ondrop={dropOnBoard}
 >
   {#if error}<p role="alert">
       {error} <button type="button" onclick={refresh}>Retry</button>
@@ -684,13 +813,180 @@
     {#if canWrite && editing && !editing.id}
       {@render sectionEditor()}
     {/if}
-    {#if canWrite && captureSection === ''}
+    {#if !columns && canWrite && captureSection === ''}
       {@render captureEditor('')}
     {/if}
-    <section class="task-section" data-section-id="" aria-label="Unsectioned tasks">
-      {@render tasksInSection(null)}
-    </section>
-    {#if !sections.length && !tasks.some((task) => showCompleted || !task.complete) && captureSection === null}
+    <div class="list-sections" bind:this={sectionContainer}>
+      <section
+        class="task-section"
+        data-section-id=""
+        data-column-drop={dropColumn === '' || undefined}
+        aria-label={columns ? 'No section' : 'Unsectioned tasks'}
+      >
+        {#if columns}<div class="section-heading"><h3>No section</h3></div>{/if}
+        {@render tasksInSection(null)}
+      </section>
+      {#each sections as section (section.id)}
+        {@const counts = stats.get(section.id)}
+        {@const isCollapsed =
+          !columns && (collapsed[section.id] ?? closedSections.includes(section.id))}
+        <section
+          id={`section-${section.id}`}
+          class="task-section"
+          data-section-id={section.id}
+          data-section-title={section.title}
+          data-section-dragging={dragSection === section.id || undefined}
+          data-section-drop={sectionDrop?.id === section.id
+            ? sectionDrop.edge
+            : undefined}
+          data-column-drop={dropColumn === section.id || undefined}
+          aria-label={columns ? section.title : undefined}
+        >
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="section-heading"
+            data-progress={percent(counts)}
+            style:--progress={`${percent(counts)}%`}
+            oncontextmenu={(event) => sectionMenus[section.id]?.showAt(event)}
+            onkeydown={(event) => sectionMenus[section.id]?.shortcut(event)}
+          >
+            <span class="section-progress-line" aria-hidden="true"></span>
+            {#if canWrite && !columns}
+              <button
+                type="button"
+                class="section-drag"
+                draggable={!busy}
+                aria-label={`Drag to reorder section ${section.title}`}
+                title="Drag to reorder or use the up and down arrow keys"
+                aria-keyshortcuts="ArrowUp ArrowDown"
+                onkeydown={(event) => {
+                  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                  event.preventDefault();
+                  orderSection(section, event.key === 'ArrowUp' ? -1 : 1);
+                }}
+                ondragstart={(event) => startSectionDrag(event, section.id)}
+                ondragend={stopSectionDrag}
+                onpointerdown={(event) => startSectionTouch(event, section.id)}
+                onpointermove={moveSectionTouch}
+                onpointerup={endSectionTouch}
+                onpointercancel={endSectionTouch}
+                onlostpointercapture={endSectionTouch}
+              >
+                ⋮⋮
+              </button>
+            {/if}
+            {#if !columns}
+              <details class="section-collapse" open={!isCollapsed}>
+                <summary
+                  aria-label={`Toggle section ${section.title}`}
+                  onclick={(event) => {
+                    event.preventDefault();
+                    toggle(section);
+                  }}
+                >
+                  <Icon name="chevron-down" size={17} />
+                </summary>
+              </details>
+            {/if}
+            <div class="section-heading-copy">
+              <h3>
+                <button
+                  type="button"
+                  data-section-edit-open
+                  disabled={!canWrite}
+                  onclick={() => editSection(section)}
+                >
+                  {columns ? section.title : '$' + (section.slug || section.title)}
+                </button>
+              </h3>
+            </div>
+            {#if !columns}
+              <button
+                type="button"
+                class="entity-reference section-reference"
+                title="Copy section reference"
+                onclick={() => copySectionReference(section)}
+              >
+                ${section.reference || section.id}
+              </button>
+            {/if}
+            {#if counts?.total}
+              <span
+                class="section-progress"
+                aria-label={`${counts.complete} of ${counts.total} leaf tasks complete`}
+                title={`${counts.complete} of ${counts.total} leaf tasks complete`}
+              >
+                {percent(counts)}%
+              </span>
+            {/if}
+            <Menu
+              label={`Actions for section ${section.title}`}
+              bind:this={sectionMenus[section.id]}
+            >
+              {#if canWrite}
+                <button type="button" onclick={() => editSection(section)}>
+                  <Icon name="edit" /> Edit
+                </button>
+                <button
+                  type="button"
+                  onclick={() => (move = { section, mode: 'section' })}
+                >
+                  <Icon name="move" /> Move to list…
+                </button>
+                <button
+                  type="button"
+                  onclick={() => (move = { section, mode: 'section-tasks' })}
+                >
+                  <Icon name="move" /> Move all tasks to…
+                </button>
+                <button type="button" onclick={() => completeScope(section)}>
+                  <Icon name="check" /> Mark all tasks complete…
+                </button>
+                <button type="button" onclick={() => orderSection(section, -1)}>
+                  <Icon name="arrow-up" />
+                  {columns ? 'Move column earlier' : 'Move section up'}
+                </button>
+                <button type="button" onclick={() => orderSection(section, 1)}>
+                  <Icon name="arrow-down" />
+                  {columns ? 'Move column later' : 'Move section down'}
+                </button>
+              {/if}
+              {#if columns}
+                <button type="button" onclick={() => copySectionReference(section)}>
+                  <Icon name="copy" /> Copy section reference
+                </button>
+              {/if}
+              <a
+                href={sectionLink(section)}
+                onclick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                    return;
+                  event.preventDefault();
+                  navigate(sectionLink(section));
+                }}
+              >
+                <Icon name="link" /> Permalink
+              </a>
+              {#if canWrite}
+                <button type="button" onclick={() => archiveSection(section)}>
+                  <Icon name="archive-box" /> Archive section…
+                </button>
+              {/if}
+            </Menu>
+          </div>
+          {#if !isCollapsed}
+            {#if section.description}
+              <div class="list-section-description markdown">
+                {#if section.description_html}{@html section.description_html}{:else}{section.description}{/if}
+              </div>
+            {/if}
+            {#if editing?.id === section.id}{@render sectionEditor()}{/if}
+            {@render tasksInSection(section)}
+          {/if}
+        </section>
+      {/each}
+    </div>
+    {#if !columns && !sections.length && !pendingUnsectioned.length && !tasks.some((task) => showCompleted || !task.complete) && captureSection === null}
       <div class="list-board-empty">
         <EmptyState
           icon={tasks.length ? 'check' : 'list'}
@@ -707,155 +1003,6 @@
         </EmptyState>
       </div>
     {/if}
-    {#each sections as section (section.id)}
-      {@const counts = stats.get(section.id)}
-      {@const isCollapsed = collapsed[section.id] ?? closedSections.includes(section.id)}
-      <section
-        id={`section-${section.id}`}
-        class="task-section"
-        data-section-id={section.id}
-        data-section-title={section.title}
-        data-section-dragging={dragSection === section.id || undefined}
-        data-section-drop={sectionDrop?.id === section.id ? sectionDrop.edge : undefined}
-      >
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="section-heading"
-          data-progress={percent(counts)}
-          style:--progress={`${percent(counts)}%`}
-          oncontextmenu={(event) => sectionMenus[section.id]?.showAt(event)}
-          onkeydown={(event) => sectionMenus[section.id]?.shortcut(event)}
-        >
-          <span class="section-progress-line" aria-hidden="true"></span>
-          {#if canWrite}
-            <button
-              type="button"
-              class="section-drag"
-              draggable={!busy}
-              aria-label={`Drag to reorder section ${section.title}`}
-              title="Drag to reorder or use the up and down arrow keys"
-              aria-keyshortcuts="ArrowUp ArrowDown"
-              onkeydown={(event) => {
-                if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
-                event.preventDefault();
-                orderSection(section, event.key === 'ArrowUp' ? -1 : 1);
-              }}
-              ondragstart={(event) => startSectionDrag(event, section.id)}
-              ondragend={stopSectionDrag}
-              onpointerdown={(event) => startSectionTouch(event, section.id)}
-              onpointermove={moveSectionTouch}
-              onpointerup={endSectionTouch}
-              onpointercancel={endSectionTouch}
-              onlostpointercapture={endSectionTouch}
-            >
-              ⋮⋮
-            </button>
-          {/if}
-          <details class="section-collapse" open={!isCollapsed}>
-            <summary
-              aria-label={`Toggle section ${section.title}`}
-              onclick={(event) => {
-                event.preventDefault();
-                toggle(section);
-              }}
-            >
-              <Icon name="chevron-down" size={17} />
-            </summary>
-          </details>
-          <div class="section-heading-copy">
-            <h3>
-              <button
-                type="button"
-                data-section-edit-open
-                disabled={!canWrite}
-                onclick={() => editSection(section)}
-              >
-                ${section.slug || section.title}
-              </button>
-            </h3>
-          </div>
-          <button
-            type="button"
-            class="entity-reference section-reference"
-            title="Copy section reference"
-            onclick={async () => {
-              try {
-                await navigator.clipboard.writeText(
-                  '$' + (section.reference || section.id),
-                );
-                toast('Section reference copied.');
-              } catch (failure) {
-                actionError = failure.message;
-              }
-            }}
-          >
-            ${section.reference || section.id}
-          </button>
-          {#if counts?.total}
-            <span
-              class="section-progress"
-              aria-label={`${counts.complete} of ${counts.total} leaf tasks complete`}
-              title={`${counts.complete} of ${counts.total} leaf tasks complete`}
-            >
-              {percent(counts)}%
-            </span>
-          {/if}
-          <Menu
-            label={`Actions for section ${section.title}`}
-            bind:this={sectionMenus[section.id]}
-          >
-            {#if canWrite}
-              <button type="button" onclick={() => editSection(section)}>
-                <Icon name="edit" /> Edit
-              </button>
-              <button type="button" onclick={() => (move = { section, mode: 'section' })}>
-                <Icon name="move" /> Move to list…
-              </button>
-              <button
-                type="button"
-                onclick={() => (move = { section, mode: 'section-tasks' })}
-              >
-                <Icon name="move" /> Move all tasks to…
-              </button>
-              <button type="button" onclick={() => completeScope(section)}>
-                <Icon name="check" /> Mark all tasks complete…
-              </button>
-              <button type="button" onclick={() => orderSection(section, -1)}>
-                <Icon name="arrow-up" /> Move section up
-              </button>
-              <button type="button" onclick={() => orderSection(section, 1)}>
-                <Icon name="arrow-down" /> Move section down
-              </button>
-            {/if}
-            <a
-              href={sectionLink(section)}
-              onclick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                  return;
-                event.preventDefault();
-                navigate(sectionLink(section));
-              }}
-            >
-              <Icon name="link" /> Permalink
-            </a>
-            {#if canWrite}
-              <button type="button" onclick={() => archiveSection(section)}>
-                <Icon name="archive-box" /> Archive section…
-              </button>
-            {/if}
-          </Menu>
-        </div>
-        {#if !isCollapsed}
-          {#if section.description}
-            <div class="list-section-description markdown">
-              {#if section.description_html}{@html section.description_html}{:else}{section.description}{/if}
-            </div>
-          {/if}
-          {#if editing?.id === section.id}{@render sectionEditor()}{/if}
-          {@render tasksInSection(section)}
-        {/if}
-      </section>
-    {/each}
   {/if}
 </section>
 

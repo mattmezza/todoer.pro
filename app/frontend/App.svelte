@@ -19,9 +19,13 @@
   import Playful from './settings/Playful.svelte';
   import Toast from './Toast.svelte';
   import Sidebar from './Sidebar.svelte';
-  import PendingCaptures from './tasks/PendingCaptures.svelte';
   import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
+  import {
+    loadCaptureQueue,
+    loadPendingCaptureView,
+    syncCaptures,
+  } from './tasks/capture-queue.js';
 
   let path = $derived(appState.url.pathname);
   let page = $derived(route(path)?.());
@@ -39,6 +43,13 @@
       page?.catch(() => {});
       await refreshSession();
       if (!appState.session) return;
+      const account = appState.session.account_id;
+      void loadCaptureQueue(account)
+        .then((count) => {
+          if (count && navigator.onLine && account === appState.session?.account_id)
+            return syncCaptures(account);
+        })
+        .catch(() => {});
       if (window.parent !== window) window.parent.postMessage('todoer-panel-ready', '*');
       if (!window.EventSource) return;
       events = new EventSource('/api/v1/events?after=' + appState.session.cursor);
@@ -51,7 +62,10 @@
       });
       events.addEventListener('changes', (event) => {
         const change = JSON.parse(event.data);
-        if (change.count || change.resync) refresh();
+        if (!change.count && !change.resync) return;
+        // The server can announce a new task before its capture response arrives.
+        if (appState.captureSyncing) appState.changesDuringCapture = true;
+        else refresh();
       });
     } catch (e) {
       error = e.message;
@@ -122,9 +136,6 @@
       capture({ listId: document.body.dataset.list });
     }
   }
-  function saved() {
-    toast('Task added.');
-  }
   function loadReauthentication() {
     return import('./Reauthentication.svelte').catch(() =>
       resolveReauthentication(false),
@@ -149,6 +160,8 @@
     appState.online = true;
     refresh();
     if (!appState.session) start();
+    else if (appState.pendingCaptures.length)
+      void syncCaptures(appState.session.account_id).catch(() => {});
   }}
   onoffline={() => (appState.online = false)}
 />
@@ -195,7 +208,13 @@
         {/snippet}
       </svelte:boundary>
     {/key}
-    <PendingCaptures />
+    {#if appState.pendingCaptures.length}
+      {#await loadPendingCaptureView() then module}
+        <module.default />
+      {:catch}
+        <p role="status">Captures are queued on this device.</p>
+      {/await}
+    {/if}
   </main>
   {#if panel && !path.startsWith('/tasks/')}
     {#key panel}
@@ -209,16 +228,16 @@
     {/key}
   {/if}
   {#if appState.capture}
-    <Dialog title="Add a task" onclose={() => (appState.capture = null)}>
+    <Dialog
+      title="Add a task"
+      variant="capture-dialog"
+      onclose={() => (appState.capture = null)}
+    >
       {#await import('./tasks/Capture.svelte')}<Loading
           kind="form"
           label="Loading capture"
         />{:then module}
-        <module.default
-          {...appState.capture}
-          onsaved={saved}
-          onclose={() => (appState.capture = null)}
-        />
+        <module.default {...appState.capture} onclose={() => (appState.capture = null)} />
       {:catch err}<p role="alert">{err.message}</p>{/await}
     </Dialog>
   {/if}

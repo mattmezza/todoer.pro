@@ -24,6 +24,8 @@ mod billing_http;
 mod browser_auth;
 #[path = "browser_panel.rs"]
 mod browser_panel;
+#[path = "checklist_web.rs"]
+mod checklist_http;
 #[path = "cli_auth_web.rs"]
 mod cli_auth_http;
 #[path = "discussion_web.rs"]
@@ -372,6 +374,7 @@ pub fn router(state: AppState) -> Router {
         .merge(spa::routes())
         .merge(settings_api::routes())
         .merge(organization_api::routes())
+        .merge(checklist_http::routes())
         .merge(activity_http::routes())
         .merge(planning_http::routes())
         .merge(reports_http::routes())
@@ -885,16 +888,7 @@ async fn capture(
     Input(c): Input<CaptureAt>,
 ) -> Result<Json<Vec<Task>>, ApiError> {
     let actor = s.auth(&h, true)?;
-    let key = h
-        .get("idempotency-key")
-        .and_then(|v| v.to_str().ok())
-        .filter(|s| !s.is_empty() && s.len() <= 200)
-        .ok_or(ApiError(
-            StatusCode::BAD_REQUEST,
-            "invalid",
-            "Idempotency-Key required (1–200 characters)".into(),
-        ))?
-        .to_owned();
+    let key = idempotency_key(&h)?;
     Ok(Json(
         s.run(move |db| {
             let input = Capture {
@@ -910,6 +904,20 @@ async fn capture(
         })
         .await?,
     ))
+}
+fn idempotency_key(headers: &HeaderMap) -> Result<String, ApiError> {
+    headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .filter(|key| !key.is_empty() && key.len() <= 200)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            ApiError(
+                StatusCode::BAD_REQUEST,
+                "invalid",
+                "Idempotency-Key required (1–200 characters)".into(),
+            )
+        })
 }
 async fn get_task(
     State(s): State<AppState>,

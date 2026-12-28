@@ -59,7 +59,11 @@
   }
 </script>
 
-<Dialog title={`Add to ${dayLabel(date)}`} onclose={() => !busy && onclose()}>
+<Dialog
+  title={`Add to ${dayLabel(date)}`}
+  variant="capture-dialog"
+  onclose={() => !busy && onclose()}
+>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
   <form class="composer calendar-create" onsubmit={add} onkeydown={formKeys}>
     <div class="composer-body">
@@ -73,6 +77,8 @@
         autofocus
         required
         maxlength="500"
+        autocorrect="on"
+        spellcheck="true"
         disabled={!!captured || busy}
       />
       <textarea
@@ -82,6 +88,8 @@
         use:autosize={description}
         rows="2"
         maxlength="100000"
+        autocorrect="on"
+        spellcheck="true"
         bind:value={description}
         disabled={!!captured || busy}></textarea>
       <div class="workbench-date-fields">

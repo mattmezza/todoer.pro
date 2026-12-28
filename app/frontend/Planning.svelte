@@ -10,6 +10,8 @@
   import Loading from './Loading.svelte';
   import SpaceFilters from './SpaceFilters.svelte';
   import StreamTask from './StreamTask.svelte';
+  import PendingTaskRows from './tasks/PendingTaskRows.svelte';
+  import { capturesFor } from './tasks/capture-queue.js';
   import PageHeader from './PageHeader.svelte';
   import { addDays, localParts, momentDate, savePlacement } from './tasks/placement.js';
   import { taskPath } from './tasks/task-actions.js';
@@ -42,6 +44,9 @@
   });
 
   let inbox = $derived(path === '/inbox');
+  let pendingInbox = $derived(
+    inbox ? capturesFor({ listId: appState.session.inbox_id }) : [],
+  );
   let prefs = $derived(appState.session.prefs);
   let params = $derived(appState.url.searchParams);
   let timezone = $derived((!inbox && params.get('tz')) || prefs.timezone);
@@ -571,6 +576,7 @@
       aria-label="Inbox tasks"
       use:rollInbox
     >
+      <PendingTaskRows records={pendingInbox} />
       {#each inboxRows as { entry, heading, gap } (entry.task.id)}
         {#if gap}<div class="inbox-gap" role="separator">{gap}</div>{/if}
         {#if heading}<h2 class="inbox-group-heading">{heading}</h2>{/if}
@@ -601,11 +607,13 @@
           {/snippet}
         </StreamTask>
       {:else}
-        <EmptyState
-          icon="inbox"
-          title="Inbox zero."
-          description="New captures appear here until you settle them."
-        />
+        {#if !pendingInbox.length}
+          <EmptyState
+            icon="inbox"
+            title="Inbox zero."
+            description="New captures appear here until you settle them."
+          />
+        {/if}
       {/each}
       {#if model.next}
         {#if moreError}<p role="alert" class="planning-filter-error">{moreError}</p>{/if}

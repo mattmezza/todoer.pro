@@ -129,7 +129,7 @@ body
 }
 
 .planning-empty .page-actions button.planning-empty-add {
-  min-height: 44px;
+  min-height: 48px;
   padding-inline: 14px;
   border-color: transparent;
   background: var(--accent);
@@ -183,7 +183,7 @@ body
 }
 
 body .timeline-task-list .planning-task {
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(0, min(43%, 300px));
   gap: 10px 12px;
   margin: 0;
   padding: 13px 47px 13px 14px;
@@ -223,9 +223,23 @@ body .timeline-task-list .planning-task.is-selected {
 }
 
 .timeline-task-list .planning-row-meta .planning-date {
-  width: auto;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
   gap: 4px;
+  color: var(--muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.timeline-task-list .planning-date .ui-icon {
+  flex: none;
+}
+
+.timeline-task-list .planning-date time,
+.inbox-task .inbox-meta time {
+  min-width: 0;
 }
 
 .timeline-task-list .planning-row-meta .planning-due {
@@ -324,6 +338,8 @@ main[data-workbench='inbox'] .inbox-task .inbox-quick-actions {
 .inbox-task .inbox-meta > span {
   display: inline-flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   gap: 3px;
 }
 
