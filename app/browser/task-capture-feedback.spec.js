@@ -107,10 +107,10 @@ test('an offline list capture stays queued and settles when the connection retur
 }) => {
   await login(page, '/lists/groceries');
   await page.locator('#capture-open').click();
-  await context.setOffline(true);
   const title = unique();
   const form = page.locator('#capture-form');
   await form.getByLabel('Task name').fill(title);
+  await context.setOffline(true);
   await button(form, 'Add task').click();
   await expect(form).toHaveCount(0);
   const pending = page.locator('#task-list .pending-task').filter({ hasText: title });
