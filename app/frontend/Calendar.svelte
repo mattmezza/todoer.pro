@@ -181,14 +181,8 @@
   }
 
   function startScroll(node) {
-    // Make the office hours visible while leaving early appointments within reach.
-    const first = Math.min(
-      8 * 60,
-      ...entries
-        .filter((entry) => entry.local_time)
-        .map((entry) => minutesOf(entry.local_time)),
-    );
-    node.scrollTop = Math.max(0, Math.floor(first / 60) * hourHeight - 12);
+    const first = dates.includes(today) ? minutesOf(clock.time) - 60 : 480;
+    node.scrollTop = pixelsAt(Math.max(0, first));
     const selected =
       node.querySelector('.calendar-day-heading[aria-current]') ||
       node.querySelector('.calendar-day-heading.is-today');

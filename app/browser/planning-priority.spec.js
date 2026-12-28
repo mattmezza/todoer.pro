@@ -3,6 +3,45 @@ import { login, write, createTask, button, failure } from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
+test('Plan opens at the current hour and its completion control offers Undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-28T15:15:00Z'));
+  await login(page);
+  const task = await createTask(page);
+  await write(
+    page,
+    `tasks/${task.id}/placement`,
+    {
+      date: '2026-12-28',
+      time: '15:15',
+      timezone: 'UTC',
+      revision: task.revision,
+    },
+    'PUT',
+  );
+  await page.goto('/plan');
+  const shell = page.locator('.calendar-shell');
+  const now = shell.locator('.calendar-now');
+  await expect(now).toBeInViewport();
+  const scroll = await shell.evaluate((element) => element.scrollTop);
+  expect(scroll).toBeGreaterThan(600);
+  const check = page.locator(`[data-task-id="${task.id}"] [data-completion-control]`);
+  const toast = page.locator('.spa-toast');
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await expect(toast).toContainText('Completed');
+  await button(toast, 'Undo').click();
+  await expect(check).toHaveAttribute('aria-pressed', 'false');
+  await check.click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+  await check.click();
+  await expect(toast).toContainText('Reopened');
+  await button(toast, 'Undo').click();
+  await expect(check).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('calendar preserves priority order, filters, dates and the selected view across Back', async ({
   page,
 }) => {
