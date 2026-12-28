@@ -641,19 +641,21 @@
             ? 'No planned tasks in these spaces'
             : 'No planned tasks for this range'}
         >
-          {#if spaces}
-            <a class="page-action" href={href({ spaces: '' })}>Show all spaces</a>
-          {:else if model.from === model.to}
-            <button
-              type="button"
-              class="page-action"
-              onclick={() => (adding = model.from)}
-            >
-              Add a task
-            </button>
-          {:else}
-            <a class="page-action" href="/plan">Open Calendar</a>
-          {/if}
+          <div class="page-actions justify-center">
+            {#if spaces}
+              <a class="page-action" href={href({ spaces: '' })}>Show all spaces</a>
+            {:else if model.from === model.to}
+              <button
+                type="button"
+                class="page-action planning-empty-add"
+                onclick={() => (adding = model.from)}
+              >
+                <Icon name="plus" size={18} /> Add a task
+              </button>
+            {:else}
+              <a class="page-action" href="/plan">Open Calendar</a>
+            {/if}
+          </div>
         </EmptyState>
       {:else}
         {#if timelineRows.length}

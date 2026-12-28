@@ -3226,7 +3226,6 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
 .planning-zone {
   position: relative;
   width: fit-content;
-  margin-top: 12px;
 }
 .planning-zone summary {
   cursor: pointer;
@@ -3932,9 +3931,6 @@ form[data-space-edit-form][hidden],
   margin: 0 0 8px;
   font-size: 14px;
 }
-.planning-list-page .planning-zone {
-  margin-top: 4px;
-}
 .planning-list-page .planning-tabs {
   gap: 2px;
   margin: 16px 0 8px;
@@ -4109,9 +4105,6 @@ main > .page-heading h1,
 }
 .planning-list-page .planning-welcome {
   margin-bottom: 24px;
-}
-.planning-list-page .planning-zone {
-  margin-top: 8px;
 }
 .space-overview-description,
 .list-description {
