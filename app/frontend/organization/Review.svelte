@@ -34,6 +34,8 @@
   let to = $state('');
   let query = $derived(appState.url.searchParams);
   let range = $derived(query.get('range') || (query.has('from') ? 'custom' : 'mtd'));
+  let customFrom = $derived(query.get('from') || '');
+  let customTo = $derived(query.get('to') || customFrom);
   let view = $derived(
     views.find(([key]) => key === query.get('view'))?.[0] || 'progress',
   );
@@ -55,6 +57,11 @@
   );
 
   $effect(() => {
+    from = customFrom;
+    to = customTo;
+  });
+
+  $effect(() => {
     appState.revision;
     retry;
     const url = endpoint;
@@ -66,8 +73,6 @@
       .then((value) => {
         if (controller.signal.aborted) return;
         report = value;
-        from = value.from;
-        to = value.to;
       })
       .catch((problem) => {
         if (!controller.signal.aborted) error = problem.message;
@@ -80,8 +85,8 @@
     params.set('range', value);
     if (value === 'custom') {
       const today = report?.today || new Date().toISOString().slice(0, 10);
-      params.set('from', from || today);
-      params.set('to', to || today);
+      params.set('from', from || report?.from || today);
+      params.set('to', to || report?.to || today);
     } else {
       params.delete('from');
       params.delete('to');

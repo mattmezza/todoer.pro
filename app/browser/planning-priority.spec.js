@@ -21,6 +21,17 @@ test('Plan opens at the current hour and its completion control offers Undo', as
     },
     'PUT',
   );
+  await page.route('**/api/v1/plan?*', async (route) => {
+    const response = await route.fetch();
+    const report = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...report,
+        entries: report.entries.filter((entry) => entry.task.id === task.id),
+      },
+    });
+  });
   await page.goto('/plan');
   const shell = page.locator('.calendar-shell');
   const now = shell.locator('.calendar-now');

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createTask, login, unique, write } from './spa-support.js';
+import { createTask, login, pauseRequest, unique, write } from './spa-support.js';
 
 test('Review keeps its list scope and date range as sections change', async ({
   page,
@@ -44,9 +44,14 @@ test('Review keeps its list scope and date range as sections change', async ({
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Upcoming commitments' })).toBeVisible();
   await views.getByRole('link', { name: 'Progress' }).click();
+  const pending = await pauseRequest(page, '**/api/v1/review?*range=custom*');
   await page.getByLabel('Date range').selectOption('custom');
+  await pending.started;
   await page.getByLabel('From', { exact: true }).fill(today);
   await page.getByLabel('Through', { exact: true }).fill(today);
+  pending.release();
+  await expect(plot).toBeVisible();
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue(today);
   await page.getByRole('button', { name: 'Apply dates' }).click();
   await expect(plot).toBeVisible();
   await page.getByText('Daily counts').click();
