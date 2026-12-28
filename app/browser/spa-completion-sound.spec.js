@@ -236,10 +236,9 @@ test.describe('touch task panel', () => {
     await swipe();
     await expect(target).toHaveAttribute('data-complete', 'true');
     await expectNotes(page, checkNotes);
-    await button(
-      page.getByRole('status').filter({ hasText: task.title }),
-      'Dismiss',
-    ).tap();
+    const notice = page.getByRole('status').filter({ hasText: task.title });
+    await button(notice, 'Dismiss').click();
+    await expect(notice).toHaveCount(0);
     await swipe();
     await expect(target).toHaveAttribute('data-complete', 'false');
     await expectNotes(page, [...checkNotes, ...reopenNotes]);

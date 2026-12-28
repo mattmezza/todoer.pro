@@ -434,13 +434,6 @@
   padding-block-start: 9px;
 }
 
-.list-board
-  .task-branch:has(> .task-tree-toggle)
-  > .task
-  :is(.task-subtask-count, .task-indicators:has(.task-subtask-count:only-child)) {
-  display: none;
-}
-
 .list-workspace .list-board .task-branch > .task > .task-drag-grip {
   position: absolute;
   inset: 6px auto auto 5px;
@@ -558,6 +551,7 @@
   .reference-list-page > main:has(> .list-workspace) {
     padding-inline: max(14px, env(safe-area-inset-left))
       max(14px, env(safe-area-inset-right));
+    padding-block-end: calc(132px + env(safe-area-inset-bottom));
   }
 
   .list-breadcrumbs {

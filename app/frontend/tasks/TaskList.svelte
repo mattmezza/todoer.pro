@@ -459,8 +459,7 @@
             }}
           >
             <Icon name="subtasks" size={15} />
-            {siblings.get(task.id).length}
-            {siblings.get(task.id).length === 1 ? 'sub-task' : 'sub-tasks'}
+            {expanded[task.id] ? 'Hide sub-tasks' : 'Show sub-tasks'}
             <Icon name="chevron-down" size={14} />
           </button>
           {#if expanded[task.id]}
