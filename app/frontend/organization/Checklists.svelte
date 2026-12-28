@@ -32,7 +32,7 @@
   import Loading from '../Loading.svelte';
   import { appState, refresh, toast } from '../state.svelte.js';
 
-  let { listId, listSlug, onclose } = $props();
+  let { listId, listSlug, onclose, onapplied } = $props();
   const collection = '/organization/checklists';
   const read = new AbortController();
   const id = $props.id();
@@ -177,6 +177,7 @@
       writeAttempt(scope, null);
       onclose();
       refresh();
+      onapplied();
       toast(`Added ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}.`);
     } catch (problem) {
       error = problem.message;
@@ -191,45 +192,49 @@
 
 <Dialog
   title={editing ? (original ? 'Edit checklist' : 'New checklist') : 'Checklists'}
+  data-checklist-editor={editing || undefined}
   onclose={() => {
     if (!busy) onclose();
   }}
 >
   {#if editing}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the form handles its submit shortcut) -->
-    <form class="entry-form" onsubmit={save} onkeydown={formKeys}>
-      <label class="field" for={id + '-name'}>
-        Checklist name
-        <input
-          id={id + '-name'}
-          bind:this={nameField}
-          bind:value={name}
-          disabled={busy}
-          required
-        />
-      </label>
-      <div class="field">
-        <label for={id + '-items'}>Tasks</label>
-        <textarea
-          id={id + '-items'}
-          aria-describedby={id + '-hint'}
-          rows="6"
-          bind:value={lines}
-          disabled={busy}
-          required></textarea>
-        <span class="field-help" id={id + '-hint'}>
-          Enter one task per line, in the order you want them added.
-        </span>
+    <form class="entry-form checklist-form" onsubmit={save} onkeydown={formKeys}>
+      <div class="checklist-fields">
+        <label class="field" for={id + '-name'}>
+          Checklist name
+          <input
+            id={id + '-name'}
+            bind:this={nameField}
+            bind:value={name}
+            disabled={busy}
+            required
+          />
+        </label>
+        <div class="field">
+          <label for={id + '-items'}>Tasks</label>
+          <textarea
+            id={id + '-items'}
+            aria-describedby={id + '-hint'}
+            rows="6"
+            bind:value={lines}
+            disabled={busy}
+            required></textarea>
+          <span class="field-help" id={id + '-hint'}>
+            Enter one task per line, in the order you want them added.
+          </span>
+        </div>
+        {#if error}<p role="alert">{error}</p>{/if}
       </div>
-      {#if error}<p role="alert">{error}</p>{/if}
       <FormActions submitLabel="Save checklist" {busy} oncancel={showChecklists}>
         {#if original}<button
             type="button"
             class="quiet mr-auto"
+            aria-label="Delete checklist…"
             disabled={busy}
             onclick={remove}
           >
-            Delete checklist…
+            Delete
           </button>{/if}
       </FormActions>
     </form>
@@ -239,7 +244,7 @@
       <Loading label="Loading checklists" compact />
     {:else if checklists}
       {#if checklists.length}
-        <p class="muted">Add tasks from a checklist to #{listSlug}.</p>
+        <p class="field-help">Add tasks to <strong>#{listSlug}</strong>.</p>
         <ul class="my-2">
           {#each checklists as checklist (checklist.id)}
             <li
@@ -293,3 +298,36 @@
     {/if}
   {/if}
 </Dialog>
+
+<style>
+  .checklist-fields {
+    display: grid;
+    gap: 16px;
+  }
+
+  @media (max-width: 640px) {
+    :global(dialog.app-dialog[data-checklist-editor][open]) {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .checklist-form {
+      grid-template-rows: minmax(0, 1fr) auto;
+      min-height: 0;
+    }
+
+    .checklist-fields {
+      align-content: start;
+      overflow-y: auto;
+      margin: -4px;
+      padding: 4px;
+    }
+
+    :global(.app-dialog) .checklist-form > :global(.form-actions) {
+      position: static;
+      margin-bottom: 0;
+      padding-block-end: 0;
+    }
+  }
+</style>

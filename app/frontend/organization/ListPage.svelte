@@ -515,6 +515,7 @@
     loadingLabel="Loading checklist options"
     listId={list.id}
     listSlug={list.slug}
+    onapplied={() => taskList?.revealUnsectioned()}
     onclose={() => {
       modal = '';
     }}
