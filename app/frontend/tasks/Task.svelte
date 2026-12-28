@@ -805,7 +805,7 @@
       class:is-complete={task.complete}
       data-edit-mode={editing ? 'combined' : undefined}
       data-priority={priority ?? ''}
-      style:--task-hero-tone={list ? listColor(list.color) : undefined}
+      style:--task-location-tone={list ? listColor(list.color) : undefined}
       data-task-page
       data-task-id={task.id}
       data-revision={task.revision}
@@ -814,41 +814,44 @@
       data-complete={task.complete}
     >
       {#if !panel}
-        <nav class="breadcrumbs" aria-label="Task location">
-          {#if space}
-            <a href={`/space/${encodeURIComponent(space.reference)}`}>
-              @{space.slug || space.title}
-            </a>
+        <div class="task-topline">
+          <nav class="breadcrumbs" aria-label="Task location">
+            {#if space}
+              <a href={`/space/${encodeURIComponent(space.reference)}`}>
+                @{space.slug || space.title}
+              </a>
+              <span aria-hidden="true">/</span>
+            {/if}
+            {#if list && task.list_id !== appState.session.inbox_id}
+              <a href={`/lists/${encodeURIComponent(list.reference)}`}>
+                #{list.slug || list.title}
+              </a>
+            {:else}
+              <a href="/inbox">Inbox</a>
+            {/if}
+            {#each crumbs as crumb (crumb.id)}
+              <span aria-hidden="true">/</span>
+              <a href={taskPath(crumb.public_reference)}>
+                {crumb.title || crumb.public_reference}
+              </a>
+            {/each}
             <span aria-hidden="true">/</span>
-          {/if}
-          {#if list && task.list_id !== appState.session.inbox_id}
-            <a href={`/lists/${encodeURIComponent(list.reference)}`}>
-              #{list.slug || list.title}
-            </a>
-          {:else}
-            <a href="/inbox">Inbox</a>
-          {/if}
-          {#each crumbs as crumb (crumb.id)}
-            <span aria-hidden="true">/</span>
-            <a href={taskPath(crumb.public_reference)}>
-              {crumb.title || crumb.public_reference}
-            </a>
-          {/each}
-          <span aria-hidden="true">/</span>
-          <span aria-current="page" title={task.title}>
-            {task.parent_id ? 'Sub-task' : 'Task'}
-          </span>
-        </nav>
-      {/if}
-      {#if !editing}
-        <header class="task-hero">
-          {#if !panel}
+            <span aria-current="page" title={task.title}>
+              {task.parent_id ? 'Sub-task' : 'Task'}
+            </span>
+          </nav>
+          {#if !editing}
             <div class="task-hero-toolbar">
               {@render reference()}
               {@render detailsToggle()}
               {@render actions()}
             </div>
-          {:else}
+          {/if}
+        </div>
+      {/if}
+      {#if !editing}
+        <header class="task-hero">
+          {#if panel}
             <nav class="task-panel-navigation" aria-label="Task hierarchy">
               {#if parent}
                 <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
@@ -947,22 +950,24 @@
         {/await}
       {:else if task.description || canWrite}
         <section class="task-page-brief" aria-label="Task description">
-          <div class="task-section-heading">
-            <h2><Icon name="list" size={17} /> Description</h2>
-            {#if task.description && canWrite}
-              <button
-                type="button"
-                class="task-section-action"
-                data-edit-description
-                bind:this={descriptionButton}
-                onclick={() => openEditor('description')}
-              >
-                <Icon name="edit" size={16} /> <span>Edit</span><span class="sr-only">
-                  description
-                </span>
-              </button>
-            {/if}
-          </div>
+          {#if task.description}
+            <div class="task-section-heading">
+              <h2><Icon name="list" size={17} /> Description</h2>
+              {#if canWrite}
+                <button
+                  type="button"
+                  class="task-section-action"
+                  data-edit-description
+                  bind:this={descriptionButton}
+                  onclick={() => openEditor('description')}
+                >
+                  <Icon name="edit" size={16} /> <span>Edit</span><span class="sr-only">
+                    description
+                  </span>
+                </button>
+              {/if}
+            </div>
+          {/if}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (The adjacent Edit description button supports keyboard editing without nesting Markdown links inside a button.) -->
           <div
             class="markdown"
@@ -988,7 +993,7 @@
               bind:this={descriptionButton}
               onclick={() => openEditor('description')}
             >
-              <Icon name="plus" size={16} /> Add description
+              <Icon name="edit" size={17} /> Add description
             </button>
           {/if}
         </section>
@@ -1003,26 +1008,28 @@
           aria-label="Sub-tasks"
           aria-busy={treeLoading}
         >
-          <div class="task-section-heading checklist-heading">
-            <h2>
-              <Icon name="subtasks" size={17} /> Sub-tasks
-            </h2>
-            {#if leafTasks.length}
-              <div class="checklist-status">
-                {#if !tree?.next_cursor}
-                  <progress
-                    aria-label="Sub-task completion"
-                    max={leafTasks.length}
-                    value={completedChildren}
-                  ></progress>
-                {/if}
-                <span data-child-progress>
-                  {completedChildren} of {leafTasks.length}
-                  {tree?.next_cursor ? 'loaded items' : 'complete'}
-                </span>
-              </div>
-            {/if}
-          </div>
+          {#if children.length || addChild || treeError}
+            <div class="task-section-heading checklist-heading">
+              <h2>
+                <Icon name="subtasks" size={17} /> Sub-tasks
+              </h2>
+              {#if leafTasks.length}
+                <div class="checklist-status">
+                  {#if !tree?.next_cursor}
+                    <progress
+                      aria-label="Sub-task completion"
+                      max={leafTasks.length}
+                      value={completedChildren}
+                    ></progress>
+                  {/if}
+                  <span data-child-progress>
+                    {completedChildren} of {leafTasks.length}
+                    {tree?.next_cursor ? 'loaded items' : 'complete'}
+                  </span>
+                </div>
+              {/if}
+            </div>
+          {/if}
           {#if treeError}<p role="alert">
               {treeError}
               <button type="button" onclick={() => requestTree(rootPath, null)}>
@@ -1065,7 +1072,7 @@
                     addChild = true;
                   }}
                 >
-                  <Icon name="plus" /> Add sub-task
+                  <Icon name="plus" size={17} /> Add sub-task
                 </button>
               {/if}
               {#if assist}
@@ -1076,7 +1083,7 @@
                     showBreakdown = true;
                   }}
                 >
-                  <Icon name="sparkles" /> AI breakdown…
+                  <Icon name="sparkles" size={17} /> AI breakdown…
                 </button>
               {/if}
             </div>
@@ -1177,13 +1184,13 @@
       aria-labelledby={`${uid}-tab-${detailsTab}`}
     >
       {#if detailsTab === 'Planning' && schedule}
-        <section class="task-inspector-card task-property-group" aria-label="Schedule">
+        <section class="task-inspector-section" aria-label="Schedule">
           <div class="task-section-heading">
             <h3><Icon name="calendar" size={18} /> Schedule</h3>
           </div>
           {@render dateFields()}
         </section>
-        <section class="task-inspector-card task-priority-options" aria-label="Priority">
+        <section class="task-inspector-section" aria-label="Priority">
           <div class="task-section-heading">
             <h3><Icon name="flag" size={18} /> Priority</h3>
             {#if canWrite && priority != null}
@@ -1218,10 +1225,7 @@
             {/each}
           </div>
         </section>
-        <section
-          class="task-inspector-card task-property-group"
-          aria-label="Reminders and repeat"
-        >
+        <section class="task-inspector-section" aria-label="Reminders and repeat">
           <div class="task-section-heading">
             <h3>
               <Icon name="bell" size={18} /> Reminders{canWrite && !task.parent_id
@@ -1261,7 +1265,7 @@
       {:else if detailsTab === 'Planning'}
         <Loading label="Loading schedule" />
       {:else if detailsTab === 'Tags'}
-        <section class="task-inspector-card task-tags-card" aria-label="Task tags">
+        <section class="task-inspector-section task-tags-section" aria-label="Task tags">
           {#if showTags || tags.length}
             <div class="task-section-heading">
               <h3><Icon name="plus-circle" size={18} /> Tags</h3>
@@ -1314,7 +1318,7 @@
         </section>
       {:else if detailsTab === 'Activity'}
         <section
-          class="task-inspector-card task-activity"
+          class="task-inspector-section task-activity"
           aria-label="Task activity"
           aria-busy={activityLoading}
         >

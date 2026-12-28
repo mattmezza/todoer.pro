@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { login, write } from './spa-support.js';
 
 async function signIn(page) {
   await page.goto('/signin');
@@ -79,4 +80,79 @@ test('archives and restores a list through JSON mutations', async ({ page }) => 
     .click();
   await expect(banner).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '#archive-this-list' })).toBeVisible();
+});
+
+test('section dragging shows an insertion line and saves the new order', async ({
+  page,
+  browserName,
+}) => {
+  await login(page);
+  const space = await write(page, 'workspaces', { title: 'Order ' + randomUUID() });
+  const list = await write(page, 'lists', {
+    workspace_id: space.id,
+    title: 'Ordered sections',
+  });
+  const first = await write(page, `lists/${list.id}/sections`, {
+    title: 'First section',
+  });
+  const second = await write(page, `lists/${list.id}/sections`, {
+    title: 'Second section',
+  });
+  await page.goto('/lists/' + list.id);
+
+  const grip = page.getByRole('button', {
+    name: 'Drag to reorder section First section',
+  });
+  const from = page.locator(`[data-section-id="${first.id}"]`);
+  const target = page.locator(`[data-section-id="${second.id}"]`);
+  const order = () =>
+    page
+      .locator('.task-section[data-section-title]')
+      .evaluateAll((sections) => sections.map((section) => section.dataset.sectionId));
+  const positions = async () => {
+    await expect(grip).toBeVisible();
+    const source = await grip.boundingBox();
+    const destination = await target.boundingBox();
+    return {
+      start: { x: source.x + source.width / 2, y: source.y + source.height / 2 },
+      end: {
+        x: destination.x + destination.width / 2,
+        y: destination.y + destination.height * 0.8,
+      },
+    };
+  };
+  const { start, end } = await positions();
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 12 });
+  await page.mouse.move(end.x, end.y + 1);
+  await expect(from).toHaveAttribute('data-section-dragging', 'true');
+  await expect(target).toHaveAttribute('data-section-drop', 'after');
+  await expect(target).toHaveCSS('box-shadow', /3px/);
+  await page.mouse.up();
+  await expect.poll(order).toEqual([second.id, first.id]);
+  await page.reload();
+  await expect.poll(order).toEqual([second.id, first.id]);
+
+  await grip.press('ArrowUp');
+  await expect.poll(order).toEqual([first.id, second.id]);
+
+  if (browserName === 'chromium') {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const { start, end } = await positions();
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [start],
+    });
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [end],
+    });
+    await expect(target).toHaveAttribute('data-section-drop', 'after');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(order).toEqual([second.id, first.id]);
+    await expect(target).not.toHaveAttribute('data-section-drop');
+  }
 });

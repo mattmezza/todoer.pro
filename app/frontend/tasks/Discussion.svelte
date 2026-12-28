@@ -315,12 +315,17 @@
 {/snippet}
 
 <section
-  class="task-discussion-card"
+  class="task-discussion"
   data-discussion-fragment
   aria-label="Discussion and attachments"
   aria-busy={loading}
+  hidden={!loading &&
+    !error &&
+    !board?.can_write &&
+    !board?.comments.length &&
+    !board?.files.length}
 >
-  {#if loading || error || board?.can_write || board?.comments.length || board?.files.length}
+  {#if error || board?.comments.length || board?.files.length}
     <div class="task-section-heading">
       <h2><Icon name="comment" size={17} /> Discussion</h2>
     </div>

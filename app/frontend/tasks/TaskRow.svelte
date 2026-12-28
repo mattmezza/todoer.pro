@@ -6,7 +6,7 @@
   import { completionMotion } from './completion-motion.js';
   import TaskMenu from './TaskMenu.svelte';
   import TaskIndicators from '../TaskIndicators.svelte';
-  import { openTask, refresh, appState, toast } from '../state.svelte.js';
+  import { openTask, refresh, appState } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import {
     archiveTask,
@@ -20,7 +20,6 @@
     task: suppliedTask,
     entry,
     canWrite = true,
-    oncomplete,
     onopen,
     onmove,
     onremove,
@@ -81,21 +80,15 @@
     }
   }
 
-  async function complete(value, subtree = false, undo = false) {
-    await perform(async () => {
-      const updated = oncomplete
-        ? await oncomplete(task, value, subtree)
-        : await changeCompletion(
-            { ...task, subtask_count: task.subtask_count ?? entry?.subtask_count },
-            value,
-            subtree,
-            confirmAction,
-          );
-      if (undo && updated)
-        toast(`${value ? 'Completed' : 'Reopened'} · ${task.title}`, () =>
-          changeCompletion(updated, !value, false, confirmAction),
-        );
-    });
+  async function complete(value, subtree = false) {
+    await perform(() =>
+      changeCompletion(
+        { ...task, subtask_count: task.subtask_count ?? entry?.subtask_count },
+        value,
+        subtree,
+        confirmAction,
+      ),
+    );
   }
 
   function edit() {
@@ -151,7 +144,7 @@
     const prefs = appState.session.prefs;
     const swipe = dx < 0 ? prefs.swipe_left : prefs.swipe_right;
     if (swipe === 'archive') perform(() => archiveTask(task));
-    else if (swipe === 'complete') complete(!task.complete, false, true);
+    else if (swipe === 'complete') complete(!task.complete);
   }
 
   function rowClick(event) {
@@ -175,7 +168,7 @@
     if (activation) {
       clearTimeout(activation);
       activation = null;
-      complete(!task.complete, false, true);
+      complete(!task.complete);
       return;
     }
     activation = setTimeout(() => {

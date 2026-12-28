@@ -175,6 +175,12 @@ test('section and list bulk completion sound once per confirmed write', async ({
   await button(dialog, 'Mark all complete').click();
   await expect(row(page, independent.title)).toHaveCount(0);
   await expectNotes(page, [...checkNotes, ...checkNotes]);
+  const toast = page.locator('.spa-toast');
+  await expect(toast).toContainText('Completed 1 task');
+  await button(toast, 'Undo').click();
+  await expect(row(page, independent.title)).toBeVisible();
+  await expect(row(page, parent.title)).toHaveCount(0);
+  await expectNotes(page, [...checkNotes, ...checkNotes, ...reopenNotes]);
 });
 
 test.describe('touch task panel', () => {

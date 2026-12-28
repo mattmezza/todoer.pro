@@ -62,6 +62,11 @@ test('list completion confirms hidden unfinished descendants; cancel and Escape 
   for (const task of [parent, child, grandchild])
     await expect.poll(async () => (await current(task.id)).complete).toBe(true);
   expect(writes).toHaveLength(1);
+  const toast = page.locator('.spa-toast');
+  await expect(toast).toContainText('Completed · Parent');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  for (const task of [parent, child, grandchild])
+    await expect.poll(async () => (await current(task.id)).complete).toBe(false);
 });
 
 test('task detail confirms nested completion and skips confirmation when children are complete', async ({
@@ -134,6 +139,13 @@ test('panel completion updates the list row and section progress without closing
   await expect(button).toHaveAttribute('aria-pressed', 'false');
   await expect(row).not.toHaveClass(/is-complete/);
   await expect(panel.locator(`[data-child-id="${child.id}"]`)).toBeVisible();
+  const toast = page.locator('.spa-toast');
+  await expect(toast).toContainText('Reopened · Panel child');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(progress).toHaveText('100%');
+  await expect(button).toHaveAccessibleName('Reopen Panel parent');
+  await panel.getByRole('button', { name: 'Reopen Panel child' }).click();
+  await expect(progress).toHaveText('0%');
 
   const modal = page.getByRole('dialog', { name: 'Complete sub-tasks?' });
   await expect(rootComplete).toHaveAccessibleName('Complete task');
@@ -249,6 +261,10 @@ test('planning card completion asks before completing unfinished subtasks', asyn
   await expect(modal).toBeVisible();
   await modal.getByRole('button', { name: 'Complete all', exact: true }).click();
   await expect.poll(async () => (await current(child.id)).complete).toBe(true);
+  const toast = page.locator('.spa-toast');
+  await expect(toast).toContainText('Completed · Planning parent');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await current(child.id)).complete).toBe(false);
 });
 
 test('Today shows completion and reopening from the task panel', async ({ page }) => {
@@ -317,6 +333,15 @@ test('swiping a parent task asks before completing its subtree', async ({
   await swipe();
   await modal.getByRole('button', { name: 'Complete all', exact: true }).click();
   await expect.poll(async () => (await current(child.id)).complete).toBe(true);
+  const undo = page.locator('.spa-toast').getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeInViewport();
+  const { x, y, width, height } = await undo.boundingBox();
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: x + width / 2, y: y + height / 2 }],
+  });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(async () => (await current(child.id)).complete).toBe(false);
 });
 
 test('completion and reopening animate once each and respect reduced motion', async ({
@@ -391,4 +416,42 @@ test('a filtered list animates task removal and return when completing from its 
   await expect
     .poll(() => page.evaluate(() => window.feedback.sort()))
     .toEqual(['leaving list', 'preview', 'preview', 'returning to list']);
+});
+
+test('checklist undo preserves already completed tasks and refuses to overwrite a newer edit', async ({
+  page,
+}) => {
+  const { api, capture, current } = await setup(page);
+  const parent = await capture('Checklist');
+  const finished = await capture('Already finished', parent.id);
+  const child = await capture('Still open', parent.id);
+  await api(`/tasks/${finished.id}`, 'PATCH', {
+    revision: finished.revision,
+    complete: true,
+  });
+  await page.goto(`/tasks/${parent.id}`);
+  const control = page.locator('[data-root-complete]');
+  const dialog = page.getByRole('dialog', { name: 'Complete sub-tasks?' });
+  const toast = page.locator('.spa-toast');
+  async function complete() {
+    await control.click();
+    await dialog.getByRole('button', { name: 'Complete all', exact: true }).click();
+    await expect(control).toHaveAttribute('aria-pressed', 'true');
+  }
+  await complete();
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(control).toHaveAttribute('aria-pressed', 'false');
+  expect((await current(finished.id)).complete).toBe(true);
+  expect((await current(child.id)).complete).toBe(false);
+
+  await complete();
+  const changed = await current(child.id);
+  await api(`/tasks/${child.id}`, 'PATCH', {
+    revision: changed.revision,
+    title: 'Edited afterward',
+  });
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(toast).toContainText('Undo would overwrite newer work');
+  expect((await current(parent.id)).complete).toBe(true);
+  expect((await current(child.id)).title).toBe('Edited afterward');
 });

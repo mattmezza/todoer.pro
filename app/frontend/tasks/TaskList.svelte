@@ -1,7 +1,7 @@
 <script>
   import DeferredForm from '../DeferredForm.svelte';
   import EmptyState from '../EmptyState.svelte';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
@@ -10,8 +10,8 @@
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
-  import { applyBulk } from './task-actions.js';
-  import { prepareSound, playCompletion } from './completion-sound.js';
+  import { applyBulk, completionNotice } from './task-actions.js';
+  import { prepareSound } from './completion-sound.js';
   import { completionEnter, completionExit } from './completion-motion.js';
 
   let { listId, canWrite = true, showCompleted = false, onfilter } = $props();
@@ -36,6 +36,10 @@
   let dragTask = $state(null);
   let dropTask = $state(null);
   let dragSection = $state('');
+  let sectionDrop = $state.raw(null);
+  let taskBoard;
+  let sectionPointer;
+  let sectionScrollFrame = 0;
   let touchDrag;
   let path = $derived(`/lists/${encodeURIComponent(listId)}`);
   let sections = $derived(board?.sections || []);
@@ -220,20 +224,110 @@
   }
 
   function orderSection(section, direction) {
-    const target = sections[sections.indexOf(section) + direction];
-    if (target) commitSectionOrder(section.id, target.id, direction > 0);
+    const from = sections.indexOf(section);
+    commitSectionOrder(from, from + direction);
   }
 
-  function commitSectionOrder(id, target, after) {
-    if (id === target) return;
+  function commitSectionOrder(from, to) {
+    if (from < 0 || to < 0 || from === to || to >= sections.length) return;
     run(async () => {
-      const ids = sections.map((section) => section.id).filter((item) => item !== id);
-      ids.splice(ids.indexOf(target) + (after ? 1 : 0), 0, id);
+      const ids = sections.map(({ id }) => id);
+      ids.splice(to, 0, ...ids.splice(from, 1));
       const revision = board.list_revision ?? (await api(path)).revision;
       await api(`${path}/sections/reorder`, 'POST', { revision, ids });
       refresh();
     });
   }
+
+  function findSectionDrop({ clientX: x, clientY: y }) {
+    const target = document
+      .elementFromPoint(x, y)
+      ?.closest('.task-section[data-section-id]');
+    if (!target || !taskBoard.contains(target)) return null;
+    const id = target.dataset.sectionId;
+    const from = sections.findIndex((section) => section.id === dragSection);
+    const at = sections.findIndex((section) => section.id === id);
+    if (from < 0 || at < 0 || from === at) return null;
+    const { top, height } = target.getBoundingClientRect();
+    const after = y >= top + height / 2;
+    const to = at + Number(after) - Number(from < at);
+    return from === to ? null : { id, from, to, edge: after ? 'after' : 'before' };
+  }
+
+  function startSectionDrag(event, id) {
+    if (busy || sectionPointer) {
+      event.preventDefault();
+      return;
+    }
+    dragSection = id;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+    const heading = event.currentTarget.closest('.section-heading');
+    const { left, top } = heading.getBoundingClientRect();
+    event.dataTransfer.setDragImage(heading, event.clientX - left, event.clientY - top);
+  }
+
+  function overSectionDrag(event) {
+    if (!dragSection) return;
+    sectionDrop = findSectionDrop(event);
+    if (sectionDrop) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  function stopSectionDrag() {
+    cancelAnimationFrame(sectionScrollFrame);
+    sectionScrollFrame = 0;
+    sectionPointer = null;
+    dragSection = '';
+    sectionDrop = null;
+  }
+
+  function finishSectionDrop(event) {
+    if (!dragSection) return;
+    event.preventDefault();
+    const point = findSectionDrop(event);
+    stopSectionDrag();
+    if (point) commitSectionOrder(point.from, point.to);
+  }
+
+  function startSectionTouch(event, id) {
+    if (busy || !event.isPrimary || event.pointerType === 'mouse') return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sectionPointer = { id: event.pointerId };
+    dragSection = id;
+  }
+
+  function scrollSectionTouch() {
+    sectionScrollFrame = 0;
+    const height = window.visualViewport?.height || innerHeight;
+    const y = sectionPointer.clientY;
+    const distance = Math.min(0, y - 64) + Math.max(0, y - (height - 110));
+    if (!distance) return;
+    window.scrollBy({
+      top: Math.max(-14, Math.min(14, distance / 4)),
+      behavior: 'instant',
+    });
+    sectionDrop = findSectionDrop(sectionPointer);
+    sectionScrollFrame = requestAnimationFrame(scrollSectionTouch);
+  }
+
+  function moveSectionTouch(event) {
+    if (sectionPointer?.id !== event.pointerId) return;
+    sectionPointer.clientX = event.clientX;
+    sectionPointer.clientY = event.clientY;
+    sectionDrop = findSectionDrop(event);
+    if (!sectionScrollFrame) scrollSectionTouch();
+  }
+
+  function endSectionTouch(event) {
+    if (sectionPointer?.id !== event.pointerId) return;
+    if (event.type === 'pointerup') finishSectionDrop(event);
+    else stopSectionDrag();
+  }
+
+  onDestroy(stopSectionDrag);
 
   function dragStart(event, task) {
     dragTask = task;
@@ -327,8 +421,13 @@
         ))
       )
         return;
-      await applyBulk(preview);
-      if (count) playCompletion(true);
+      const result = await applyBulk(preview);
+      if (count)
+        completionNotice(
+          result.completion_undo,
+          true,
+          `Completed ${count} ${count === 1 ? 'task' : 'tasks'}`,
+        );
       refresh();
     });
   }
@@ -515,7 +614,18 @@
   />
 {/snippet}
 
-<section id="task-list" class="list-board" aria-label="Tasks" aria-busy={loading}>
+<section
+  id="task-list"
+  class="list-board"
+  aria-label="Tasks"
+  aria-busy={loading}
+  bind:this={taskBoard}
+  ondragover={overSectionDrag}
+  ondragleave={(event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) sectionDrop = null;
+  }}
+  ondrop={finishSectionDrop}
+>
   {#if error}<p role="alert">
       {error} <button type="button" onclick={refresh}>Retry</button>
     </p>{/if}
@@ -605,6 +715,8 @@
         class="task-section"
         data-section-id={section.id}
         data-section-title={section.title}
+        data-section-dragging={dragSection === section.id || undefined}
+        data-section-drop={sectionDrop?.id === section.id ? sectionDrop.edge : undefined}
       >
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
@@ -613,35 +725,28 @@
           style:--progress={`${percent(counts)}%`}
           oncontextmenu={(event) => sectionMenus[section.id]?.showAt(event)}
           onkeydown={(event) => sectionMenus[section.id]?.shortcut(event)}
-          ondragover={(event) => {
-            if (dragSection && dragSection !== section.id) event.preventDefault();
-          }}
-          ondrop={(event) => {
-            if (!dragSection) return;
-            event.preventDefault();
-            const box = event.currentTarget.getBoundingClientRect();
-            commitSectionOrder(
-              dragSection,
-              section.id,
-              event.clientY > box.top + box.height / 2,
-            );
-            dragSection = '';
-          }}
         >
           <span class="section-progress-line" aria-hidden="true"></span>
           {#if canWrite}
             <button
               type="button"
               class="section-drag"
-              draggable="true"
+              draggable={!busy}
               aria-label={`Drag to reorder section ${section.title}`}
-              ondragstart={(event) => {
-                event.dataTransfer.setData('text/plain', section.id);
-                dragSection = section.id;
+              title="Drag to reorder or use the up and down arrow keys"
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              onkeydown={(event) => {
+                if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                event.preventDefault();
+                orderSection(section, event.key === 'ArrowUp' ? -1 : 1);
               }}
-              ondragend={() => {
-                dragSection = '';
-              }}
+              ondragstart={(event) => startSectionDrag(event, section.id)}
+              ondragend={stopSectionDrag}
+              onpointerdown={(event) => startSectionTouch(event, section.id)}
+              onpointermove={moveSectionTouch}
+              onpointerup={endSectionTouch}
+              onpointercancel={endSectionTouch}
+              onlostpointercapture={endSectionTouch}
             >
               ⋮⋮
             </button>

@@ -4,7 +4,7 @@
   import { completionMotion } from './tasks/completion-motion.js';
   import TaskMenu from './tasks/TaskMenu.svelte';
   import TaskIndicators from './TaskIndicators.svelte';
-  import { appState, openTask, refresh, toast } from './state.svelte.js';
+  import { appState, openTask, refresh } from './state.svelte.js';
   import {
     changeCompletion,
     taskHref,
@@ -78,20 +78,14 @@
   }
 
   function complete() {
-    write(async () => {
-      const next = !task.complete;
-      const updated = await changeCompletion(
+    write(() =>
+      changeCompletion(
         { ...task, subtask_count: entry.subtask_count },
-        next,
+        !task.complete,
         false,
         confirmAction,
-      );
-      if (updated) {
-        toast(`${next ? 'Completed' : 'Reopened'} · ${task.title}`, () =>
-          changeCompletion(updated, !next, false, confirmAction),
-        );
-      }
-    });
+      ),
+    );
   }
 </script>
 

@@ -643,6 +643,115 @@ impl Store {
         tx.commit()?;
         Ok(updated)
     }
+    pub(crate) fn history_cursor(&self) -> Result<i64, Error> {
+        Ok(self
+            .conn
+            .query_row("SELECT COALESCE(MAX(seq),0) FROM history", [], |r| r.get(0))?)
+    }
+
+    /// Save a completion and retain the history cursor for the entire write.
+    pub(crate) fn update_with_completion_undo(
+        &mut self,
+        actor: &str,
+        id: &str,
+        change: Change,
+    ) -> Result<(Task, Option<i64>), Error> {
+        let mut tx = crate::agent_ops::StoreWrite::new(self)?;
+        let before = task(&tx.conn, id)?;
+        let eligible = change.title.is_none()
+            && change.description.is_none()
+            && change
+                .complete
+                .is_some_and(|complete| complete != before.complete);
+        let updated = tx.update(actor, &before.id, change)?;
+        let undo = if eligible && crate::audit::request_id().is_some() {
+            Some(tx.history_cursor()?)
+        } else {
+            None
+        };
+        tx.commit()?;
+        Ok((updated, undo))
+    }
+
+    /// Undo all completion changes made by one request, including changes to relatives.
+    pub(crate) fn undo_completion(&mut self, actor: &str, cursor: i64) -> Result<(), Error> {
+        let tx = crate::agent_ops::begin_atomic(&mut self.conn)?;
+        let user = actor_identity(&tx, actor)?.0;
+        let request: String = tx
+            .query_row(
+                "SELECT json_extract(event,'$.request_id') FROM history WHERE seq=?1 AND actor=?2",
+                params![cursor, user],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten()
+            .ok_or(Error::NotFound)?;
+        let start: i64 = tx
+            .query_row(
+                "SELECT seq FROM history WHERE seq<?1 AND json_extract(event,'$.request_id') IS NOT ?2 ORDER BY seq DESC LIMIT 1",
+                params![cursor, request],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or(0);
+        let rows: Vec<(Task, Task)> = {
+            let mut query = tx.prepare(
+                "SELECT json_extract(event,'$.task'),before_event FROM history
+                 WHERE seq>?1 AND seq<=?2 AND actor=?3 AND json_extract(event,'$.kind')='update'
+                   AND json_extract(event,'$.task.complete')<>json_extract(before_event,'$.complete')
+                 ORDER BY seq",
+            )?;
+            query
+                .query_map(params![start, cursor, user], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?
+                .map(|row| {
+                    let (after, before) = row?;
+                    let decode = |value: &str| {
+                        serde_json::from_str::<Task>(value)
+                            .map_err(|error| Error::Invalid(error.to_string()))
+                    };
+                    Ok((decode(&after)?, decode(&before)?))
+                })
+                .collect::<Result<_, Error>>()?
+        };
+        if rows.is_empty() {
+            return Err(Error::NotFound);
+        }
+        for (after, before) in &rows {
+            let current = task(&tx, &after.id)?;
+            access_rank(&tx, actor, &current.list_id, 2)?;
+            if current.revision != after.revision {
+                return Err(Error::Conflict(
+                    "A task changed after this action. Undo would overwrite newer work.".into(),
+                ));
+            }
+            tx.execute(
+                "UPDATE tasks SET complete=?1,revision=revision+1 WHERE id=?2",
+                params![before.complete, after.id],
+            )?;
+        }
+        for (after, before) in &rows {
+            let blocked: bool = if before.complete {
+                tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tasks WHERE parent_id=?1 AND deleted_at IS NULL AND complete=0)",
+                    [&after.id],
+                    |row| row.get(0),
+                )?
+            } else if let Some(parent_id) = &after.parent_id {
+                task(&tx, parent_id)?.complete
+            } else {
+                false
+            };
+            if blocked {
+                return Err(Error::Conflict("The checklist changed after this action. Undo would leave it in an inconsistent state.".into()));
+            }
+            event(&tx, &task(&tx, &after.id)?, "undo", actor, Some(after))?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Compensate one update event, never a whole cascade or a newer edit.
     pub fn undo_update(&mut self, actor: &str, seq: i64, revision: i64) -> Result<Task, Error> {
         let tx = crate::agent_ops::begin_atomic(&mut self.conn)?;

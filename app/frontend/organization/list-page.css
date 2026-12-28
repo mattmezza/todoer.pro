@@ -3,9 +3,8 @@
 }
 
 .list-workspace {
-  --list-surface: light-dark(#fff, #0c131f);
-  --list-toolbar: light-dark(#f4f7fb, #111b2b);
-  --list-divider: color-mix(in srgb, var(--line) 78%, var(--list-surface));
+  --list-active: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --list-divider: color-mix(in srgb, var(--line) 78%, transparent);
   max-width: 70rem;
   margin-inline: auto;
   min-width: 0;
@@ -55,26 +54,16 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px 16px;
-  padding: clamp(16px, 3.2cqi, 30px);
-  border: 1px solid color-mix(in srgb, var(--list-accent) 24%, var(--line));
-  border-radius: 20px;
-  background: linear-gradient(
-    114deg,
-    color-mix(in srgb, var(--list-accent) 15%, var(--list-surface)),
-    var(--list-surface) 82%
-  );
+  gap: 8px 14px;
   margin-block-end: clamp(20px, 3.5cqi, 34px);
 }
 
 .list-header .list-header-color {
   display: grid;
   place-items: center;
-  width: clamp(44px, 7cqi, 60px);
-  height: clamp(44px, 7cqi, 60px);
-  border-radius: 15px;
-  border: 1px solid rgb(255 255 255 / 28%);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--list-accent) 24%, transparent);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   color: white;
   font-size: 25px;
   line-height: 1;
@@ -120,9 +109,7 @@
   min-width: 44px;
   min-height: 44px;
   padding-inline: 11px;
-  border: 1px solid var(--list-divider);
   border-radius: 10px;
-  background: var(--list-surface);
   color: var(--muted);
 }
 
@@ -163,7 +150,8 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
-  margin-block-end: 12px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--list-divider);
 }
 
 .list-board-summary h2 {
@@ -188,10 +176,6 @@
 .list-board-filter {
   justify-self: start;
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--list-toolbar);
 }
 
 .list-board-filter button,
@@ -217,9 +201,8 @@
 }
 
 .list-board-filter button[aria-pressed='true'] {
-  background: var(--list-surface);
+  background: var(--list-active);
   color: var(--text);
-  box-shadow: 0 0 0 1px var(--list-divider);
 }
 
 .list-board-filter button[aria-pressed='false']:hover,
@@ -239,21 +222,23 @@
 }
 
 .list-add-section {
-  color: var(--text);
-  background: var(--list-surface);
-  border: 1px solid var(--line);
+  color: var(--muted);
 }
 
 .list-section-add {
   color: var(--accent);
 }
 
-.list-board .task-section,
-.list-board-empty {
+.list-board .task-section {
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--list-surface);
+}
+
+.list-board .task-section[data-section-drop='before'] {
+  box-shadow: inset 0 3px var(--accent);
+}
+
+.list-board .task-section[data-section-drop='after'] {
+  box-shadow: inset 0 -3px var(--accent);
 }
 
 .list-workspace .list-board .task-section:not([data-section-id='']) {
@@ -264,35 +249,24 @@
   display: none;
 }
 
-.list-board
-  .task-section[data-section-id='']
-  > .section-tasks
-  > .task-branch:first-child
-  > .task {
-  border-start-start-radius: 15px;
-  border-start-end-radius: 15px;
-}
-
-.list-board
-  .task-section[data-section-id='']
-  > .section-tasks
-  > .task-branch:last-child
-  > .task {
-  border-end-start-radius: 15px;
-  border-end-end-radius: 15px;
-}
-
 .list-workspace .list-board .section-heading {
-  padding: 6px 9px 6px 6px;
-  gap: 6px;
-  min-height: 56px;
-  border-radius: 15px 15px 0 0;
-  background: var(--list-toolbar);
+  padding: 0 6px 0 0;
+  gap: 4px;
+  min-height: 48px;
+  border-color: var(--list-divider);
 }
 
-.list-board .section-heading:has(.section-collapse:not([open])) {
-  border-radius: 15px;
-  border-bottom-color: transparent;
+.list-workspace .list-board .section-heading > .section-drag {
+  display: grid;
+  place-items: center;
+  padding-inline: 0;
+  width: 32px;
+  border-radius: 8px;
+}
+
+.list-board .section-drag:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--hover);
 }
 
 .list-board .section-heading-copy {
@@ -367,6 +341,14 @@
   margin-inline-start: 0;
 }
 
+.list-board .section-heading > .section-reference {
+  background: transparent;
+}
+
+.list-board .section-reference:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
 .list-board .list-section-description,
 .list-board .list-section-empty {
   margin: 12px 18px;
@@ -397,7 +379,7 @@
   padding: 6px 8px 6px 12px;
   gap: 4px;
   margin: 0;
-  border-radius: 0;
+  border-radius: 8px;
   border-bottom: 0;
 }
 
@@ -406,7 +388,7 @@
 }
 
 .list-workspace .list-board .task-branch > .task.is-selected {
-  background: color-mix(in srgb, var(--accent) 12%, var(--list-surface));
+  background: var(--list-active);
   box-shadow: inset 3px 0 var(--accent);
 }
 
@@ -470,7 +452,7 @@
 }
 
 .list-board .task-tree-toggle:is(:hover, [aria-expanded='true']) {
-  background: var(--list-toolbar);
+  background: var(--hover);
   color: var(--accent);
 }
 
@@ -494,7 +476,7 @@
   padding: 9px;
   margin: 0 0 4px;
   border-radius: 12px;
-  background: var(--list-toolbar);
+  background: var(--list-active);
   color: var(--accent);
 }
 
@@ -566,7 +548,8 @@
   }
 
   .list-workspace .list-board .section-heading > .section-collapse,
-  .list-workspace .list-board .section-collapse > summary {
+  .list-workspace .list-board .section-collapse > summary,
+  .list-workspace .list-board .section-heading > .section-drag {
     width: 44px;
   }
 }
