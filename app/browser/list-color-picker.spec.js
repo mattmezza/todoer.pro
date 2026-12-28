@@ -18,9 +18,12 @@ for (const width of [390, 1280])
       const suggested = (await (await next).json()).color;
       expect(suggested).not.toBe('#4e89f7');
       const form = page.getByRole('dialog');
+      await expect(form.getByLabel('List name')).toBeFocused();
       const color = form.getByLabel('Color', { exact: true });
-      await expect(color).toHaveValue(suggested);
+      await expect(color).toBeHidden();
       await form.getByLabel('List name').fill('Color test');
+      await form.getByText('Customize list', { exact: true }).click();
+      await expect(color).toHaveValue(suggested);
       const purple = button(form, 'Purple');
       await purple.click();
       await expect(purple).toHaveAttribute('aria-pressed', 'true');

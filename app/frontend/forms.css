@@ -36,12 +36,6 @@ body dialog.app-dialog .dialog-heading h2 {
   margin: 0;
   overflow-wrap: anywhere;
 }
-body dialog.app-dialog:has(> .capture-composer) {
-  width: min(650px, calc(100% - 32px));
-}
-body dialog.app-dialog > .capture-composer {
-  margin: 0;
-}
 body dialog.app-dialog:has(.form-actions [aria-busy='true']) .dialog-heading > button {
   cursor: wait;
   opacity: 0.5;
@@ -329,8 +323,7 @@ body .composer .composer-description:focus::placeholder {
   opacity: 0.8;
 }
 @media (max-width: 640px) {
-  body dialog.app-dialog,
-  body dialog.app-dialog:has(> .capture-composer) {
+  body dialog.app-dialog {
     border-radius: 18px;
     padding: 14px;
     width: calc(100% - 16px);

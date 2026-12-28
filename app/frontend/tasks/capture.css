@@ -1,6 +1,21 @@
 .capture-composer {
+  container-type: inline-size;
   min-width: 0;
   margin-block: 12px;
+}
+
+body dialog.app-dialog:has(> .capture-composer) {
+  width: min(620px, calc(100% - 24px));
+  outline: 0;
+}
+
+dialog > form.capture-composer,
+dialog > form.capture-composer:focus-within {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .capture-composer .capture-fields {
@@ -9,8 +24,20 @@
   gap: 6px;
 }
 
+dialog .capture-composer .capture-fields {
+  padding: 5px 0 0;
+}
+
 .capture-composer .composer-title {
   font-weight: 650;
+}
+
+dialog .capture-composer .composer-title {
+  font-size: 21px;
+}
+
+dialog .capture-composer :is(.composer-title, .composer-description):focus-visible {
+  box-shadow: 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .capture-composer .capture-suggestions {
@@ -26,7 +53,6 @@
   text-align: left;
 }
 
-.capture-tools,
 .capture-footer {
   display: flex;
   flex-wrap: wrap;
@@ -35,43 +61,63 @@
 }
 
 .capture-tools {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
   margin-top: 6px;
 }
 
-.capture-tools button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.capture-tools.has-destination {
+  grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr) auto;
 }
 
-.capture-tools > .capture-shortcuts {
-  margin-inline-start: auto;
+.capture-tools button.quiet {
+  justify-content: flex-start;
+  white-space: nowrap;
+  padding-inline: 8px;
 }
 
 .capture-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
+  position: relative;
   min-width: 0;
-  padding-inline-start: 9px;
-  border: 1px solid var(--control-line);
   border-radius: 8px;
   color: var(--muted);
 }
 
-.capture-select select {
-  min-width: 0;
-  max-width: 14rem;
-  min-height: 42px;
-  padding-inline: 0 27px;
-  border: 0;
-  background-color: transparent;
-  color: var(--text);
-  text-overflow: ellipsis;
+.capture-select:hover,
+.capture-select:focus-within {
+  background: var(--hover);
 }
 
-.capture-select .ui-icon,
+.capture-select select {
+  display: block;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 30px 24px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--text);
+  font: 530 14px/1.35 var(--font-sans);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.capture-select .ui-icon {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.capture-select .capture-select-chevron {
+  inset-inline: auto 6px;
+}
+
 .capture-tools .ui-icon {
   flex: none;
 }
@@ -118,6 +164,15 @@
   margin-inline-start: auto;
 }
 
+.capture-composer .capture-footer {
+  background: transparent;
+}
+
+dialog .capture-composer .capture-footer {
+  margin-top: 12px;
+  padding: 12px 0 0;
+}
+
 .capture-repeat {
   display: inline-flex;
   align-items: center;
@@ -127,58 +182,30 @@
   font-size: 13px;
 }
 
-.capture-composer {
-  container-type: inline-size;
-}
-.capture-select:focus-within {
-  border-color: var(--accent);
-  box-shadow: var(--focus-halo);
-}
 .capture-select select:focus-visible {
-  outline: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .capture-select select option {
   background: var(--field);
   color: var(--text);
 }
-@container (max-width: 570px) {
-  .capture-tools {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 42px;
-    gap: 6px;
+@container (max-width: 480px) {
+  .capture-tools.has-destination {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .capture-tools > .capture-select:first-child {
+  .capture-tools.has-destination > .capture-select:first-child {
     grid-column: 1 / -1;
-  }
-  .capture-select select {
-    max-width: 100%;
-    width: 100%;
-    padding-right: 0;
-  }
-  .capture-tools > .capture-shortcuts span {
-    display: none;
-  }
-  .capture-tools > button.quiet.capture-shortcuts {
-    width: 42px;
-    padding-inline: 0;
   }
 }
 
 @container (max-width: 320px) {
-  .capture-tools > .capture-select:first-child {
-    grid-column: 1 / 3;
-  }
-  .capture-tools > .capture-select:first-child ~ .capture-shortcuts {
-    grid-area: 1 / 3;
-  }
-  .capture-tools > .capture-select:first-child ~ .capture-select {
-    grid-column: 2 / -1;
-  }
-  .capture-tools > .capture-select:not(:first-child) .ui-icon {
+  .capture-tools > .capture-shortcuts span {
     display: none;
   }
-  .capture-tools > button.secondary {
-    padding-inline: 8px;
+  .capture-tools > .capture-shortcuts {
+    width: 44px;
+    justify-content: center;
   }
 }
 
@@ -193,9 +220,12 @@
   }
 }
 
-/* Leave the controls in place when the first shortcut is recognised. */
 body .composer-body:has(.notation) .composer-description {
   min-height: 1.55em;
+}
+
+dialog .capture-composer .notation:empty {
+  min-height: 0;
 }
 .notation,
 .notation-values,

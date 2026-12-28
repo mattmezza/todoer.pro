@@ -408,7 +408,7 @@
       {busy}
       overrides={{ priority, due, planned }}
     />
-    <div class="capture-tools">
+    <div class="capture-tools" class:has-destination={canChooseDestination}>
       {#if canChooseDestination}
         <label class="capture-select">
           <Icon name="inbox" size={16} />
@@ -425,12 +425,13 @@
               </option>
             {/each}
           </select>
+          <Icon name="chevron-down" size={14} class="capture-select-chevron" />
         </label>
       {/if}
 
       <button
         type="button"
-        class="secondary"
+        class="quiet capture-dates-toggle"
         aria-expanded={extra === 'dates'}
         aria-controls={`${uid}-dates`}
         onclick={() => (extra = extra === 'dates' ? '' : 'dates')}
@@ -446,6 +447,7 @@
             <option value={String(value)}>P{value} · {name}</option>
           {/each}
         </select>
+        <Icon name="chevron-down" size={14} class="capture-select-chevron" />
       </label>
       <button
         type="button"
@@ -456,7 +458,7 @@
         aria-controls={`${uid}-shortcuts`}
         onclick={() => (extra = extra === 'shortcuts' ? '' : 'shortcuts')}
       >
-        <Icon name="info" size={17} /> <span>Shortcuts</span>
+        <Icon name="keyboard" size={17} /> <span>Shortcuts</span>
       </button>
     </div>
     <div
