@@ -490,16 +490,6 @@ async fn notification_form(
         inbox_due: form.contains_key("inbox_due"),
         inbox_reminders: form.contains_key("inbox_reminders"),
         inbox_updates: form.contains_key("inbox_updates"),
-        timezone: current.timezone,
-        week_start: current.week_start,
-        fun_animations: current.fun_animations,
-        fun_animation: current.fun_animation,
-        font: current.font,
-        theme: current.theme,
-        show_favorites: current.show_favorites,
-        swipe_left: current.swipe_left,
-        swipe_right: current.swipe_right,
-        collapsed_sections: current.collapsed_sections,
         email_opt_in: form.contains_key("email_opt_in"),
         quiet_start: nonempty("quiet_start"),
         quiet_end: nonempty("quiet_end"),
@@ -520,6 +510,7 @@ async fn notification_form(
                     .map(str::to_owned)
             })
             .collect(),
+        ..current
     };
     s.run(move |db| db.set_notification_preferences(&a, prefs))
         .await?;

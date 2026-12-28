@@ -18,6 +18,10 @@ pub struct Preferences {
     pub fun_animation: String,
     pub font: String,
     pub theme: String,
+    pub corner_radius: String,
+    pub completion_sound: String,
+    pub reopening_sound: String,
+    pub auto_settle_completed: bool,
     pub show_favorites: bool,
     pub swipe_left: String,
     pub swipe_right: String,
@@ -46,6 +50,10 @@ impl Default for Preferences {
             fun_animation: "tasks".into(),
             font: "geist".into(),
             theme: "system".into(),
+            corner_radius: "medium".into(),
+            completion_sound: "chime".into(),
+            reopening_sound: "chime".into(),
+            auto_settle_completed: true,
             show_favorites: true,
             swipe_left: "archive".into(),
             swipe_right: "complete".into(),
@@ -165,6 +173,18 @@ impl Store {
         }
         if !matches!(value.theme.as_str(), "system" | "light" | "dark") {
             return Err(invalid("Unknown appearance theme"));
+        }
+        if !matches!(
+            value.corner_radius.as_str(),
+            "none" | "small" | "medium" | "large"
+        ) {
+            return Err(invalid("Unknown corner radius"));
+        }
+        if [&value.completion_sound, &value.reopening_sound]
+            .iter()
+            .any(|sound| !matches!(sound.as_str(), "chime" | "bubble" | "wood" | "glass"))
+        {
+            return Err(invalid("Unknown task sound"));
         }
         if [&value.swipe_left, &value.swipe_right]
             .iter()

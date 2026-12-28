@@ -134,7 +134,9 @@ impl Store {
             ));
         }
         let user = actor_identity(&self.conn, actor)?.0;
-        let mut query = self.conn.prepare("SELECT t.id,t.reference,t.list_id,t.parent_id,t.title,t.description,t.complete,t.revision,t.position FROM inbox_entries i JOIN tasks t ON t.id=i.task_id JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1 JOIN lists l ON l.id=t.list_id WHERE i.user_id=?2 AND i.settled_at IS NULL AND t.parent_id IS NULL AND t.deleted_at IS NULL AND l.archived=0 AND (?3 IS NULL OR i.created_at<?3 OR (i.created_at=?3 AND i.rowid<?4)) ORDER BY i.created_at DESC,i.rowid DESC LIMIT ?5")?;
+        // Keep automatic settlement reversible through task completion, independent of manual settlement.
+        let auto_settle = self.notification_preferences(&user)?.auto_settle_completed;
+        let mut query = self.conn.prepare("SELECT t.id,t.reference,t.list_id,t.parent_id,t.title,t.description,t.complete,t.revision,t.position FROM inbox_entries i JOIN tasks t ON t.id=i.task_id JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1 JOIN lists l ON l.id=t.list_id WHERE i.user_id=?2 AND i.settled_at IS NULL AND (NOT ?6 OR NOT t.complete) AND t.parent_id IS NULL AND t.deleted_at IS NULL AND l.archived=0 AND (?3 IS NULL OR i.created_at<?3 OR (i.created_at=?3 AND i.rowid<?4)) ORDER BY i.created_at DESC,i.rowid DESC LIMIT ?5")?;
         let mut tasks = query
             .query_map(
                 params![
@@ -142,7 +144,8 @@ impl Store {
                     user,
                     before.map(|v| v.0),
                     before.map(|v| v.1),
-                    limit as i64 + 1
+                    limit as i64 + 1,
+                    auto_settle,
                 ],
                 task_row,
             )?
@@ -200,9 +203,16 @@ impl Store {
         if let Some(id) = list {
             access_rank(&self.conn, actor, id, 1)?;
         }
-        let mut query = self.conn.prepare("SELECT t.id,t.reference,t.list_id,t.parent_id,t.title,t.description,t.complete,t.revision,t.position FROM tasks t JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1 JOIN lists l ON l.id=t.list_id WHERE t.deleted_at IS NULL AND l.archived=0 AND (?2 IS NULL OR t.list_id=?2) AND (?5 IS NULL OR (t.parent_id IS NULL AND EXISTS(SELECT 1 FROM inbox_entries i WHERE i.user_id=?5 AND i.task_id=t.id AND i.settled_at IS NULL))) AND (?3 IS NULL OR (json_extract((SELECT document FROM task_schedule WHERE task_id=t.id),'$.planned.date') BETWEEN date(?3,'-2 days') AND coalesce(date(?4,'+2 days'),?4))) ORDER BY CASE WHEN ?5 IS NOT NULL THEN (SELECT created_at FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,CASE WHEN ?5 IS NOT NULL THEN (SELECT rowid FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,t.position,t.id LIMIT 10001")?;
+        let auto_settle = match inbox_user {
+            Some(user) => self.notification_preferences(user)?.auto_settle_completed,
+            None => false,
+        };
+        let mut query = self.conn.prepare("SELECT t.id,t.reference,t.list_id,t.parent_id,t.title,t.description,t.complete,t.revision,t.position FROM tasks t JOIN actor_list_access a ON a.list_id=t.list_id AND a.actor_id=?1 JOIN lists l ON l.id=t.list_id WHERE t.deleted_at IS NULL AND l.archived=0 AND (?2 IS NULL OR t.list_id=?2) AND (?5 IS NULL OR ((NOT ?6 OR NOT t.complete) AND t.parent_id IS NULL AND EXISTS(SELECT 1 FROM inbox_entries i WHERE i.user_id=?5 AND i.task_id=t.id AND i.settled_at IS NULL))) AND (?3 IS NULL OR (json_extract((SELECT document FROM task_schedule WHERE task_id=t.id),'$.planned.date') BETWEEN date(?3,'-2 days') AND coalesce(date(?4,'+2 days'),?4))) ORDER BY CASE WHEN ?5 IS NOT NULL THEN (SELECT created_at FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,CASE WHEN ?5 IS NOT NULL THEN (SELECT rowid FROM inbox_entries WHERE user_id=?5 AND task_id=t.id) END DESC,t.position,t.id LIMIT 10001")?;
         let tasks = query
-            .query_map(params![actor, list, from, to, inbox_user], task_row)?
+            .query_map(
+                params![actor, list, from, to, inbox_user, auto_settle],
+                task_row,
+            )?
             .collect::<Result<Vec<_>, _>>()?;
         if tasks.len() > 10000 {
             return Err(Error::Invalid(
@@ -440,6 +450,64 @@ mod tests {
         )
         .unwrap()
         .remove(0)
+    }
+    #[test]
+    fn inbox_auto_settlement_follows_completion_and_preserves_manual_settlement() {
+        use crate::core::Change;
+
+        let mut s = setup();
+        let task = capture(&mut s);
+        let check_inbox = |store: &Store, visible: bool| {
+            let present = |entries: Vec<PlanEntry>| entries.iter().any(|e| e.task.id == task.id);
+            assert_eq!(present(store.intake_tasks("dev").unwrap()), visible);
+            assert_eq!(
+                present(store.inbox_page("dev", None, 10).unwrap().0),
+                visible
+            );
+        };
+        let set_complete = |store: &mut Store, revision, complete| {
+            store
+                .update(
+                    "dev",
+                    &task.id,
+                    Change {
+                        revision,
+                        complete: Some(complete),
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+        };
+
+        check_inbox(&s, true);
+        let completed = set_complete(&mut s, task.revision, true);
+        check_inbox(&s, false);
+        assert!(
+            s.tasks("dev", &task.list_id)
+                .unwrap()
+                .iter()
+                .any(|t| t.id == task.id && t.complete)
+        );
+
+        let mut prefs = s.notification_preferences("dev").unwrap();
+        prefs.auto_settle_completed = false;
+        s.set_notification_preferences("dev", prefs.clone())
+            .unwrap();
+        check_inbox(&s, true);
+        let reopened = set_complete(&mut s, completed.revision, false);
+        let completed = set_complete(&mut s, reopened.revision, true);
+        check_inbox(&s, true);
+
+        prefs.auto_settle_completed = true;
+        s.set_notification_preferences("dev", prefs).unwrap();
+        check_inbox(&s, false);
+        let reopened = set_complete(&mut s, completed.revision, false);
+        check_inbox(&s, true);
+
+        s.set_inbox_settled("dev", &task.id, true).unwrap();
+        let completed = set_complete(&mut s, reopened.revision, true);
+        set_complete(&mut s, completed.revision, false);
+        check_inbox(&s, false);
     }
     #[test]
     fn inbox_pages_are_stable_for_shared_timestamps_and_live_changes() {
