@@ -2805,24 +2805,6 @@ button[aria-label$='actions']:is(:hover, :focus-visible) {
   box-shadow: -1px 0 light-dark(#c8d3e2, transparent);
   animation: planning-dock-in 140ms ease-out;
 }
-.planning-detail-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 20px;
-  background: var(--task-panel-surface);
-  font-size: 14px;
-}
-.planning-detail-toolbar strong {
-  margin-right: auto;
-}
-.planning-detail-toolbar a {
-  color: light-dark(#475569, #8192a8);
-  font-size: 13px;
-}
 .planning-detail-content {
   padding: 4px 20px 32px;
 }
@@ -3914,26 +3896,6 @@ form[data-space-edit-form][hidden],
 .workbench-task.is-selected {
   background: var(--selection);
 }
-.planning-detail-toolbar {
-  justify-content: flex-end;
-  padding: 10px 16px 0;
-}
-.planning-detail-toolbar .planning-detail-open-page {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  color: var(--muted);
-}
-.planning-detail-toolbar .planning-detail-open-page:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.planning-detail-open-page .ui-icon {
-  width: 16px;
-  height: 16px;
-}
 .planning-detail-content .task-page-heading {
   flex-wrap: nowrap;
   align-items: center;
@@ -3954,8 +3916,6 @@ form[data-space-edit-form][hidden],
 .planning-detail-content
   :is(
     .breadcrumbs,
-    .task-context-menu,
-    .entity-reference,
     .task-settings-dock-toggle,
     .task-priority-summary,
     .task-files-empty
@@ -6674,61 +6634,6 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
     min-width: 0;
   }
 }
-/* The task preview uses the same actions and editor as the full task page. */
-.planning-detail-toolbar {
-  justify-content: flex-start;
-}
-.planning-detail-content .task-page {
-  padding-top: 0;
-}
-.panel-heading-tools {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px;
-  margin: -36px 0 12px;
-}
-.planning-detail-content .panel-heading-tools :is(.task-context-menu, .entity-reference) {
-  display: block !important;
-}
-.panel-heading-tools .planning-detail-open-page {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  color: var(--muted);
-  border-radius: 8px;
-}
-.panel-heading-tools .planning-detail-open-page:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.panel-heading-tools .planning-detail-open-page .ui-icon {
-  width: 18px;
-  height: 18px;
-}
-.panel-priority-picker {
-  position: relative;
-}
-.panel-priority-picker summary {
-  cursor: pointer;
-  padding: 4px 10px;
-  border-radius: 16px;
-  background: var(--hover);
-  list-style: none;
-}
-.panel-priority-picker summary::-webkit-details-marker {
-  display: none;
-}
-.panel-priority-picker summary[data-priority='0'] {
-  color: light-dark(#a61d2d, #ff6b6b);
-}
-.panel-priority-picker summary[data-priority='1'] {
-  color: light-dark(#92400e, #e7a93f);
-}
-.panel-priority-picker summary[data-priority='2'] {
-  color: light-dark(#1d4ed8, #78aaff);
-}
 @media (max-width: 640px) {
   .fun-task-stack {
     display: none;
@@ -7002,32 +6907,6 @@ button.entity-reference:is(:hover, :focus-visible) {
 .planning-detail-content .task-page {
   padding: 0 0 0 44px;
 }
-.planning-detail-content .planning-detail-toolbar {
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 8px 0 8px;
-}
-.planning-detail-content .panel-heading-tools {
-  justify-content: flex-end;
-  margin: 0;
-}
-.planning-detail-content .panel-priority-picker summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  background: transparent;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.planning-detail-content .panel-priority-picker summary:hover {
-  background: var(--hover);
-}
-.planning-detail-content .panel-priority-picker summary .ui-icon {
-  width: 16px;
-  height: 16px;
-}
 .planning-detail-content .task-page [data-discussion-fragment] {
   border-top: 1px solid var(--line);
   padding-top: 16px;
@@ -7038,64 +6917,6 @@ button.entity-reference:is(:hover, :focus-visible) {
   font-size: clamp(24px, 2.2vw, 32px);
 }
 
-/* The compact panel keeps its reference and actions on one row. */
-.planning-detail-content .planning-detail-toolbar {
-  justify-content: space-between;
-  margin-left: -44px;
-  margin-bottom: 16px;
-}
-.planning-detail-content .planning-detail-toolbar > .entity-reference {
-  display: block !important;
-}
-.planning-detail-content .panel-heading-tools {
-  flex: none;
-  align-items: center;
-}
-.planning-detail-content .panel-heading-tools .task-context-menu {
-  margin: 0;
-}
-.planning-detail-content .panel-priority-picker summary {
-  min-width: 34px;
-  min-height: 32px;
-  justify-content: center;
-  padding: 4px 8px;
-  background: var(--hover);
-  border-radius: 8px;
-}
-.planning-detail-content .panel-priority-picker summary[data-priority='0'] {
-  color: var(--task-priority-color);
-  background: rgb(239 68 68 / 0.14);
-}
-.planning-detail-content .panel-priority-picker summary[data-priority='1'] {
-  color: var(--task-priority-color);
-  background: rgb(245 158 11 / 0.14);
-}
-.planning-detail-content .panel-priority-picker summary[data-priority='2'] {
-  color: var(--task-priority-color);
-  background: rgb(96 165 250 / 0.14);
-}
-.planning-detail-content .panel-priority-picker summary[data-priority='3'] {
-  color: var(--task-priority-color);
-}
-.planning-detail-dismiss {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  padding: 8px;
-  border-radius: 8px;
-  color: var(--muted);
-  cursor: pointer;
-}
-.planning-detail-dismiss:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.planning-detail-dismiss .ui-icon {
-  width: 20px;
-  height: 20px;
-}
 .workbench-heading:has(.planning-detail-dismiss) {
   gap: 8px;
 }
@@ -7497,8 +7318,7 @@ body:has(#main.navigation-pending)
 .priority-option[data-priority='4'] .ui-icon,
 .planning-priority-filters button[data-priority='4'],
 .inbox-priority[data-priority='4'],
-.planning-reprio button[data-priority='4'],
-.panel-priority-picker summary[data-priority='4'] {
+.planning-reprio button[data-priority='4'] {
   color: var(--muted);
 }
 .task-page[data-priority='4'] .task-page-complete::before {
@@ -7586,9 +7406,6 @@ body form.entry-form > label.sr-only {
   }
   .planning-detail-content .task-page-heading {
     margin-left: 44px;
-  }
-  .planning-detail-content .planning-detail-toolbar {
-    margin-left: 0;
   }
 }
 

@@ -525,8 +525,106 @@
     title="Copy task reference"
     onclick={() => copy(taskReference(task), 'Task reference copied.')}
   >
-    {taskReference(task)}
+    <span>{taskReference(task)}</span>
+    {#if panel}<Icon name="copy" size={14} />{/if}
   </button>
+{/snippet}
+
+{#snippet taskHeading()}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="task-page-heading"
+    oncontextmenu={(event) => menu?.showAt(event)}
+    onkeydown={(event) => menu?.shortcut(event)}
+  >
+    <button
+      type="button"
+      class="task-page-complete"
+      data-root-complete
+      aria-label={task.complete ? 'Reopen task' : 'Complete task'}
+      aria-pressed={task.complete}
+      disabled={!canWrite || busy}
+      onclick={() => changeRootCompletion(!task.complete)}
+    >
+      {#if task.complete}<Icon name="check" size={14} />{/if}
+    </button>
+    <h1>
+      <button
+        type="button"
+        class="task-title-display"
+        bind:this={titleButton}
+        data-edit-title
+        disabled={!canWrite}
+        onclick={() => openEditor()}
+        oncontextmenu={(event) => {
+          if (!canWrite) return;
+          event.preventDefault();
+          openEditor();
+        }}
+      >
+        {task.title}
+      </button>
+    </h1>
+    {#if !panel}
+      {@render reference()}
+      <button
+        type="button"
+        class="task-details-toggle"
+        data-open-advanced
+        aria-label="Task details"
+        aria-expanded={Boolean(detailsTab)}
+        bind:this={settingsToggle}
+        onclick={() => (detailsTab ? closeDetails() : planning())}
+      >
+        <Icon name="panel" size={18} />
+      </button>
+      {@render actions()}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet completionStatus()}
+  <button
+    type="button"
+    class="task-completion-label"
+    onclick={() => (detailsTab = 'Activity')}
+  >
+    Completed · View activity
+  </button>
+{/snippet}
+
+{#snippet priorityPicker()}
+  <Menu
+    class="panel-priority-picker"
+    triggerClass="task-priority-toggle"
+    label="Change priority"
+    data-priority={priority ?? ''}
+  >
+    {#snippet trigger()}
+      <Icon name="flag" size={15} />
+      {priority == null ? 'Priority' : `P${priority} · ${priorityNames[priority]}`}
+      <Icon name="chevron-down" size={12} />
+    {/snippet}
+    {#each priorityNames as name, index (name)}
+      <button
+        type="button"
+        disabled={!canWrite || busy}
+        aria-pressed={priority === index}
+        data-priority={index}
+        onclick={() => setPriority(index)}
+      >
+        <Icon name="flag" /> P{index} · {name}
+      </button>
+    {/each}
+    {#if canWrite && priority != null}
+      <button type="button" disabled={busy} onclick={() => setPriority(null)}>
+        <Icon name="minus" /> Clear priority
+      </button>
+    {/if}
+    <button type="button" onclick={() => planning()}>
+      <Icon name="calendar" /> Edit planning…
+    </button>
+  </Menu>
 {/snippet}
 
 {#snippet subtasksShortcut()}
@@ -692,64 +790,29 @@
           </span>
         </nav>
       {/if}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="task-page-heading"
-        oncontextmenu={(event) => menu?.showAt(event)}
-        onkeydown={(event) => menu?.shortcut(event)}
-      >
-        <button
-          type="button"
-          class="task-page-complete"
-          data-root-complete
-          aria-label={task.complete ? 'Reopen task' : 'Complete task'}
-          aria-pressed={task.complete}
-          disabled={!canWrite || busy}
-          onclick={() => changeRootCompletion(!task.complete)}
-        >
-          {#if task.complete}<Icon name="check" size={14} />{/if}
-        </button>
-        <h1>
-          <button
-            type="button"
-            class="task-title-display"
-            bind:this={titleButton}
-            data-edit-title
-            disabled={!canWrite}
-            onclick={() => openEditor()}
-            oncontextmenu={(event) => {
-              if (!canWrite) return;
-              event.preventDefault();
-              openEditor();
-            }}
-          >
-            {task.title}
-          </button>
-        </h1>
-        {#if !panel}
-          {@render reference()}
-          <button
-            type="button"
-            class="task-details-toggle"
-            data-open-advanced
-            aria-label="Task details"
-            aria-expanded={Boolean(detailsTab)}
-            bind:this={settingsToggle}
-            onclick={() => (detailsTab ? closeDetails() : planning())}
-          >
-            <Icon name="panel" size={18} />
-          </button>
-          {@render actions()}
-        {/if}
-      </div>
-      {#if task.complete}
-        <button
-          type="button"
-          class="task-completion-label"
-          onclick={() => (detailsTab = 'Activity')}
-        >
-          Completed · View activity
-        </button>
+      {#if panel}
+        <header class="task-panel-intro">
+          {#if parent}
+            <nav class="task-panel-navigation" aria-label="Task hierarchy">
+              <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
+                <Icon name="back" size={15} />
+                <span>Parent</span>
+                <strong>{parent.title || parent.public_reference}</strong>
+              </a>
+            </nav>
+          {/if}
+          {@render taskHeading()}
+          {#if schedule || children.length || task.complete}
+            <div class="task-panel-meta">
+              {#if schedule}{@render priorityPicker()}{/if}
+              {#if task.complete}{@render completionStatus()}{/if}
+              {#if children.length}{@render subtasksShortcut()}{/if}
+            </div>
+          {/if}
+        </header>
+      {:else}
+        {@render taskHeading()}
+        {#if task.complete}{@render completionStatus()}{/if}
       {/if}
       {#if panel && schedule && !editing}
         <div
@@ -1159,62 +1222,18 @@
     {#snippet header()}
       {#if task}
         {@render reference()}
-        {#if !parent && children.length}{@render subtasksShortcut()}{/if}
         <div class="panel-heading-tools">
-          {#if schedule}
-            <Menu
-              class="panel-priority-picker"
-              triggerClass="task-priority-toggle"
-              label="Change priority"
-              data-priority={priority ?? ''}
-            >
-              {#snippet trigger()}
-                <Icon name="flag" size={15} />
-                {priority == null ? 'Priority' : `P${priority}`}
-              {/snippet}
-              {#each priorityNames as name, index (name)}
-                <button
-                  type="button"
-                  disabled={!canWrite || busy}
-                  aria-pressed={priority === index}
-                  data-priority={index}
-                  onclick={() => setPriority(index)}
-                >
-                  <Icon name="flag" /> P{index} · {name}
-                </button>
-              {/each}
-              {#if canWrite && priority != null}
-                <button type="button" disabled={busy} onclick={() => setPriority(null)}>
-                  <Icon name="minus" /> Clear priority
-                </button>
-              {/if}
-              <button type="button" onclick={() => planning()}>
-                <Icon name="calendar" /> Edit planning…
-              </button>
-            </Menu>
-          {/if}
           <a
             href={taskHref(task)}
             class="planning-detail-open-page"
             aria-label="Open full task"
             title="Open full task"
           >
-            <Icon name="open" size={18} />
+            <Icon name="open" size={16} />
+            <span>Open</span>
           </a>
           {@render actions()}
         </div>
-      {/if}
-    {/snippet}
-    {#snippet navigation()}
-      {#if task && parent}
-        <nav class="task-panel-navigation" aria-label="Task hierarchy">
-          <a href={taskHref(parent)} onclick={openParent} title={parent.title}>
-            <Icon name="back" size={15} />
-            <span>Parent</span>
-            <strong>{parent.title || parent.public_reference}</strong>
-          </a>
-          {#if children.length}{@render subtasksShortcut()}{/if}
-        </nav>
       {/if}
     {/snippet}
     {@render content()}

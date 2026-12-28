@@ -147,7 +147,7 @@
   scroll-padding-block-start: calc(72px + env(safe-area-inset-top));
 }
 
-.task-panel.planning-detail-panel:has(.task-panel-navigation, .task-detail-tabs) {
+.task-panel.task-settings-docked:has(.task-detail-tabs) {
   scroll-padding-block-start: calc(130px + env(safe-area-inset-top));
 }
 
@@ -164,66 +164,130 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 0 var(--task-panel-gutter);
+  padding-inline: var(--task-panel-gutter);
   background: var(--task-panel-surface);
   border-bottom: 1px solid var(--task-panel-line);
   touch-action: pan-y;
 }
 
-.task-panel .task-panel-header .planning-detail-toolbar {
-  position: static;
-  gap: 5px;
-  min-height: 62px;
-  margin: 0;
-  padding: 8px 0;
+.task-panel-header .planning-detail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 60px;
+  padding-block: 8px;
 }
 
-.task-panel .task-panel-header .panel-heading-tools {
-  margin-inline-start: auto;
-  gap: 4px;
+.task-panel-header .panel-heading-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--task-panel-line);
+  border-radius: 12px;
+  background: var(--task-panel-card);
 }
 
-.task-panel .planning-detail-toolbar > .entity-reference {
-  margin: 0 auto 0 0;
+.task-panel-header .entity-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-end: auto;
   min-width: 0;
-  padding: 6px 9px;
+  min-height: 34px;
+  padding-inline: 9px;
   border: 1px solid var(--task-panel-line);
   border-radius: 8px;
+  background: transparent;
+}
+
+.task-panel-header .entity-reference > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-panel-header .ui-icon {
+  flex: none;
+}
+
+.task-panel-header :is(.planning-detail-dismiss, .planning-detail-open-page),
+.task-panel-header .task-actions > .menu-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.task-panel-header .planning-detail-open-page {
+  gap: 6px;
+  padding-inline: 9px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.task-panel-header .planning-detail-dismiss {
+  margin-inline-start: 2px;
   background: var(--task-panel-card);
+  border: 1px solid var(--task-panel-line);
+}
+
+.task-panel-header
+  :is(
+    .entity-reference,
+    .planning-detail-dismiss,
+    .planning-detail-open-page,
+    .menu-trigger
+  ):is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: var(--hover);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.task-panel-intro {
+  margin-inline: calc(-1 * var(--task-panel-gutter));
+  padding: 16px var(--task-panel-gutter) 14px;
+  border-bottom: 1px solid var(--task-panel-line);
+  background: linear-gradient(
+    115deg,
+    light-dark(#eaf1fb, #13223a),
+    var(--task-panel-surface) 85%
+  );
+}
+
+.task-panel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-block-start: 6px;
+  margin-inline-start: 48px;
+}
+
+.task-panel .task-priority-toggle,
+.task-panel-subtasks,
+.task-panel-meta .task-completion-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 7px;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
-}
-
-.task-panel .task-panel-header :is(.planning-detail-dismiss, .planning-detail-open-page),
-.task-panel .panel-heading-tools .task-actions .menu-trigger {
-  display: grid;
-  width: 40px;
-  min-height: 40px;
-  place-items: center;
-  border-radius: 9px;
-  color: var(--muted);
-}
-
-.task-panel
-  .task-panel-header
-  :is(.planning-detail-dismiss, .planning-detail-open-page):hover,
-.task-panel .panel-heading-tools .task-actions .menu-trigger:hover {
-  background: var(--hover);
-  color: var(--accent);
+  font-weight: 550;
 }
 
 .task-panel .task-priority-toggle {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 36px;
-  padding: 4px 8px;
-  border-radius: 9px;
-  color: var(--muted);
-  background: var(--hover);
-  font-size: 13px;
-  font-weight: 650;
+  border: 1px solid var(--task-panel-line);
+  background: var(--task-panel-card);
 }
 
 .task-panel .task-priority-toggle[data-priority='0'] {
@@ -241,32 +305,30 @@
   background: rgb(96 165 250 / 0.14);
 }
 
-.task-panel-navigation {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  padding-block-end: 8px;
-  font-size: 13px;
+.task-panel .task-priority-toggle:is(:hover, [aria-expanded='true']) {
+  border-color: currentColor;
 }
 
-.task-panel-navigation a,
-.task-panel-subtasks {
+.task-panel-navigation {
   display: flex;
+  margin-block-end: 4px;
+}
+
+.task-panel-navigation a {
+  display: inline-flex;
   align-items: center;
   min-width: 0;
-  min-height: 34px;
+  min-height: 32px;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: 8px;
+  padding-inline: 8px;
+  border-radius: 7px;
   color: var(--muted);
   font-size: 13px;
-  white-space: nowrap;
 }
 
 .task-panel-navigation a:hover,
-.task-panel-subtasks:hover {
+.task-panel-subtasks:hover,
+.task-panel-meta .task-completion-label:hover {
   background: var(--hover);
   color: var(--text);
 }
@@ -277,20 +339,16 @@
   color: var(--accent);
 }
 
-.task-panel-navigation > a > strong,
+.task-panel-navigation strong,
 .task-dock-heading > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.task-panel-navigation > a > strong {
+.task-panel-navigation strong {
   color: var(--text);
   font-weight: 550;
-}
-
-.task-panel-subtasks {
-  flex: none;
 }
 
 .task-dock-heading {
@@ -311,13 +369,21 @@
 }
 
 .task-panel > .planning-detail-content > :is(.task-page, [role='alert']) {
-  padding: 18px var(--task-panel-gutter) 0;
+  padding: 0 var(--task-panel-gutter);
+}
+
+.task-panel > .planning-detail-content > [role='alert'] {
+  padding-block-start: 18px;
 }
 
 .task-panel .task-page .task-page-heading {
   align-items: start;
   gap: 8px;
   margin: 0;
+}
+
+.task-panel .task-page[data-edit-mode] .task-page-heading {
+  display: none;
 }
 
 .task-panel .task-page .task-page-heading > .task-page-complete {
@@ -331,12 +397,22 @@
 
 .task-panel .task-page .task-page-heading h1 {
   min-width: 0;
-  padding-block: 4px;
-  font-size: clamp(22px, 2.3vw, 28px);
-  line-height: 1.22;
+  padding-block: 2px;
+  color: light-dark(#15233b, #eef4ff);
+  font-size: clamp(25px, 2.6vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
 }
 
-.task-panel .task-page .task-title-display:not(:hover, :focus-visible),
+.task-panel .task-page .task-title-display:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+.task-panel .task-page.is-complete .task-title-display {
+  color: var(--muted);
+}
+
 .task-panel .task-page .task-page-child .task-title:not(:hover, :focus-visible) {
   color: var(--text);
 }
@@ -548,19 +624,8 @@
 }
 
 @media (max-width: 425px) {
-  .task-panel .task-panel-header .planning-detail-toolbar:has(> .task-panel-subtasks) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-
-  .task-panel .planning-detail-toolbar > .task-panel-subtasks {
-    grid-column: 2 / -1;
-    grid-row: 2;
-    justify-self: end;
-  }
-
-  .task-panel.planning-detail-panel:has(.planning-detail-toolbar > .task-panel-subtasks) {
-    scroll-padding-block-start: calc(120px + env(safe-area-inset-top));
+  .task-panel-header .planning-detail-open-page > span {
+    display: none;
   }
 
   .task-planning-quick > .task-property:nth-child(3) {
@@ -665,15 +730,15 @@
     width: 100%;
   }
 
-  .task-panel .task-panel-header .planning-detail-toolbar {
+  .task-panel-header .planning-detail-toolbar {
     padding-block-start: max(8px, env(safe-area-inset-top));
   }
 
-  .task-panel
-    .task-panel-header
-    :is(.planning-detail-dismiss, .planning-detail-open-page),
-  .task-panel .panel-heading-tools .task-actions .menu-trigger {
-    width: 44px;
+  .task-panel-header
+    :is(.entity-reference, .planning-detail-dismiss, .planning-detail-open-page),
+  .task-panel-header .task-actions > .menu-trigger,
+  .task-panel-meta .task-completion-label {
+    min-width: 44px;
     min-height: 44px;
   }
 
@@ -681,6 +746,10 @@
     flex-basis: 44px;
     width: 44px;
     height: 44px;
+  }
+
+  .task-panel-meta {
+    margin-inline-start: 52px;
   }
 
   .task-panel .task-priority-toggle,
