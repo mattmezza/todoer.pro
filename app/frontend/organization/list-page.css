@@ -617,7 +617,36 @@
   }
 }
 
+.checklist-fields {
+  display: grid;
+  gap: 16px;
+}
+
 @media (max-width: 640px) {
+  dialog.app-dialog[data-checklist-editor][open] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .checklist-form {
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+  }
+
+  .checklist-fields {
+    align-content: start;
+    overflow-y: auto;
+    margin: -4px;
+    padding: 4px;
+  }
+
+  .app-dialog .checklist-form.entry-form > .form-actions {
+    position: static;
+    margin-bottom: 0;
+    padding-block-end: 0;
+  }
+
   .reference-list-page > main:has(> .list-workspace) {
     padding-inline: max(14px, env(safe-area-inset-left))
       max(14px, env(safe-area-inset-right));

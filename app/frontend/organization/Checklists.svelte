@@ -298,36 +298,3 @@
     {/if}
   {/if}
 </Dialog>
-
-<style>
-  .checklist-fields {
-    display: grid;
-    gap: 16px;
-  }
-
-  @media (max-width: 640px) {
-    :global(dialog.app-dialog[data-checklist-editor][open]) {
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-
-    .checklist-form {
-      grid-template-rows: minmax(0, 1fr) auto;
-      min-height: 0;
-    }
-
-    .checklist-fields {
-      align-content: start;
-      overflow-y: auto;
-      margin: -4px;
-      padding: 4px;
-    }
-
-    :global(.app-dialog) .checklist-form > :global(.form-actions) {
-      position: static;
-      margin-bottom: 0;
-      padding-block-end: 0;
-    }
-  }
-</style>
