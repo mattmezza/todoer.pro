@@ -1,169 +1,138 @@
 import { expect, test } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import {
+  button,
+  createTask,
+  link,
+  login,
+  pauseRequest,
+  unique,
+  write,
+} from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
-async function setup(page) {
-  await page.goto('/signin');
-  await page.getByRole('button', { name: 'Enter development workspace' }).click();
-  const csrf = await page.locator('meta[name=csrf-token]').getAttribute('content');
-  const api = async (path, method = 'GET', data) => {
-    const response = await page.request.fetch(`/api/v1${path}`, {
-      method,
-      data,
-      headers: { 'X-CSRF-Token': csrf, 'Idempotency-Key': randomUUID() },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    return response.json();
-  };
-  const space = await api('/workspaces', 'POST', {
-    title: `Capture test ${randomUUID()}`,
-  });
-  const list = await api('/lists', 'POST', { workspace_id: space.id, title: 'Feedback' });
-  return { api, list };
-}
-
-for (const eventTiming of ['before', 'after']) {
-  test(`a slow list capture settles quietly with a live update ${eventTiming} its response`, async ({
-    page,
-  }) => {
-    const { api, list } = await setup(page);
-    const section = await api(`/lists/${list.id}/sections`, 'POST', {
-      title: 'Destination',
-    });
-    await page.addInitScript(
-      ({ listId, delayUpdate }) => {
-        const listen = EventSource.prototype.addEventListener;
-        EventSource.prototype.addEventListener = function (type, listener, options) {
-          if (
-            type !== 'changes' ||
-            new URL(this.url).searchParams.get('list_id') !== listId
-          )
-            return listen.call(this, type, listener, options);
-          listen.call(
-            this,
-            type,
-            (event) => {
-              if (JSON.parse(event.data).count > 0 && !window.captureLiveUpdate) {
-                window.captureLiveUpdate = true;
-                if (delayUpdate) {
-                  window.deliverCaptureLiveUpdate = () => listener.call(this, event);
-                  return;
-                }
-              }
-              listener.call(this, event);
-            },
-            options,
-          );
-        };
-      },
-      { listId: list.id, delayUpdate: eventTiming === 'after' },
-    );
-    await page.goto(`/lists/${list.id}`);
-    await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
-    await page.evaluate(() => {
-      window.captureSignals = [];
-      new MutationObserver(() => {
-        if (!document.querySelector('#refresh-notice').hidden)
-          window.captureSignals.push('Refresh tasks');
-        for (const element of document.querySelectorAll('.pending-task-state,#notice')) {
-          const label = element.textContent.trim();
-          if (label && label !== 'Saving…') window.captureSignals.push(label);
-        }
-      }).observe(document.body, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ['hidden'],
-      });
-    });
-    const save = Promise.withResolvers();
-    await page.route('**/api/v1/capture', async (route) => {
-      const result = await route.fetch();
-      await save.promise;
-      await route.fulfill({ response: result });
-    });
-    const group = page.locator(`[data-section-id="${section.id}"]`);
-    await group.getByRole('button', { name: 'Add task', exact: true }).click();
-    const form = group.locator('.section-capture');
-    await form.getByLabel('Task name').fill('Optimistic list item');
-    await form.getByRole('button', { name: 'Add task' }).click();
-    try {
-      await expect(group.locator('.pending-task')).toContainText('Optimistic list item');
-      await expect(group.locator('.pending-task')).toContainText('Saving');
-      await expect(group.getByRole('link', { name: 'Optimistic list item' })).toHaveCount(
-        0,
-      );
-      await page.locator('#capture-open').click();
-      await page.locator('#capture-title').fill('Keep this unrelated draft');
-      if (eventTiming === 'before')
-        await page.waitForFunction(() => window.captureLiveUpdate);
-      await expect(page.locator('#refresh-notice')).toBeHidden();
-    } finally {
-      save.resolve();
-    }
-    await expect(group.locator('.pending-task')).toHaveCount(0);
-    await expect(group.getByRole('link', { name: 'Optimistic list item' })).toHaveCount(
-      1,
-    );
-    await expect(page.locator('#capture-title')).toHaveValue('Keep this unrelated draft');
-    if (eventTiming === 'after') {
-      await page.waitForFunction(() => window.captureLiveUpdate);
-      const checkedChanges = page.waitForResponse(
-        (response) => new URL(response.url()).pathname === '/api/v1/changes',
-      );
-      await page.evaluate(() => window.deliverCaptureLiveUpdate());
-      await checkedChanges;
-    }
-    await expect(page.locator('#refresh-notice')).toBeHidden();
-    expect(await page.evaluate(() => window.captureSignals)).toEqual([]);
-    if (eventTiming === 'after') {
-      await api('/capture', 'POST', {
-        list_id: list.id,
-        tasks: [{ title: 'External task' }],
-      });
-      await expect(page.locator('#refresh-notice')).toBeVisible();
-      await expect(page.locator('#capture-title')).toHaveValue(
-        'Keep this unrelated draft',
-      );
-    }
-  });
-}
-
-test('an offline capture remains visibly queued and settles when the connection returns', async ({
+test('capture closes before the response and shows a pending task in Inbox', async ({
   page,
-  context,
 }) => {
-  const { list } = await setup(page);
-  await page.goto(`/lists/${list.id}`);
-  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
-  await page.locator('#capture-open').click();
-  await context.setOffline(true);
-  await page.locator('#capture-title').fill('Offline test item');
-  await page.locator('#capture-form button[type=submit]').click();
-  await expect(page.locator('#task-list .pending-task')).toContainText('Pending sync');
-  await expect(page.locator('#pending-captures')).toContainText('Offline test item');
-  await context.setOffline(false);
-  await expect(page.locator('#task-list .pending-task')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Offline test item' })).toHaveCount(1);
-  await expect(page.locator('#pending-captures')).toBeEmpty();
+  await login(page);
+  const capture = await pauseRequest(page, '**/api/v1/capture');
+  const title = unique();
+  await button(page, 'Capture a task…').click();
+  const dialog = page.getByRole('dialog', { name: 'Add a task' });
+  await dialog.getByLabel('Task', { exact: true }).fill(title);
+  await button(dialog, 'Add task').click();
+  await capture.started;
+  const inbox = page.getByRole('region', { name: 'Inbox tasks' });
+  const pending = inbox.locator('.pending-task').filter({ hasText: title });
+  try {
+    await expect(dialog).toHaveCount(0);
+    await expect(pending).toContainText('Saving');
+    await expect(link(inbox, title)).toHaveCount(0);
+  } finally {
+    capture.release();
+  }
+  await expect(link(inbox, title)).toHaveCount(1);
+  await expect(pending).toHaveCount(0);
 });
 
-test('a rejected subtask stops showing as pending and keeps its draft for a successful retry', async ({
+test('inline capture closes and settles in its section without duplicating a live update', async ({
   page,
 }) => {
-  const { api, list } = await setup(page);
-  const [task] = await api('/capture', 'POST', {
-    list_id: list.id,
-    tasks: [{ title: 'Parent task' }],
+  await login(page);
+  const section = await write(page, 'lists/groceries/sections', { title: unique() });
+  await page.addInitScript(() => {
+    const listen = EventSource.prototype.addEventListener;
+    EventSource.prototype.addEventListener = function (type, listener, options) {
+      if (type !== 'changes') return listen.call(this, type, listener, options);
+      listen.call(
+        this,
+        type,
+        (event) => {
+          if (window.watchCaptureUpdate && JSON.parse(event.data).count)
+            window.captureUpdateReceived = true;
+          listener.call(this, event);
+        },
+        options,
+      );
+    };
   });
-  await page.goto(`/tasks/${task.id}`);
-  await expect(page.locator('[data-connection]')).toHaveText('Up to date');
-  const save = Promise.withResolvers();
+  await page.goto('/lists/groceries');
+  await expect(page.locator('body')).toHaveAttribute('data-connected', 'true');
+  const group = page.locator(`[data-section-id="${section.id}"]`);
+  const capture = Promise.withResolvers();
   await page.route(
     '**/api/v1/capture',
     async (route) => {
-      await save.promise;
+      await page.evaluate(() => (window.watchCaptureUpdate = true));
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      await capture.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const title = unique();
+  await button(group, 'Add task').click();
+  const form = group.getByRole('form', { name: 'Add task' });
+  await form.getByLabel('Task name').fill(title);
+  await button(form, 'Add task').click();
+  const pending = group.locator('.pending-task').filter({ hasText: title });
+  const otherTitle = page.locator('#capture-form').getByLabel('Task name');
+  try {
+    await expect(form).toHaveCount(0);
+    await expect(pending).toContainText('Saving');
+    await page.locator('#capture-open').click();
+    await otherTitle.fill('Keep this other draft');
+    await page.waitForFunction(() => window.captureUpdateReceived);
+    await expect(link(group, title)).toHaveCount(0);
+  } finally {
+    capture.resolve();
+  }
+  await expect(link(group, title)).toHaveCount(1);
+  await expect(pending).toHaveCount(0);
+  await expect(otherTitle).toHaveValue('Keep this other draft');
+  const externalTitle = unique();
+  await write(page, 'capture', {
+    list_id: 'groceries',
+    section_id: section.id,
+    tasks: [{ title: externalTitle }],
+  });
+  await expect(link(group, externalTitle)).toBeVisible();
+  await expect(otherTitle).toHaveValue('Keep this other draft');
+});
+
+test('an offline list capture stays queued and settles when the connection returns', async ({
+  page,
+  context,
+}) => {
+  await login(page, '/lists/groceries');
+  await page.locator('#capture-open').click();
+  await context.setOffline(true);
+  const title = unique();
+  const form = page.locator('#capture-form');
+  await form.getByLabel('Task name').fill(title);
+  await button(form, 'Add task').click();
+  await expect(form).toHaveCount(0);
+  const pending = page.locator('#task-list .pending-task').filter({ hasText: title });
+  await expect(pending).toContainText('Pending sync');
+  await expect(page.locator('#pending-captures')).toContainText(title);
+  await context.setOffline(false);
+  await expect(link(page, title)).toHaveCount(1);
+  await expect(pending).toHaveCount(0);
+  await expect(page.locator('#pending-captures')).toHaveCount(0);
+});
+
+test('a rejected subtask can be edited and retried without losing its description', async ({
+  page,
+}) => {
+  await login(page);
+  const parent = await createTask(page);
+  await page.goto(`/tasks/${parent.id}`);
+  const rejection = Promise.withResolvers();
+  await page.route(
+    '**/api/v1/capture',
+    async (route) => {
+      await rejection.promise;
       await route.fulfill({
         status: 422,
         json: { error: { message: 'Test rejection' } },
@@ -171,25 +140,31 @@ test('a rejected subtask stops showing as pending and keeps its draft for a succ
     },
     { times: 1 },
   );
-  await page.locator('[data-child-composer] > summary').click();
-  const form = page.locator('[data-child-form]');
-  const title = form.getByLabel('New sub-task');
-  const submit = form.getByRole('button', { name: 'Add sub-task' });
-  await title.fill('Optimistic child');
-  await submit.click();
+  const checklist = page.getByRole('region', { name: 'Sub-tasks' });
+  await button(checklist, 'Add sub-task').click();
+  const form = checklist.getByRole('form', { name: 'Add sub-task' });
+  const title = unique();
+  await form.getByLabel('Sub-task title').fill(title);
+  await form.getByLabel('Sub-task description').fill('Keep these notes');
+  await button(form, 'Add sub-task').click();
   try {
-    await expect(page.locator('[data-children] .pending-task')).toContainText(
-      'Optimistic child',
-    );
+    await expect(form).toHaveCount(0);
+    await expect(checklist.locator('.pending-task')).toContainText(title);
   } finally {
-    save.resolve();
+    rejection.resolve();
   }
-  await expect(page.locator('[data-children] .pending-task')).toHaveCount(0);
-  await expect(page.locator('[data-task-notice]')).toContainText('Test rejection');
-  await expect(title).toHaveValue('Optimistic child');
-  await submit.click();
-  await expect(
-    page.locator('[data-children]').getByRole('link', { name: 'Optimistic child' }),
-  ).toHaveCount(1);
-  await expect(title).toBeEmpty();
+  await expect(checklist.locator('.pending-task')).toHaveCount(0);
+  const failed = page.locator('#pending-captures');
+  await expect(failed.getByRole('alert')).toContainText('Test rejection');
+  await button(failed, 'Edit and retry').click();
+  const retry = page.getByRole('dialog', { name: 'Add a task' });
+  await expect(retry.getByLabel('Sub-task title')).toHaveValue(title);
+  await expect(retry.getByLabel('Sub-task description')).toHaveValue('Keep these notes');
+  const revised = unique();
+  await retry.getByLabel('Sub-task title').fill(revised);
+  await button(retry, 'Add sub-task').click();
+  await expect(retry).toHaveCount(0);
+  await expect(link(checklist, revised)).toBeVisible();
+  await expect(link(checklist, title)).toHaveCount(0);
+  await expect(failed).toHaveCount(0);
 });
