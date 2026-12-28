@@ -1,7 +1,7 @@
 <script>
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
-  import { resolveReauthentication } from './reauthentication.svelte.js';
+  import { resolveReauthentication } from './state.svelte.js';
 
   let popup = $state.raw();
   let problem = $state('');

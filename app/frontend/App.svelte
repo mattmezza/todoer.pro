@@ -2,8 +2,12 @@
   import { onMount } from 'svelte';
   import {
     appState,
+    answerQuestion,
+    questions,
+    reauthentication,
     refreshSession,
     refresh,
+    resolveReauthentication,
     syncUrl,
     navigate,
     capture,
@@ -13,15 +17,11 @@
   import { installedApp, offerInstall } from './install.svelte.js';
   import Pwa from './Pwa.svelte';
   import Playful from './settings/Playful.svelte';
+  import Toast from './Toast.svelte';
   import Sidebar from './Sidebar.svelte';
-  import { answerQuestion, questions } from './confirmation.svelte.js';
   import PendingCaptures from './tasks/PendingCaptures.svelte';
   import Loading from './Loading.svelte';
   import Dialog from './Dialog.svelte';
-  import {
-    reauthentication,
-    resolveReauthentication,
-  } from './reauthentication.svelte.js';
 
   let path = $derived(appState.url.pathname);
   let page = $derived(route(path)?.());
@@ -246,9 +246,7 @@
     {/await}
   {/if}
   {#if appState.notice}
-    {#await import('./Toast.svelte') then feedback}
-      {#key appState.notice}<feedback.default notice={appState.notice} />{/key}
-    {/await}
+    {#key appState.notice}<Toast notice={appState.notice} />{/key}
   {/if}
 {:else}
   <main class="mx-auto p-8">
