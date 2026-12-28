@@ -216,8 +216,7 @@ test.describe('touch task panel', () => {
     test.skip(browserName !== 'chromium', 'Uses the Chromium touch input protocol');
     const task = await listWithTask(page);
     const target = row(page, task.title);
-    await button(page, 'List actions').tap();
-    await button(page, 'Show completed').tap();
+    await button(page.getByRole('group', { name: 'Task filter' }), 'All').tap();
     const cdp = await page.context().newCDPSession(page);
     const swipe = async () => {
       await target.scrollIntoViewIfNeeded();
@@ -237,6 +236,10 @@ test.describe('touch task panel', () => {
     await swipe();
     await expect(target).toHaveAttribute('data-complete', 'true');
     await expectNotes(page, checkNotes);
+    await button(
+      page.getByRole('status').filter({ hasText: task.title }),
+      'Dismiss',
+    ).tap();
     await swipe();
     await expect(target).toHaveAttribute('data-complete', 'false');
     await expectNotes(page, [...checkNotes, ...reopenNotes]);

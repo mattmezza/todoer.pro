@@ -33,12 +33,15 @@ for (const width of [390, 1280])
       const heading = page.locator('main h1 button');
       await expect(heading).toBeVisible();
       await page.reload();
+      const mark = page.locator('.list-header-color');
+      await expect(mark).toHaveText('🛒');
       await heading.click();
       await expect(color).toHaveValue('#14b8a6');
       await expect(form.getByLabel('Emoji (optional)')).toHaveValue('🛒');
       await form.getByLabel('Emoji (optional)').fill('');
       await button(form, 'Save').click();
       await expect(form).toHaveCount(0);
-      await expect(page.locator('.page-heading .list-emoji')).toBeEmpty();
+      await expect(mark).toHaveText('');
+      await expect(mark.locator('svg')).toBeVisible();
     },
   );
