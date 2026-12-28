@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { button, createTask, link, login, panel, unique, write } from './spa-support.js';
+import {
+  button,
+  createTask,
+  link,
+  login,
+  panel,
+  pauseRequest,
+  unique,
+  write,
+} from './spa-support.js';
 
 test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
 
@@ -29,8 +38,19 @@ test('columns create and open cards and move a task subtree between sections', a
   await expect(source).toHaveCSS('margin-top', '0px');
   await button(source, 'Add task to Ready').click();
   await source.getByLabel('Task name').fill(title);
+  const capture = await pauseRequest(page, '**/api/v1/capture');
   await button(source, 'Add task').click();
+  await capture.started;
+  const pending = source.locator('.pending-task').filter({ hasText: title });
+  try {
+    await expect(pending).toContainText('Saving');
+    await expect(source.locator('.list-section-empty')).toHaveCount(0);
+    await expect(page.locator('.pending-task').filter({ hasText: title })).toHaveCount(1);
+  } finally {
+    capture.release();
+  }
   await expect(cardIn(source)).toBeVisible();
+  await expect(pending).toHaveCount(0);
   const notesTitle = 'Prepare release notes';
   await button(unsectioned, 'Add task to No section').click();
   await unsectioned.getByLabel('Task name').fill(notesTitle);
