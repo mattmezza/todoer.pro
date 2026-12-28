@@ -165,7 +165,9 @@ test('space, list and section menus keep separate actions on a narrow screen', a
   await title.click({ button: 'right' });
   const section = main.getByRole('group', { name: /Actions for section/i });
   await expect(button(section, 'Move all tasks to…')).toBeVisible();
-  await expect(button(section, 'Archive section…')).toBeVisible();
+  await expect(section.locator('a, button').last()).toHaveAccessibleName(
+    'Archive section…',
+  );
   await button(section, 'Edit').click();
   await expect(main.getByLabel('Section name')).toHaveValue('Drafts');
   await expect(section).toHaveCount(0);

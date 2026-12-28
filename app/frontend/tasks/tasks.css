@@ -70,6 +70,10 @@
   margin-inline-start: 12px;
 }
 
+.list-board > [data-section-create] {
+  margin-block: 24px 40px;
+}
+
 .list-board .task-branch > .task {
   padding-inline: 24px 22px;
 }
@@ -140,6 +144,11 @@
   --task-panel-surface: light-dark(#f7f9fc, #080f1b);
   --task-panel-card: light-dark(#fff, #0e1929);
   --task-panel-line: color-mix(in srgb, var(--line) 72%, var(--task-panel-surface));
+  --task-panel-heading-bg: linear-gradient(
+    to right,
+    light-dark(#eaf1fb, #13223a),
+    var(--task-panel-surface) 85%
+  );
   box-shadow:
     -1px 0 var(--task-panel-line),
     -10px 0 36px rgb(4 12 28 / 0.16);
@@ -262,11 +271,11 @@
   margin-inline: calc(-1 * var(--task-panel-gutter));
   padding: 16px var(--task-panel-gutter) 14px;
   border-bottom: 1px solid var(--task-panel-line);
-  background: linear-gradient(
-    115deg,
-    light-dark(#eaf1fb, #13223a),
-    var(--task-panel-surface) 85%
-  );
+}
+
+.task-panel:not(.task-settings-docked) .task-panel-header,
+.task-panel-intro {
+  background: var(--task-panel-heading-bg);
 }
 
 .task-panel-meta {

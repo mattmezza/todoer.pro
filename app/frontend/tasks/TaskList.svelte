@@ -609,9 +609,6 @@
               <button type="button" onclick={() => completeScope(section)}>
                 <Icon name="check" /> Mark all tasks complete…
               </button>
-              <button type="button" onclick={() => archiveSection(section)}>
-                <Icon name="archive-box" /> Archive section…
-              </button>
               <button type="button" onclick={() => orderSection(section, -1)}>
                 <Icon name="arrow-up" /> Move section up
               </button>
@@ -630,6 +627,11 @@
             >
               <Icon name="link" /> Permalink
             </a>
+            {#if canWrite}
+              <button type="button" onclick={() => archiveSection(section)}>
+                <Icon name="archive-box" /> Archive section…
+              </button>
+            {/if}
           </Menu>
         </div>
         {#if !isCollapsed}
