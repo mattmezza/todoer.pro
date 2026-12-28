@@ -25,7 +25,16 @@ for (const width of [390, 1280]) {
       release();
       await expect(details.getByRole('heading', { name: task.title })).toBeVisible();
       expect(reads).toBe(2);
-      await button(page, 'Close task details').click();
+      const actions = button(details, 'Task actions');
+      const close = button(details, 'Close task details');
+      const iconCenters = await Promise.all(
+        [actions, close].map(async (control) => {
+          const icon = await control.locator('svg').boundingBox();
+          return icon.y + icon.height / 2;
+        }),
+      );
+      expect(Math.abs(iconCenters[0] - iconCenters[1])).toBeLessThan(0.5);
+      await close.click();
       await expect(panel(page)).toHaveCount(0);
     },
   );

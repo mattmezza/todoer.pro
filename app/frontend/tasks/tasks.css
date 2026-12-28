@@ -116,7 +116,8 @@
   margin-inline-end: auto;
 }
 
-.task-hero-toolbar > .task-context-menu {
+.task-hero-toolbar > .task-context-menu,
+.task-panel-header .planning-detail-toolbar > .task-context-menu {
   margin: 0;
 }
 
@@ -288,6 +289,11 @@
 
 .task-hero-toolbar > .task-details-toggle {
   padding-inline: 10px;
+}
+
+.task-panel-header :is(.planning-detail-dismiss, .task-actions > .menu-trigger) {
+  width: 44px;
+  min-height: 44px;
 }
 
 :is(.task-panel-header, .task-hero-toolbar)
