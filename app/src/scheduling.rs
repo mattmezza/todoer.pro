@@ -177,6 +177,35 @@ pub struct Occurrence {
     pub due_local: String,
     pub status: String,
 }
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct TaskRecurrence {
+    rule: Rule,
+    schedule_on: RecurrenceSchedule,
+    state: Option<SeriesState>,
+}
+
+pub(crate) fn task_recurrence(
+    c: &Connection,
+    task_id: &str,
+) -> Result<Option<TaskRecurrence>, Error> {
+    // Historical occurrences keep their own date mode. Only the outstanding
+    // occurrence reports live state, since its successors can move to other lists.
+    let document: Option<String> = c
+        .query_row(
+            "SELECT json_object(
+                'rule', json_extract(s.spec, '$.rule'),
+                'schedule_on', o.schedule_on,
+                'state', CASE WHEN o.status='pending' THEN s.state END
+             )
+             FROM recurrence_occurrences o JOIN recurrence_series s ON s.id=o.series_id
+             WHERE o.task_id=?1",
+            [task_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    document.as_deref().map(decode).transpose()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReminderJob {
     pub id: String,
@@ -1922,6 +1951,7 @@ mod tests {
     fn legacy_due_series_can_switch_to_planned_while_paused_after_completion() {
         let mut s = db();
         let root = new_task(&mut s);
+        assert!(task_recurrence(&s.conn, &root.id).unwrap().is_none());
         let legacy = serde_json::json!({
             "rule": { "kind": "daily", "interval_days": 1 },
             "start_local": "2026-03-28T09:00:00",
@@ -1945,6 +1975,9 @@ mod tests {
         let paused = s
             .set_series_state("dev", &series.id, series.revision, SeriesState::Paused, now)
             .unwrap();
+        let recurrence = task_recurrence(&s.conn, &root.id).unwrap().unwrap();
+        assert_eq!(recurrence.state, Some(SeriesState::Paused));
+        assert_eq!(recurrence.schedule_on, RecurrenceSchedule::Due);
         s.update(
             "dev",
             &root.id,
@@ -1968,7 +2001,15 @@ mod tests {
         let history = s.get_schedule("dev", &root.id).unwrap().schedule;
         assert_eq!(history.due, Some(moment("2026-03-28T09:00:00")));
         assert_eq!(history.planned, None);
+        let recurrence = task_recurrence(&s.conn, &root.id).unwrap().unwrap();
+        assert_eq!(recurrence.state, None);
+        assert_eq!(recurrence.schedule_on, RecurrenceSchedule::Due);
         let successor = &s.occurrences("dev", &series.id).unwrap()[1];
+        let recurrence = task_recurrence(&s.conn, &successor.task_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(recurrence.state, Some(SeriesState::Active));
+        assert_eq!(recurrence.schedule_on, RecurrenceSchedule::Planned);
         let schedule = s.get_schedule("dev", &successor.task_id).unwrap().schedule;
         assert_eq!(schedule.due, None);
         assert_eq!(

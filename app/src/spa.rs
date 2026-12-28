@@ -61,25 +61,36 @@ async fn session(
 }
 
 // Read related fields under the same store lock so the editor never mixes
-// a task revision with newer tags or a different schedule.
+// a task revision with newer tags, schedule or recurrence settings.
 async fn details(
     State(s): State<AppState>,
     h: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let actor = s.auth(&h, false)?;
-    Ok(Json(s.run(move|db|{
-        let task=crate::core::task(&db.conn,&id)?;
-        crate::core::access_rank(&db.conn,&actor,&task.list_id,1)?;
-        let mut schedule=json!(db.get_schedule(&actor,&task.id)?);
-        schedule["duration_minutes"]=json!(db.task_duration(&actor,&task.id)?);
-        let reference=crate::defaults::public_id(&db.conn,"task",&task.id)?;
-        let tags=db.task_tags(&actor,&task.id)?;
-        let section_id=db.task_section(&actor,&task.id)?;
-        let writable=crate::core::access_rank(&db.conn,&actor,&task.list_id,2).is_ok()
-          && db.list_archive_note(&actor,&task.list_id)?.is_none();
-        Ok(json!({"task":TaskOverview{task,public_reference:reference},"schedule":schedule,"section_id":section_id,"tags":tags,"writable":writable}))
-    }).await?))
+    let data = s
+        .run(move |db| {
+            let task = crate::core::task(&db.conn, &id)?;
+            crate::core::access_rank(&db.conn, &actor, &task.list_id, 1)?;
+            let mut schedule = json!(db.get_schedule(&actor, &task.id)?);
+            schedule["duration_minutes"] = json!(db.task_duration(&actor, &task.id)?);
+            let recurrence = crate::scheduling::task_recurrence(&db.conn, &task.id)?;
+            let reference = crate::defaults::public_id(&db.conn, "task", &task.id)?;
+            let tags = db.task_tags(&actor, &task.id)?;
+            let section_id = db.task_section(&actor, &task.id)?;
+            let writable = crate::core::access_rank(&db.conn, &actor, &task.list_id, 2).is_ok()
+                && db.list_archive_note(&actor, &task.list_id)?.is_none();
+            Ok(json!({
+                "task": TaskOverview { task, public_reference: reference },
+                "schedule": schedule,
+                "recurrence": recurrence,
+                "section_id": section_id,
+                "tags": tags,
+                "writable": writable,
+            }))
+        })
+        .await?;
+    Ok(Json(data))
 }
 
 pub(super) fn cursor(db: &Store, actor: &str) -> Result<i64, Error> {

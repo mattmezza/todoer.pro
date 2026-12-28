@@ -24,6 +24,7 @@
   import TaskRow from './TaskRow.svelte';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
+  import { recurrenceCadence, recurrenceDates, recurrenceStates } from './recurrence.js';
   import {
     archiveTask,
     changeCompletion,
@@ -54,6 +55,7 @@
   let originalTask = $state(null);
   let tree = $state(null);
   let schedule = $state(null);
+  let recurrence = $state(null);
   let tags = $state([]);
   let sectionId = $state(null);
   let loading = $state(true);
@@ -158,6 +160,9 @@
   let leafTasks = $derived(children.filter((child) => !byParent.has(child.id)));
   let completedChildren = $derived(leafTasks.filter(({ complete }) => complete).length);
   let timing = $derived(schedule?.schedule);
+  let canStartRecurrence = $derived(
+    canWrite && !task?.parent_id && !task?.complete && !recurrence,
+  );
   let priority = $derived(timing ? timing.priority : task?.priority);
   let planned = $derived(timing?.planned);
   let due = $derived(timing?.due);
@@ -193,7 +198,7 @@
     const controller = new AbortController();
     if (reference !== originalId) {
       originalId = reference;
-      originalTask = tree = schedule = null;
+      originalTask = tree = schedule = recurrence = null;
       tags = [];
       sectionId = null;
       editing = '';
@@ -222,6 +227,7 @@
           }
         }
         schedule = value.schedule;
+        recurrence = value.recurrence;
         tags = value.tags;
         sectionId = value.section_id;
         writable = value.writable;
@@ -978,6 +984,7 @@
             {#if panel}{@render detailsToggle()}{/if}
           </div>
           {@render dateFields(true)}
+          {#if recurrence}{@render recurrenceStatus()}{/if}
         </section>
       {/if}
       {#if problem && !editing && !detailsTab}<p role="alert">{problem}</p>{/if}
@@ -1213,6 +1220,20 @@
   </div>
 {/snippet}
 
+{#snippet recurrenceStatus()}
+  <div class="task-property task-property-wide">
+    <span class="task-property-icon"><Icon name="repeat" size={16} /></span>
+    <span class="task-property-text">
+      <strong>
+        Recurring · {recurrenceStates[recurrence.state] ?? 'Past occurrence'}
+      </strong>
+      <span>
+        {recurrenceCadence(recurrence.rule)} · {recurrenceDates[recurrence.schedule_on]}
+      </span>
+    </span>
+  </div>
+{/snippet}
+
 {#snippet detailContent()}
   {#key detailsTab}
     <div
@@ -1263,10 +1284,15 @@
             {/each}
           </div>
         </section>
-        <section class="task-inspector-section" aria-label="Reminders and repeat">
+        <section
+          class="task-inspector-section"
+          aria-label={recurrence || canStartRecurrence
+            ? 'Reminders and repeat'
+            : 'Reminders'}
+        >
           <div class="task-section-heading">
             <h3>
-              <Icon name="bell" size={18} /> Reminders{canWrite && !task.parent_id
+              <Icon name="bell" size={18} /> Reminders{recurrence || canStartRecurrence
                 ? ' & repeat'
                 : ''}
             </h3>
@@ -1288,7 +1314,9 @@
             </span>
             {#if canWrite}<Icon name="edit" size={14} />{/if}
           </button>
-          {#if canWrite && !task.parent_id}
+          {#if recurrence}
+            {@render recurrenceStatus()}
+          {:else if canStartRecurrence}
             <button
               type="button"
               class="task-property task-property-wide"
