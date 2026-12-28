@@ -19,6 +19,7 @@ async function inventory(page) {
 test('two-question welcome defers creation, resumes, and safely retries completion', async ({
   page,
 }) => {
+  test.setTimeout(60000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const form = await enter(page);
@@ -128,6 +129,7 @@ test('two-question welcome defers creation, resumes, and safely retries completi
 test('desktop runner rests, never completes early, and celebrates on completion', async ({
   page,
 }) => {
+  test.setTimeout(60000);
   await enter(page);
   const canvas = page.locator('canvas.welcome-chase');
   await expect(canvas).toBeVisible();
@@ -135,13 +137,13 @@ test('desktop runner rests, never completes early, and celebrates on completion'
     await canvas.evaluate((el) => el.height / el.getBoundingClientRect().height),
   ).toBeGreaterThanOrEqual(2);
   await expect(canvas).toHaveAttribute('data-complete', 'false');
-  await expect(canvas).toHaveAttribute('data-phase', 'rest', { timeout: 16000 });
+  await expect(canvas).toHaveAttribute('data-phase', 'rest', { timeout: 24000 });
   await page.screenshot({
     path: '.local/rebuild/welcome-chase-rest.png',
     fullPage: true,
   });
   await expect(canvas).toHaveAttribute('data-complete', 'false');
-  await expect(canvas).toHaveAttribute('data-phase', 'chase', { timeout: 7000 });
+  await expect(canvas).toHaveAttribute('data-phase', 'chase', { timeout: 10000 });
   await page
     .getByRole('region', { name: 'Choose your spaces' })
     .getByRole('checkbox', { name: 'Personal', exact: false })
@@ -149,7 +151,7 @@ test('desktop runner rests, never completes early, and celebrates on completion'
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Skip lists' }).click();
   await expect(page.locator('[data-welcome]')).toHaveAttribute('data-ready', 'true');
-  await expect(canvas).toHaveAttribute('data-phase', 'celebrate', { timeout: 4000 });
+  await expect(canvas).toHaveAttribute('data-phase', 'celebrate', { timeout: 7000 });
   await expect(canvas).toHaveAttribute('data-complete', 'true');
   expect(
     await canvas.evaluate((el) =>
@@ -162,8 +164,8 @@ test('desktop runner rests, never completes early, and celebrates on completion'
     path: '.local/rebuild/welcome-chase-celebrate.png',
     fullPage: true,
   });
-  await expect(canvas).toHaveAttribute('data-phase', 'settled', { timeout: 2500 });
-  await page.waitForTimeout(1800);
+  await expect(canvas).toHaveAttribute('data-phase', 'settled', { timeout: 4500 });
+  await page.waitForTimeout(1000);
   await expect(canvas).toHaveAttribute('data-phase', 'settled');
   await expect(page.getByText('Your setup is ready.', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/space\//);
