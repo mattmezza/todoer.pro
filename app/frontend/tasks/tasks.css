@@ -12,6 +12,12 @@
   font-size: 0.8rem;
 }
 
+.task-row-meta > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .task-row-context {
   display: block;
   font-size: 0.8rem;
