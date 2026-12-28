@@ -150,7 +150,7 @@ pub(crate) fn actor_identity(
         Ok((actor.to_owned(), None))
     }
 }
-fn title(s: &str) -> Result<(), Error> {
+pub(crate) fn title(s: &str) -> Result<(), Error> {
     if s.trim().is_empty() || s.chars().count() > 500 || s.contains(['\r', '\n']) {
         Err(Error::Invalid(
             "title must be a single line of 1–500 characters".into(),
@@ -321,6 +321,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         59,
         include_str!("../migrations/059_recurrence_schedule.sql"),
     ),
+    (60, include_str!("../migrations/060_checklists.sql")),
 ];
 impl Store {
     pub fn open(path: &str) -> Result<Self, Error> {

@@ -258,6 +258,15 @@
                 <Icon name="check" />
                 {showCompleted ? 'Hide completed' : 'Show completed'}
               </button>
+              {#if list.can_write}<button
+                  type="button"
+                  onclick={() => {
+                    done();
+                    modal = 'checklists';
+                  }}
+                >
+                  <Icon name="list" /> Checklists…
+                </button>{/if}
               <button
                 type="button"
                 onclick={() => {
@@ -444,6 +453,16 @@
       }}
     />
   </Modal>
+{:else if modal === 'checklists' && list?.can_write}
+  <DeferredForm
+    load={() => import('./Checklists.svelte')}
+    loadingLabel="Loading checklist options"
+    listId={list.id}
+    listSlug={list.slug}
+    onclose={() => {
+      modal = '';
+    }}
+  />
 {:else if modal === 'export' && list}
   <DeferredForm
     load={() => import('./Export.svelte')}
