@@ -2,11 +2,13 @@
   import { appState } from '../state.svelte.js';
 
   const screens = ['/today', '/inbox', '/settings', '/settings/general'];
-  const components = {
-    cards: () => import('./PlayfulCards.svelte'),
-    chase: () => import('./PlayfulChase.svelte'),
-    tasks: () => import('./PlayfulTasks.svelte'),
-  };
+  function load(animation) {
+    if (animation === 'chase')
+      return import('./PlayfulChase.svelte').then((module) => module.default);
+    return import('./playful-animations.js').then(({ Cards, Tasks }) =>
+      animation === 'tasks' ? Tasks : Cards,
+    );
+  }
   let animation = $derived(appState.session?.prefs.fun_animation);
   let enabled = $derived(
     appState.session?.prefs.fun_animations && screens.includes(appState.url.pathname),
@@ -15,8 +17,8 @@
 
 {#if enabled}
   {#key animation}
-    {#await (components[animation] || components.cards)() then module}
-      <module.default />
+    {#await load(animation) then Animation}
+      <Animation />
     {:catch}
       <!-- The settings and task controls remain available if the animation cannot load. -->
     {/await}
