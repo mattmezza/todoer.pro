@@ -31,9 +31,15 @@ test('columns create and open cards and move a task subtree between sections', a
   await source.getByLabel('Task name').fill(title);
   await button(source, 'Add task').click();
   await expect(cardIn(source)).toBeVisible();
+  const notesTitle = 'Prepare release notes';
+  await button(unsectioned, 'Add task to No section').click();
+  await unsectioned.getByLabel('Task name').fill(notesTitle);
+  await button(unsectioned, 'Add task').click();
+  await expect(cardIn(unsectioned, notesTitle)).toBeVisible();
   const board = await (await page.request.get(`/api/v1/lists/${list.id}/board`)).json();
   const task = board.tasks.find((item) => item.title === title);
   expect(task.section_id).toBe(ready.id);
+  expect(board.tasks.find((item) => item.title === notesTitle).section_id).toBeNull();
   const child = await createTask(page, { list_id: list.id, parent_id: task.id });
   await page.reload();
   await expect(page.locator('#task-list')).not.toHaveClass(/list-columns/);
