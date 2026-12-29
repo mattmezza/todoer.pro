@@ -5707,21 +5707,6 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 .planning-detail-content .task-page [data-discussion-fragment] {
   margin-top: 4px;
 }
-.planning-detail-content .panel-breakdown-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 8px;
-  color: light-dark(#475569, #9ab5d1);
-  font: 500 14px/1.4 var(--font-sans);
-  border-radius: calc(6px * var(--corner-scale));
-  margin-top: 2px;
-}
-.planning-detail-content .panel-breakdown-action:hover {
-  background: var(--hover);
-  color: var(--text);
-}
 .planning-detail-content .attachment-grid {
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;

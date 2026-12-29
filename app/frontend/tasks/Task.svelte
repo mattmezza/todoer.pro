@@ -1130,7 +1130,7 @@
               {#if !addChild}
                 <button
                   type="button"
-                  class="add-action"
+                  class="task-section-action"
                   data-child-composer
                   bind:this={childButton}
                   onclick={() => {
@@ -1143,7 +1143,7 @@
               {#if assist}
                 <button
                   type="button"
-                  class="add-action panel-breakdown-action"
+                  class="task-section-action panel-breakdown-action"
                   onclick={() => {
                     showBreakdown = true;
                   }}
