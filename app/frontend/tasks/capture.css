@@ -21,19 +21,18 @@ body dialog.app-dialog:has(> .capture-composer) {
   }
 }
 
-.pending-task {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
+.reference-list-page .task.pending-task {
+  cursor: default;
 }
 
-.pending-task > small {
-  flex: none;
+.pending-task-status {
+  display: grid;
+  place-items: center;
   color: var(--muted);
+}
+
+.pending-task .inbox-quick-actions {
+  opacity: 0.45;
 }
 
 #pending-captures li {

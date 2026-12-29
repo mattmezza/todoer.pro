@@ -1,7 +1,7 @@
 <script>
   import DeferredForm from './DeferredForm.svelte';
   import PlanChoices from './PlanChoices.svelte';
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { api } from './api.js';
   import { appState, refresh, capture, toast, navigate } from './state.svelte.js';
   import Dropdown from './Dropdown.svelte';
@@ -10,8 +10,8 @@
   import Loading from './Loading.svelte';
   import SpaceFilters from './SpaceFilters.svelte';
   import StreamTask from './StreamTask.svelte';
-  import PendingTaskRows from './tasks/PendingTaskRows.svelte';
-  import { capturesFor } from './tasks/capture-queue.js';
+  import { captureRowKey, captureRows } from './tasks/capture-rows.js';
+  import { releaseCapturePayloads, trackCaptureView } from './tasks/capture-queue.js';
   import PageHeader from './PageHeader.svelte';
   import { addDays, localParts, momentDate, savePlacement } from './tasks/placement.js';
   import { taskPath } from './tasks/task-actions.js';
@@ -44,9 +44,6 @@
   });
 
   let inbox = $derived(path === '/inbox');
-  let pendingInbox = $derived(
-    inbox ? capturesFor({ listId: appState.session.inbox_id }) : [],
-  );
   let prefs = $derived(appState.session.prefs);
   let params = $derived(appState.url.searchParams);
   let timezone = $derived((!inbox && params.get('tz')) || prefs.timezone);
@@ -72,6 +69,7 @@
   );
   let today = $derived(inbox ? localParts(timezone).date : '');
   let model = $state(null);
+  let loadedRevision = $state(0);
   let loadedUrl = $state('');
   let loading = $state(true);
   let error = $state('');
@@ -88,6 +86,12 @@
   let rangeNav = $state();
   let pageCount = 1;
   let controller;
+
+  onDestroy(
+    trackCaptureView(({ payload }) =>
+      inbox && !payload.tasks[0].parent_id ? loadedRevision : Infinity,
+    ),
+  );
 
   let timelineRows = $derived.by(() =>
     [...(model?.entries || [])]
@@ -128,7 +132,27 @@
     const instant = Date.now();
     let priorTime;
     let priorGroup;
-    return model.entries.map((entry) => {
+    const pending = captureRows(
+      { parentId: null },
+      model.entries.map(({ task }) => task),
+      loadedRevision,
+    )
+      .toReversed()
+      .map((task) => {
+        const list = appState.session.lists.find(({ id }) => id === task.list_id);
+        const space = appState.session.spaces.find(({ id }) => id === list?.workspace_id);
+        return {
+          task,
+          list: list?.title,
+          space: space?.title,
+          schedule: task.schedule,
+          tags: task.tags,
+          duration_minutes: task.duration_minutes,
+          created_at: Math.floor(instant / 1000),
+          writable: true,
+        };
+      });
+    return [...pending, ...model.entries].map((entry) => {
       const group = inboxGroup(entry.created_at, instant);
       const elapsed = priorTime && entry.created_at ? priorTime - entry.created_at : 0;
       const row = {
@@ -161,10 +185,10 @@
 
   $effect(() => {
     const endpoint = url;
-    appState.revision;
+    const revision = appState.revision;
     const request = new AbortController();
     controller = request;
-    untrack(() => load(endpoint, request.signal));
+    untrack(() => load(endpoint, revision, request.signal));
     return () => request.abort();
   });
 
@@ -268,7 +292,7 @@
     };
   }
 
-  async function load(endpoint, signal) {
+  async function load(endpoint, revision, signal) {
     error = '';
     loading = true;
     morePending = false;
@@ -282,6 +306,8 @@
       }
       if (!signal.aborted) {
         model = data;
+        loadedRevision = revision;
+        releaseCapturePayloads();
         loadedUrl = endpoint;
         moreError = '';
       }
@@ -576,13 +602,12 @@
       aria-label="Inbox tasks"
       use:rollInbox
     >
-      <PendingTaskRows records={pendingInbox} />
-      {#each inboxRows as { entry, heading, gap } (entry.task.id)}
+      {#each inboxRows as { entry, heading, gap } (captureRowKey(entry.task))}
         {#if gap}<div class="inbox-gap" role="separator">{gap}</div>{/if}
         {#if heading}<h2 class="inbox-group-heading">{heading}</h2>{/if}
         <StreamTask {entry} inbox {rollObserver} onmove={(task) => (moving = task)}>
-          {#snippet actions()}
-            <div class="inbox-quick-actions">
+          {#snippet actions(pending)}
+            <div class="inbox-quick-actions" inert={!!pending}>
               <PlanChoices
                 choices={planChoices}
                 {busy}
@@ -607,13 +632,11 @@
           {/snippet}
         </StreamTask>
       {:else}
-        {#if !pendingInbox.length}
-          <EmptyState
-            icon="inbox"
-            title="Inbox zero."
-            description="New captures appear here until you settle them."
-          />
-        {/if}
+        <EmptyState
+          icon="inbox"
+          title="Inbox zero."
+          description="New captures appear here until you settle them."
+        />
       {/each}
       {#if model.next}
         {#if moreError}<p role="alert" class="planning-filter-error">{moreError}</p>{/if}

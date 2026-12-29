@@ -314,15 +314,19 @@
       return;
     }
     await tick();
-    const row = document.querySelector(`[data-pending-capture="${record.key}"]`);
-    const bounds = row?.getBoundingClientRect();
-    if (
-      !bounds ||
-      bounds.bottom <= 0 ||
-      bounds.top >= innerHeight ||
-      row.closest('[inert]')
-    )
-      toast('Saving task…');
+    const rows = document.querySelectorAll(`[data-pending-capture="${record.key}"]`);
+    const visible = [...rows].some((row) => {
+      const bounds = row.getBoundingClientRect();
+      const board = row.closest('.list-columns .list-sections')?.getBoundingClientRect();
+      return (
+        bounds.bottom > 0 &&
+        bounds.top < innerHeight &&
+        bounds.right > (board?.left ?? 0) &&
+        bounds.left < (board?.right ?? innerWidth) &&
+        !row.closest('[inert]')
+      );
+    });
+    if (!visible) toast('Saving task…');
     try {
       const pending = await syncCapture(scope, record.key);
       if (pending) {

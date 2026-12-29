@@ -2,7 +2,7 @@
   import { formKeys } from '../forms.js';
   import FormActions from '../FormActions.svelte';
   import DeferredForm from '../DeferredForm.svelte';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
@@ -22,8 +22,8 @@
   import { completionMotion } from './completion-motion.js';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
-  import PendingTaskRows from './PendingTaskRows.svelte';
-  import { capturesFor } from './capture-queue.js';
+  import { captureRowKey, captureRows } from './capture-rows.js';
+  import { releaseCapturePayloads, trackCaptureView } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
   import { recurrenceCadence, recurrenceDates, recurrenceStates } from './recurrence.js';
@@ -159,9 +159,21 @@
   let parent = $derived(crumbs.at(-1));
   let children = $derived(tree?.items.filter((item) => item.id !== task?.id) || []);
   let pendingChildren = $derived(
-    task ? capturesFor({ listId: task.list_id, parentId: task.id }) : [],
+    task
+      ? captureRows(
+          { listId: task.list_id, parentId: task.id },
+          children,
+          tree?.loadedRevision ?? 0,
+        )
+      : [],
   );
   let byParent = $derived(Map.groupBy(children, (child) => child.parent_id));
+  let directChildren = $derived([...(byParent.get(task?.id) || []), ...pendingChildren]);
+  onDestroy(
+    trackCaptureView(({ payload }) =>
+      payload.tasks[0].parent_id === task?.id ? (tree?.loadedRevision ?? 0) : Infinity,
+    ),
+  );
   let leafTasks = $derived(children.filter((child) => !byParent.has(child.id)));
   let completedChildren = $derived(leafTasks.filter(({ complete }) => complete).length);
   let timing = $derived(schedule?.schedule);
@@ -316,6 +328,7 @@
   });
 
   async function requestTree(path, cursor, signal) {
+    const loadedRevision = appState.revision;
     treeLoading = true;
     treeError = '';
     try {
@@ -327,7 +340,14 @@
         signal,
       );
       if (signal?.aborted || path !== rootPath) return;
-      tree = cursor ? { ...value, items: [...tree.items, ...value.items] } : value;
+      tree = cursor
+        ? {
+            ...value,
+            items: [...tree.items, ...value.items],
+            loadedRevision: tree.loadedRevision,
+          }
+        : { ...value, loadedRevision };
+      releaseCapturePayloads();
     } catch (failure) {
       if (!signal?.aborted && path === rootPath) treeError = failure.message;
     } finally {
@@ -582,7 +602,7 @@
 
 {#snippet childRows(items)}
   <ol data-children>
-    {#each items as child (child.id)}
+    {#each items as child (captureRowKey(child))}
       <li class="task-page-child" data-child-id={child.id} data-complete={child.complete}>
         <TaskRow
           task={child}
@@ -1101,8 +1121,7 @@
               </button>
             </p>{/if}
           {#if treeLoading && !tree}<Loading kind="rows" label="Loading sub-tasks" />{/if}
-          {#if children.length}{@render childRows(byParent.get(task.id) || [])}{/if}
-          <PendingTaskRows records={pendingChildren} />
+          {#if directChildren.length}{@render childRows(directChildren)}{/if}
           {#if tree?.next_cursor}<button
               type="button"
               class="min-h-11"

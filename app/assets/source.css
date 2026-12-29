@@ -647,14 +647,6 @@ dialog::backdrop {
   float: right;
   font-family: ui-monospace, monospace;
 }
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes pending-task-enter {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-  }
-}
 .pending-row button,
 #retry-captures,
 #apply-update {

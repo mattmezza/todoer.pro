@@ -3,6 +3,8 @@
   import CompletionButton from './tasks/CompletionButton.svelte';
   import { completionExit, completionMotion } from './tasks/completion-motion.js';
   import TaskMenu from './tasks/TaskMenu.svelte';
+  import PendingTaskStatus from './tasks/PendingTaskStatus.svelte';
+  import { trackCaptureRow } from './tasks/capture-rows.js';
   import TaskIndicators from './TaskIndicators.svelte';
   import { appState, openTask, refresh } from './state.svelte.js';
   import {
@@ -18,6 +20,7 @@
   let { entry, inbox, singleDay = false, actions, onmove, rollObserver } = $props();
 
   let task = $derived(entry.task);
+  let pending = $derived(task.pendingCapture);
   let priority = $derived(entry.schedule.priority ?? 3);
   let date = $derived(momentDate(entry.schedule.planned));
   let due = $derived(momentDate(entry.schedule.due));
@@ -47,6 +50,7 @@
   }
 
   function openFromRow(event) {
+    if (pending) return;
     const target = event.target;
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
       return;
@@ -96,16 +100,19 @@
 <article
   bind:this={row}
   use:completionMotion={task}
+  use:trackCaptureRow={pending?.key}
   out:completionExit={() => autoSettling}
   class={inbox
     ? 'task spa-entry workbench-task inbox-task'
     : 'task spa-entry planning-task'}
   class:is-complete={task.complete}
   class:is-selected={selected}
+  class:pending-task={pending}
   data-task-id={task.id}
   data-planning-task={task.id}
   data-id={task.id}
   data-complete={task.complete}
+  data-pending-capture={pending?.key}
   aria-busy={busy}
   onclick={openFromRow}
   oncontextmenu={context}
@@ -117,7 +124,7 @@
       size={13}
       complete={task.complete}
       aria-label={task.complete ? 'Reopen task' : 'Complete task'}
-      disabled={busy}
+      disabled={busy || !!pending}
       onclick={complete}
     />
   {:else}
@@ -129,7 +136,7 @@
     <a
       class="task-title priority-title"
       data-completion-title
-      href={taskHref(task)}
+      href={pending ? undefined : taskHref(task)}
       data-priority={priority}
     >
       {task.title}
@@ -176,7 +183,7 @@
       subtasks={entry.subtask_count}
       attachments={entry.attachment_count}
     />
-    {#if canWrite}{@render actions?.()}{/if}
+    {#if canWrite}{@render actions?.(pending)}{/if}
   {:else}
     <span class="planning-row-meta">
       <span class="task-priority-summary" data-priority={priority}>
@@ -196,19 +203,23 @@
       <TaskIndicators comments={entry.comment_count} subtasks={entry.subtask_count} />
     </span>
   {/if}
-  <TaskMenu
-    class="stream-task-menu"
-    bind:this={menu}
-    {task}
-    {canWrite}
-    {busy}
-    {onmove}
-    perform={write}
-    onopen={open}
-  >
-    <button type="button" disabled={busy} onclick={complete}>
-      <Icon name="check" />{task.complete ? 'Reopen task' : 'Complete task'}
-    </button>
-  </TaskMenu>
+  {#if pending}
+    <PendingTaskStatus {pending} class="stream-task-menu" />
+  {:else}
+    <TaskMenu
+      class="stream-task-menu"
+      bind:this={menu}
+      {task}
+      {canWrite}
+      {busy}
+      {onmove}
+      perform={write}
+      onopen={open}
+    >
+      <button type="button" disabled={busy} onclick={complete}>
+        <Icon name="check" />{task.complete ? 'Reopen task' : 'Complete task'}
+      </button>
+    </TaskMenu>
+  {/if}
   {#if error}<p class="task-row-error" role="alert">{error}</p>{/if}
 </article>

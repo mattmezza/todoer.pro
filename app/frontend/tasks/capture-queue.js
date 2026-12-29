@@ -8,7 +8,23 @@ import {
 } from './offline.js';
 
 const replaying = new Map();
+const captureViews = new Set();
 let latestRead = 0;
+
+export function trackCaptureView(revisionFor) {
+  captureViews.add(revisionFor);
+  return () => {
+    captureViews.delete(revisionFor);
+    releaseCapturePayloads();
+  };
+}
+
+export function releaseCapturePayloads() {
+  for (const [id, { record, revision }] of Object.entries(appState.captureReceipts)) {
+    if (![...captureViews].some((loadedRevision) => loadedRevision(record) < revision))
+      delete appState.captureReceipts[id];
+  }
+}
 
 export async function loadCaptureQueue(account) {
   const request = ++latestRead;
@@ -20,24 +36,19 @@ export async function loadCaptureQueue(account) {
 
 export const loadPendingCaptureView = () => import('./PendingCaptures.svelte');
 
-export function capturesFor({ listId, sectionId = null, parentId = null }) {
-  return appState.pendingCaptures.filter(
-    ({ scope, payload, status }) =>
-      scope === appState.session?.account_id &&
-      status === 'pending' &&
-      payload.list_id === listId &&
-      (payload.tasks[0].parent_id || null) === parentId &&
-      (payload.section_id || null) === sectionId,
-  );
-}
-
 export function syncCaptures(account) {
   if (replaying.has(account)) return replaying.get(account);
   if (account === appState.session?.account_id) appState.captureSyncing = true;
   let sent = false;
-  const promise = replayCaptures(account, (record) =>
-    api('/capture', 'POST', record.payload, { 'Idempotency-Key': record.key }),
-  )
+  const promise = replayCaptures(account, async (record) => {
+    const [task] = await api('/capture', 'POST', record.payload, {
+      'Idempotency-Key': record.key,
+    });
+    if (task && account === appState.session?.account_id) {
+      appState.captureKeys[task.id] = record.key;
+      appState.captureReceipts[task.id] = { record, revision: appState.revision + 1 };
+    }
+  })
     .then((result) => {
       sent = result.sent > 0;
       return result;
@@ -46,6 +57,7 @@ export function syncCaptures(account) {
       await loadCaptureQueue(account).catch(() => {});
       replaying.delete(account);
       if (account === appState.session?.account_id) {
+        releaseCapturePayloads();
         appState.captureSyncing = false;
         if (sent || appState.changesDuringCapture) refresh();
         appState.changesDuringCapture = false;

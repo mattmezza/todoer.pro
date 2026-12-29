@@ -19,21 +19,38 @@ test('capture closes before the response and shows a pending task in Inbox', asy
   const title = unique();
   await button(page, 'Capture a task…').click();
   const dialog = page.getByRole('dialog', { name: 'Add a task' });
-  await dialog.getByLabel('Task', { exact: true }).fill(title);
+  await dialog.getByLabel('Task', { exact: true }).fill(`${title} today p0 +review`);
   await button(dialog, 'Add task').click();
   await capture.started;
   const inbox = page.getByRole('region', { name: 'Inbox tasks' });
-  const pending = inbox.locator('.pending-task').filter({ hasText: title });
+  const pending = inbox
+    .locator('article.inbox-task.pending-task')
+    .filter({ hasText: title });
+  const update = await pauseRequest(page, '**/api/v1/inbox?*');
+  let node;
   try {
     await expect(dialog).toHaveCount(0);
     await expect(pending).toContainText('Saving');
+    await expect(pending.locator('.inbox-meta')).toContainText('Due');
+    await expect(pending.locator('.inbox-tag')).toHaveText('+review');
+    await expect(pending.locator('[data-completion-control]')).toBeDisabled();
     await expect(link(inbox, title)).toHaveCount(0);
     await expect(page.locator('#pending-captures')).toHaveCount(0);
     await expect(page.getByText('Saving task…', { exact: true })).toHaveCount(0);
+    node = await pending.elementHandle();
   } finally {
     capture.release();
   }
-  await expect(link(inbox, title)).toHaveCount(1);
+  try {
+    await update.started;
+    await expect(pending).toBeVisible();
+    await expect(link(inbox, title)).toHaveCount(0);
+  } finally {
+    update.release();
+  }
+  const saved = inbox.locator('article.inbox-task').filter({ has: link(page, title) });
+  await expect(saved).toHaveCount(1);
+  expect(await saved.evaluate((element, before) => element === before, node)).toBe(true);
   await expect(pending).toHaveCount(0);
 });
 
@@ -101,7 +118,9 @@ test('inline capture closes and settles in its section without duplicating a liv
   const form = group.getByRole('form', { name: 'Add task' });
   await form.getByLabel('Task name').fill(title);
   await button(form, 'Add task').click();
-  const pending = group.locator('.pending-task').filter({ hasText: title });
+  const pending = group
+    .locator('.task-branch > article.task.pending-task')
+    .filter({ hasText: title });
   const otherTitle = page.locator('#capture-form').getByLabel('Task name');
   try {
     await expect(form).toHaveCount(0);
@@ -174,7 +193,9 @@ test('a rejected subtask can be edited and retried without losing its descriptio
   await button(form, 'Add sub-task').click();
   try {
     await expect(form).toHaveCount(0);
-    await expect(checklist.locator('.pending-task')).toContainText(title);
+    const pending = checklist.locator('.task-page-child > article.task.pending-task');
+    await expect(pending).toContainText(title);
+    await expect(pending.locator('.task-description')).toHaveText('Keep these notes');
   } finally {
     rejection.resolve();
   }
@@ -192,4 +213,34 @@ test('a rejected subtask can be edited and retried without losing its descriptio
   await expect(link(checklist, revised)).toBeVisible();
   await expect(link(checklist, title)).toHaveCount(0);
   await expect(failed).toHaveCount(0);
+});
+
+test('a saved subtask takes over its pending checklist row', async ({ page }) => {
+  await login(page);
+  const parent = await createTask(page);
+  await createTask(page, { parent_id: parent.id });
+  await page.goto(`/tasks/${parent.id}`);
+  const checklist = page.getByRole('region', { name: 'Sub-tasks' });
+  await expect(checklist.locator('.task-page-child')).toHaveCount(1);
+  await button(checklist, 'Add sub-task').click();
+  const form = checklist.getByRole('form', { name: 'Add sub-task' });
+  const title = unique();
+  await form.getByLabel('Sub-task title').fill(title);
+  const capture = await pauseRequest(page, '**/api/v1/capture');
+  await button(form, 'Add sub-task').click();
+  const pending = checklist.locator('li:last-child > article.task.pending-task');
+  let node;
+  try {
+    await capture.started;
+    await expect(pending.locator('.task-title')).toHaveText(title);
+    node = await pending.elementHandle();
+  } finally {
+    capture.release();
+  }
+  const saved = checklist
+    .locator('li:last-child > article.task')
+    .filter({ has: link(page, title) });
+  await expect(saved).toHaveCount(1);
+  expect(await saved.evaluate((element, before) => element === before, node)).toBe(true);
+  await expect(pending).toHaveCount(0);
 });
