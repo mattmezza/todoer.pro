@@ -53,7 +53,13 @@ test('checklists can be edited and reused in existing lists', async ({ page }) =
   const edit = page.getByRole('dialog', { name: 'Edit checklist' });
   await expect(edit.getByLabel('Task 1 title')).toHaveValue(bag);
   await edit.getByLabel('Checklist name').fill(edited);
-  await edit.getByRole('button', { name: 'Add task', exact: true }).click();
+  const firstTitle = edit.getByLabel('Task 1 title');
+  await firstTitle.fill('Pack spare clothes and warm layers for the long weekend');
+  await expect
+    .poll(() => firstTitle.evaluate((field) => field.clientHeight))
+    .toBeGreaterThan(50);
+  await firstTitle.fill(bag);
+  await firstTitle.press('Enter');
   await expect(edit.getByLabel('Task 2 title')).toBeFocused();
   await edit.getByLabel('Task 2 title').fill(passport);
   await edit.getByRole('button', { name: `Move ${passport} up` }).press('Enter');

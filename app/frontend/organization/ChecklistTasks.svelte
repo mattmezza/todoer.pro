@@ -46,6 +46,7 @@
 
 <script>
   import { tick } from 'svelte';
+  import { autosize } from '../forms.js';
   import Icon from '../Icon.svelte';
   import ChecklistTasks from './ChecklistTasks.svelte';
 
@@ -53,9 +54,9 @@
   let addButton;
   let noun = $derived(depth === 1 ? 'Task' : 'Subtask');
 
-  async function add() {
+  async function add(index = items.length) {
     const item = draftTask();
-    items.push(item);
+    items.splice(index, 0, item);
     await tick();
     document.getElementById(item.id)?.focus();
   }
@@ -102,16 +103,30 @@
       <li class="checklist-task-row">
         <div class="checklist-task-line">
           <span class="checklist-item-mark" aria-hidden="true"></span>
-          <input
+          <textarea
+            rows="1"
+            use:autosize={item.title}
             id={item.id}
             class="checklist-task-title"
             aria-label={noun + ' ' + (index + 1) + ' title'}
             aria-required="true"
             placeholder={noun + ' title'}
             maxlength="500"
-            bind:value={item.title}
+            bind:value={
+              () => item.title, (value) => (item.title = value.replace(/[\r\n]+/g, ' '))
+            }
             disabled={busy}
-          />
+            onkeydown={(event) => {
+              if (
+                event.key !== 'Enter' ||
+                event.isComposing ||
+                event.ctrlKey ||
+                event.metaKey
+              )
+                return;
+              event.preventDefault();
+              if (!event.repeat && item.title.trim() && canAdd) void add(index + 1);
+            }}></textarea>
           <button
             type="button"
             class="quiet"
@@ -237,7 +252,7 @@
   class="secondary justify-self-start"
   bind:this={addButton}
   disabled={busy || !canAdd}
-  onclick={add}
+  onclick={() => add()}
 >
   <Icon name="plus" size={17} /> Add {noun.toLowerCase()}
 </button>

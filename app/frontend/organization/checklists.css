@@ -51,8 +51,11 @@ body
   .checklist-task-title {
   flex: 1;
   width: 0;
+  field-sizing: content;
+  resize: none;
   min-height: 40px;
-  padding-inline: 8px;
+  max-height: 35dvh;
+  padding: 8px;
   font-weight: 550;
 }
 body .entry-form.checklist-form .checklist-task-line .checklist-task-title:not(:focus) {
