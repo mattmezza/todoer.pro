@@ -51,9 +51,13 @@ test('checklists can be edited and reused in existing lists', async ({ page }) =
   await expect(checklists.getByRole('button', { name: `Edit ${name}` })).toHaveCount(1);
   await checklists.getByRole('button', { name: `Edit ${name}` }).click();
   const edit = page.getByRole('dialog', { name: 'Edit checklist' });
-  await expect(edit.getByLabel('Tasks', { exact: true })).toHaveValue(bag);
+  await expect(edit.getByLabel('Task 1 title')).toHaveValue(bag);
   await edit.getByLabel('Checklist name').fill(edited);
-  await edit.getByLabel('Tasks', { exact: true }).fill(`${passport}\n\n${bag}`);
+  await edit.getByRole('button', { name: 'Add task', exact: true }).click();
+  await expect(edit.getByLabel('Task 2 title')).toBeFocused();
+  await edit.getByLabel('Task 2 title').fill(passport);
+  await edit.getByRole('button', { name: `Move ${passport} up` }).press('Enter');
+  await expect(edit.getByLabel('Task 1 title')).toHaveValue(passport);
   await edit.getByRole('button', { name: 'Save checklist' }).click();
 
   await page.route(
@@ -157,7 +161,8 @@ test('the checklist library creates, previews, applies and deletes reusable task
   await create.getByLabel('Tasks', { exact: true }).fill(items.join('\n'));
   await create.getByRole('button', { name: 'Save checklist' }).click();
   const card = page
-    .getByRole('listitem')
+    .getByRole('list', { name: 'Saved checklists' })
+    .locator(':scope > li')
     .filter({ has: page.getByRole('heading', { name }) });
   await expect(card).toContainText('4 tasks');
   await expect(card.getByText(items[3])).toBeHidden();
@@ -167,19 +172,53 @@ test('the checklist library creates, previews, applies and deletes reusable task
   await card.getByRole('button', { name: `Edit ${name}` }).click();
   const edit = page.getByRole('dialog', { name: 'Edit checklist' });
   const extra = `Set out water ${marker}`;
-  await edit.getByLabel('Tasks', { exact: true }).fill([...items, extra].join('\n'));
+  const description = 'Fill both pitchers before participants arrive.';
+  const tag = 'guest, supplies';
+  const subtask = 'Find the pitchers';
+  const addTask = edit.getByRole('button', { name: 'Add task', exact: true });
+  await edit.getByLabel('Task 1 title').fill('Arrange the chairs');
+  await addTask.click();
+  await edit.getByLabel('Task 5 title').fill(extra);
+  await addTask.click();
+  await edit.getByLabel('Task 6 title').fill('Temporary task');
+  await edit.getByRole('button', { name: 'Remove Temporary task' }).click();
+  await expect(edit.getByLabel('Task 5 title')).toBeFocused();
+  const moveUp = edit.getByRole('button', { name: `Move ${extra} up` });
+  await moveUp.click();
+  await moveUp.click();
+  await expect(edit.getByLabel('Task 3 title')).toHaveValue(extra);
+  await edit.getByRole('button', { name: `Details for ${extra}` }).click();
+  await edit.getByLabel('Description', { exact: true }).fill(description);
+  const tags = edit.getByLabel('Tags', { exact: true });
+  await tags.fill(tag);
+  await tags.press('Enter');
+  await tags.fill('temporary');
+  await edit.getByRole('button', { name: 'Add tag' }).click();
+  await edit.getByRole('button', { name: 'Remove tag temporary' }).click();
+  await edit.getByRole('button', { name: 'Add subtask' }).click();
+  const child = edit.getByLabel('Subtask 1 title');
+  await expect(child).toBeFocused();
+  await child.fill(subtask);
   await edit.getByRole('button', { name: 'Save checklist' }).click();
   await expect(card).toContainText('5 tasks');
+  await page.reload();
+  await expect(card.getByText(description)).toBeVisible();
+  await expect(card.getByText(tag, { exact: true })).toBeVisible();
+  await expect(card.getByText('Arrange the chairs')).toBeVisible();
+  await expect(card.getByText(subtask)).toBeHidden();
+  await card.getByText('1 subtask', { exact: true }).click();
+  await expect(card.getByText(subtask)).toBeVisible();
 
   await card.getByRole('button', { name: `Add ${name} to a list` }).click();
   const apply = page.getByRole('dialog', { name: 'Add checklist to list' });
   const submit = apply.getByRole('button', { name: 'Add tasks' });
   await expect(submit).toBeDisabled();
-  await apply.getByLabel('Destination list').selectOption(list.id);
+  await apply.getByRole('button', { name: 'Destination list', exact: true }).click();
+  await apply.getByRole('button', { name: list.title, exact: true }).click();
   await submit.click();
   const receipt = page
     .getByRole('status')
-    .filter({ hasText: `Added 5 tasks to ${list.title}` });
+    .filter({ hasText: `Added 6 tasks to ${list.title}` });
   await receipt.getByRole('link', { name: 'View list' }).click();
   await expect(
     page.locator('#task-list').getByRole('link', { name: extra, exact: true }),

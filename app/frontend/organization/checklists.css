@@ -1,32 +1,103 @@
+dialog.app-dialog[data-checklist-editor][open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.checklist-form {
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
 .checklist-fields {
   display: grid;
+  align-content: start;
   gap: 16px;
+  overflow-y: auto;
+  margin: -4px;
+  padding: 4px;
 }
-
-@media (max-width: 640px) {
-  dialog.app-dialog[data-checklist-editor][open] {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .checklist-form {
-    grid-template-rows: minmax(0, 1fr) auto;
-    min-height: 0;
-  }
-
-  .checklist-fields {
-    align-content: start;
-    overflow-y: auto;
-    margin: -4px;
-    padding: 4px;
-  }
-
-  .app-dialog .checklist-form.entry-form > .form-actions {
-    position: static;
-    margin-bottom: 0;
-    padding-block-end: 0;
-  }
+.app-dialog .checklist-form.entry-form > .form-actions {
+  position: static;
+  margin-bottom: 0;
+  padding-block-end: 0;
+}
+.checklist-error {
+  max-height: 4lh;
+  overflow: auto;
+}
+.checklist-task-list,
+.checklist-task-details {
+  display: grid;
+  gap: 8px;
+}
+.checklist-task-row {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: calc(10px * var(--corner-scale));
+}
+.checklist-task-line {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px 2px 8px;
+}
+.checklist-task-line .checklist-item-mark {
+  flex: none;
+  align-self: center;
+  margin: 0;
+}
+body
+  .entry-form.checklist-form
+  .checklist-task-row
+  .checklist-task-line
+  .checklist-task-title {
+  flex: 1;
+  width: 0;
+  min-height: 40px;
+  padding-inline: 8px;
+  font-weight: 550;
+}
+body .entry-form.checklist-form .checklist-task-line .checklist-task-title:not(:focus) {
+  border-color: transparent;
+  background: transparent;
+}
+.checklist-task-line button.quiet {
+  width: 34px;
+  min-height: 36px;
+  padding: 0;
+}
+.checklist-task-line button:disabled {
+  opacity: 0.35;
+}
+.checklist-task-line button[aria-expanded='true'] .ui-icon {
+  rotate: 180deg;
+}
+.checklist-task-details {
+  padding: 8px;
+}
+.checklist-task-nested {
+  padding-inline: 0;
+}
+.checklist-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.checklist-tags > li {
+  min-width: 0;
+}
+.checklist-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+button.checklist-tag {
+  min-height: 28px;
 }
 
 .checklists-content,
@@ -87,10 +158,34 @@
   display: grid;
   gap: 9px;
 }
-.checklist-preview li {
+.checklist-preview > li {
   display: grid;
   grid-template-columns: 13px minmax(0, 1fr);
   gap: 10px;
+}
+.checklist-preview-compact > li {
+  display: block;
+}
+.checklist-preview-compact > li > .checklist-item-mark {
+  display: none;
+}
+.checklist-preview-title {
+  color: var(--text);
+}
+.checklist-preview-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
+  font-size: 13px;
+}
+.checklist-preview .checklist-tags,
+.checklist-preview-subtasks {
+  margin-top: 4px;
+}
+.checklist-preview-subtasks summary {
+  font-size: 13px;
 }
 .checklist-item-mark {
   width: 12px;
@@ -105,6 +200,9 @@
   margin-inline-start: 23px;
   color: var(--accent);
   cursor: pointer;
+}
+.checklist-card-preview .checklist-preview-subtasks summary {
+  margin-inline-start: 0;
 }
 .checklist-card-preview details > ol {
   margin-top: 8px;
