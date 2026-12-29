@@ -72,7 +72,6 @@
   let dragged = $state(null);
   let dropTarget = $state(null);
   let saving = $state(false);
-  let rangeError = $state('');
   let opened = $state(false);
   let reports = $state.raw(new Map());
   const requests = new Map();
@@ -217,7 +216,6 @@
   }
 
   function update(nextView, date, custom = {}) {
-    rangeError = '';
     const values = new URLSearchParams({ view: nextView, date });
     if (nextView === 'custom') {
       const { from, to } = dateRange('custom', date, weekStart, query);
@@ -242,18 +240,6 @@
         from: today,
         to: addDays(today, daySpan(range.from, range.to)),
       });
-  }
-
-  function applyCustom(event) {
-    event.preventDefault();
-    const { from, to } = Object.fromEntries(new FormData(event.currentTarget));
-    const span = daySpan(from, to);
-    if (!(span >= 0 && span <= 366)) {
-      rangeError =
-        'Choose an end date on or after the start date and a range of up to one year.';
-      return;
-    }
-    update('custom', from, { from, to });
   }
 
   function dragStart(event, entry) {
@@ -419,27 +405,12 @@
   </div>
   {#if useCustomRange}
     {#key `${range.from}/${range.to}`}
-      <form class="calendar-range-form" onsubmit={applyCustom}>
-        <label class="field">
-          From<input
-            type="date"
-            name="from"
-            aria-label="Start date"
-            value={range.from}
-            required
-          />
-        </label>
-        <label class="field">
-          Through<input
-            type="date"
-            name="to"
-            aria-label="End date"
-            value={range.to}
-            required
-          />
-        </label>
-        <button type="submit" class="secondary">Apply</button>
-      </form>
+      <DeferredForm
+        load={() => import('./calendar/CalendarRangeForm.svelte')}
+        loadingLabel="Loading date range"
+        {range}
+        onapply={(from, to) => update('custom', from, { from, to })}
+      />
     {/key}
   {/if}
 </div>
@@ -469,7 +440,6 @@
 {#if error}<p role="alert">
     {error} <button type="button" onclick={refresh}>Retry</button>
   </p>{/if}
-{#if rangeError}<p role="alert">{rangeError}</p>{/if}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (leaving the board only clears drag feedback) -->
 <section
   data-workbench-content

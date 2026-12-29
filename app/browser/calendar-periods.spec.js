@@ -197,3 +197,22 @@ test('touch swipes snap to dates without widening the mobile page', async ({
     await context.close();
   }
 });
+
+test('custom dates validate and apply after opening the range form', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, '/plan?view=custom&date=2027-01-05&from=2027-01-05&to=2027-01-08');
+  const start = page.getByLabel('Start date');
+  const end = page.getByLabel('End date');
+  await expect(start).toHaveValue('2027-01-05');
+  await end.fill('2027-01-01');
+  await button(page, 'Apply').click();
+  await expect(page.getByRole('alert')).toContainText('Choose an end date');
+  await end.fill('2027-01-12');
+  await button(page, 'Apply').click();
+  await expect(page).toHaveURL(/to=2027-01-12/);
+  await expect(end).toHaveValue('2027-01-12');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await button(page, 'Next').click();
+  await expect(start).toHaveValue('2027-01-13');
+  await expect(end).toHaveValue('2027-01-20');
+});
