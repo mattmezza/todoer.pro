@@ -2,8 +2,7 @@
   import Icon from '../Icon.svelte';
   import Menu from '../Menu.svelte';
   import DeferredForm from '../DeferredForm.svelte';
-  import { toast } from '../state.svelte.js';
-  import { confirmAction } from '../confirmation.svelte.js';
+  import { confirmAction, toast } from '../state.svelte.js';
   import { archiveTask, taskHref, trashTask } from './task-actions.js';
   let {
     task,
