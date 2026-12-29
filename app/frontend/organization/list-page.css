@@ -333,10 +333,8 @@
 
 .list-board .section-progress-line {
   height: 2px;
-  max-width: calc(100% - 24px);
-  inset: auto auto -1px 12px;
   border-radius: calc(2px * var(--corner-scale));
-  background: color-mix(in srgb, var(--list-accent) 78%, var(--accent));
+  --progress-color: color-mix(in srgb, var(--list-accent) 78%, var(--accent));
 }
 
 .list-board .section-heading > .entity-menu {

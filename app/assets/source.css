@@ -1402,18 +1402,12 @@ input[type='checkbox'] {
   font-size: 13px;
 }
 .section-progress-line {
-  --progress-color: light-dark(
-    color-mix(in srgb, var(--list-color, #3b82f6) 38%, #263750),
-    var(--list-color, #3b82f6)
-  );
-}
-.section-progress-line {
   position: absolute;
   bottom: -1px;
-  left: 0;
+  inset-inline-start: 0;
   width: var(--progress);
   height: 1px;
-  background: var(--progress-color);
+  background: var(--progress-fill);
 }
 .section-heading .entity-menu {
   margin-left: 8px;

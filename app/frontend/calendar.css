@@ -505,25 +505,9 @@
   padding-block: 6px;
 }
 .calendar-progress progress {
-  border: 0;
-  appearance: none;
-  height: 5px;
-  border-radius: calc(8px * var(--corner-scale));
   width: clamp(55px, 9vw, 110px);
-  background: var(--line);
-  overflow: hidden;
 }
-.calendar-progress progress::-webkit-progress-bar {
-  background: var(--line);
-}
-.calendar-progress progress::-webkit-progress-value {
-  background: var(--accent);
-  border-radius: calc(6px * var(--corner-scale));
-}
-.calendar-progress progress::-moz-progress-bar {
-  background: var(--accent);
-  border-radius: calc(6px * var(--corner-scale));
-}
+
 .calendar-zone {
   margin-inline-start: auto;
 }

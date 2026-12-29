@@ -612,34 +612,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-:is(.space-detail, .checklist-heading) progress {
-  appearance: none;
-  width: min(22%, 100px);
-  border: 0;
-  height: 5px;
-  border-radius: calc(10px * var(--corner-scale));
-  overflow: hidden;
-  background: var(--line);
-  accent-color: var(--accent);
-}
-
 .checklist-heading .checklist-status progress {
   width: clamp(24px, 5vw, 88px);
-}
-
-:is(.space-detail, .checklist-heading) progress::-webkit-progress-bar {
-  background: var(--line);
-}
-
-:is(.space-detail, .checklist-heading) progress::-webkit-progress-value {
-  background: var(--accent);
-  border-radius: calc(10px * var(--corner-scale));
-  transition: width 180ms ease-out;
-}
-
-:is(.space-detail, .checklist-heading) progress::-moz-progress-bar {
-  background: var(--accent);
-  border-radius: calc(10px * var(--corner-scale));
 }
 
 .task-workspace .task-page-checklist .task-page-child > .task {
@@ -1026,12 +1000,6 @@ body dialog.app-dialog.task-inspector-dialog {
 @media (max-width: 640px) {
   .task-planning-timed {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .checklist-heading progress::-webkit-progress-value {
-    transition: none;
   }
 }
 

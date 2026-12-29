@@ -181,3 +181,61 @@ body:is(
   :is(.welcome-chase, .task-play, .fun-task-stack) {
   visibility: hidden;
 }
+
+/* Only the completed part catches the light. The native value and track stay put. */
+@property --progress-highlight {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: -25%;
+}
+
+progress[value],
+.section-progress-line {
+  --progress-fill: var(--progress-color, var(--accent));
+}
+progress[value] {
+  appearance: none;
+  height: 5px;
+  border: 0;
+  border-radius: calc(8px * var(--corner-scale));
+  background: var(--line);
+  overflow: hidden;
+}
+progress[value]::-webkit-progress-bar {
+  background: var(--line);
+}
+progress[value]::-webkit-progress-value {
+  background: var(--progress-fill);
+  border-radius: inherit;
+}
+progress[value]::-moz-progress-bar {
+  background: var(--progress-fill);
+  border-radius: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  progress[value]:not([value='0']),
+  .section-heading:not([data-progress='0']) > .section-progress-line {
+    --progress-fill: linear-gradient(
+        105deg,
+        transparent calc(var(--progress-highlight) - 19%),
+        #fff5 var(--progress-highlight),
+        transparent calc(var(--progress-highlight) + 19%)
+      )
+      var(--progress-color, var(--accent));
+    animation: progress-sweep 45s linear infinite;
+  }
+
+  progress[value]::-webkit-progress-value {
+    transition: width 230ms ease-out;
+  }
+}
+@keyframes progress-sweep {
+  0%,
+  96% {
+    --progress-highlight: -25%;
+  }
+  100% {
+    --progress-highlight: 125%;
+  }
+}

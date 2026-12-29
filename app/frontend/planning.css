@@ -153,25 +153,6 @@ body
 
 .stream-progress progress {
   width: min(128px, 38%);
-  height: 5px;
-  accent-color: var(--accent);
-  appearance: none;
-  border: 0;
-  border-radius: calc(99px * var(--corner-scale));
-  overflow: hidden;
-  background: var(--line);
-}
-
-.stream-progress progress::-webkit-progress-bar {
-  background: var(--line);
-}
-
-.stream-progress progress::-webkit-progress-value {
-  background: var(--accent);
-}
-
-.stream-progress progress::-moz-progress-bar {
-  background: var(--accent);
 }
 
 .timeline-task-list:has(.planning-task),
