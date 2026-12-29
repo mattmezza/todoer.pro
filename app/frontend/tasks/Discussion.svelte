@@ -352,12 +352,12 @@
         />
         <button
           type="button"
-          class="add-action"
+          class="task-section-action"
           data-file-choose
           disabled={busy || uploadLabel}
           onclick={() => chooseFile(null)}
         >
-          <Icon name="plus" /> Attach file
+          <Icon name="plus" size={17} /> Attach file
         </button>
       {/if}
       {#if uploadLabel && !uploadInEditor}
@@ -471,7 +471,7 @@
     {#if board.can_write}
       <details class="discussion-composer" data-comment-composer open={composing}>
         <summary bind:this={commentTrigger} onclick={openComposer}>
-          <Icon name="comment" size={19} />
+          <Icon name="comment" size={17} />
           <span>{draft || prepared.length ? 'Continue comment' : 'Add comment'}</span>
           <Icon name="plus" size={17} />
         </summary>

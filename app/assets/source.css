@@ -1,19 +1,17 @@
 @import './web-fonts.css';
 @import 'tailwindcss' source(none);
-@import './review.css';
 @import './ai-billing.css';
 @import '../frontend/tasks/tasks.css';
 @import '../frontend/tasks/completion.css';
 @import '../frontend/spa.css';
 @import '../frontend/planning.css';
 @import '../frontend/native.css';
-@import './ai-account-picker.css';
-@import './sharing-settings.css';
 @import '../frontend/forms.css';
 @import '../frontend/tasks/capture.css';
 @import '../frontend/tasks/discussion.css';
 @import '../frontend/organization/spaces.css';
 @import '../frontend/organization/list-page.css';
+@import '../frontend/organization/checklists.css';
 @import '../frontend/organization/review.css';
 @import '../frontend/discovery.css';
 @import '../frontend/calendar.css';
@@ -648,14 +646,6 @@ dialog::backdrop {
 .checklist h3 span {
   float: right;
   font-family: ui-monospace, monospace;
-}
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes pending-task-enter {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-  }
 }
 .pending-row button,
 #retry-captures,
@@ -1404,18 +1394,12 @@ input[type='checkbox'] {
   font-size: 13px;
 }
 .section-progress-line {
-  --progress-color: light-dark(
-    color-mix(in srgb, var(--list-color, #3b82f6) 38%, #263750),
-    var(--list-color, #3b82f6)
-  );
-}
-.section-progress-line {
   position: absolute;
   bottom: -1px;
-  left: 0;
+  inset-inline-start: 0;
   width: var(--progress);
   height: 1px;
-  background: var(--progress-color);
+  background: var(--progress-fill);
 }
 .section-heading .entity-menu {
   margin-left: 8px;
@@ -5708,21 +5692,6 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
 }
 .planning-detail-content .task-page [data-discussion-fragment] {
   margin-top: 4px;
-}
-.planning-detail-content .panel-breakdown-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 8px;
-  color: light-dark(#475569, #9ab5d1);
-  font: 500 14px/1.4 var(--font-sans);
-  border-radius: calc(6px * var(--corner-scale));
-  margin-top: 2px;
-}
-.planning-detail-content .panel-breakdown-action:hover {
-  background: var(--hover);
-  color: var(--text);
 }
 .planning-detail-content .attachment-grid {
   grid-template-columns: minmax(0, 1fr);

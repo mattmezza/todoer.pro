@@ -457,6 +457,35 @@ body .app-dialog .task-schedule-fields {
   min-height: 44px;
   color: var(--accent);
 }
+.repeat-dates > div {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  gap: 4px;
+  margin-block: 6px;
+  padding: 3px;
+  border-radius: calc(13px * var(--corner-scale));
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+body .entry-form .repeat-dates label:has(> input) {
+  justify-content: center;
+  min-height: 44px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: calc(10px * var(--corner-scale));
+}
+body .entry-form .repeat-dates label:has(:checked) {
+  color: var(--accent);
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--form-surface);
+  box-shadow: 0 1px 3px #0001;
+}
+.repeat-dates label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.task-schedule-dialog .task-schedule-fields.repeat-rule:has(input) {
+  grid-template-columns: minmax(0, 3fr) minmax(96px, 2fr);
+}
 .repeat-weekdays {
   display: flex;
   flex-wrap: wrap;
@@ -469,5 +498,14 @@ body .app-dialog .task-schedule-fields {
   .task-schedule-dialog .task-schedule-fields,
   .calendar-create .workbench-date-fields {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  }
+}
+@media (max-width: 360px) {
+  body
+    dialog.app-dialog.task-schedule-dialog
+    .entry-form
+    .task-schedule-fields
+    input[type='date'] {
+    padding-inline: 5px;
   }
 }

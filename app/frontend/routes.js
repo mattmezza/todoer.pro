@@ -3,6 +3,7 @@ const routes = [
   [/^\/plan$/, () => import('./Calendar.svelte')],
   [/^\/(inbox|today|upcoming)$/, () => import('./Planning.svelte')],
   [/^\/recurring$/, () => import('./Recurring.svelte')],
+  [/^\/checklists$/, () => import('./organization/Checklists.svelte')],
   [/^\/lists\/[^/]+(\/|$)/, () => import('./organization/ListPage.svelte')],
   [/^\/(spaces|workspaces|space)(\/|$)/, () => import('./organization/Spaces.svelte')],
   [/^\/review$/, () => import('./organization/Review.svelte')],

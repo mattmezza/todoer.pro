@@ -39,20 +39,42 @@ test('columns create and open cards and move a task subtree between sections', a
   await button(source, 'Ready').press('Shift+F10');
   await expect(button(source, 'Copy section reference')).toBeVisible();
   await page.keyboard.press('Escape');
+  const existing = await write(page, 'capture', {
+    list_id: list.id,
+    section_id: ready.id,
+    tasks: [{ title: 'Review the checklist' }],
+  });
+  await expect(link(source, existing[0].title)).toBeVisible();
   await button(source, 'Add task to Ready').click();
   await source.getByLabel('Task name').fill(title);
   const capture = await pauseRequest(page, '**/api/v1/capture');
   await button(source, 'Add task').click();
   await capture.started;
-  const pending = source.locator('.pending-task').filter({ hasText: title });
+  const pending = source
+    .locator('.task-branch > article.task.pending-task')
+    .filter({ hasText: title });
+  let node;
+  let bounds;
   try {
     await expect(pending).toContainText('Saving');
     await expect(source.locator('.list-section-empty')).toHaveCount(0);
     await expect(page.locator('.pending-task').filter({ hasText: title })).toHaveCount(1);
+    node = await pending.elementHandle();
+    // Measure the save transition after the ordinary 3px card entrance has settled.
+    await node.evaluate(async (card) => {
+      await Promise.all(card.getAnimations().map((animation) => animation.finished));
+    });
+    bounds = await pending.boundingBox();
   } finally {
     capture.release();
   }
   await expect(cardIn(source)).toBeVisible();
+  expect(
+    await cardIn(source).evaluate((element, before) => element === before, node),
+  ).toBe(true);
+  const savedBounds = await cardIn(source).boundingBox();
+  for (const dimension of ['x', 'y', 'width', 'height'])
+    expect(Math.abs(savedBounds[dimension] - bounds[dimension])).toBeLessThan(1);
   await expect(pending).toHaveCount(0);
   const notesTitle = 'Prepare release notes';
   await button(unsectioned, 'Add task to No section').click();
@@ -106,4 +128,56 @@ test('columns create and open cards and move a task subtree between sections', a
   await listAction(page, 'Make list the default');
   await page.reload();
   await expect(page.locator('#task-list')).not.toHaveClass(/list-columns/);
+});
+
+test('column edges fade where the board can scroll on desktop and mobile', async ({
+  page,
+}) => {
+  await login(page);
+  const space = await write(page, 'workspaces', { title: unique() });
+  const list = await write(page, 'lists', {
+    workspace_id: space.id,
+    title: 'Release board',
+  });
+  await write(page, `lists/${list.id}/sections`, { title: 'Ready' });
+  await page.goto('/lists/' + list.id);
+  await listAction(page, 'Switch to columns');
+  const viewport = page.locator('.list-columns .list-section-viewport');
+  const scrollport = viewport.locator('.list-sections');
+  const opacity = () =>
+    viewport.evaluate((element) =>
+      ['::before', '::after'].map((side) =>
+        Number(getComputedStyle(element, side).opacity),
+      ),
+    );
+  await expect.poll(opacity).toEqual([0, 0]);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect.poll(opacity).toEqual([0, 1]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(opacity).toEqual([0, 0]);
+
+  for (const title of ['Doing', 'Review', 'Done']) {
+    await button(page, 'Add section').click();
+    const editor = page.locator('.list-section-editor');
+    await editor.getByLabel('Section name').fill(title);
+    await button(editor, 'Add section').click();
+    await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
+  }
+
+  await expect.poll(opacity).toEqual([0, 1]);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await scrollport.evaluate((element) => {
+      element.scrollLeft = 0;
+    });
+    await expect.poll(opacity).toEqual([0, 1]);
+    await scrollport.evaluate((element) => {
+      element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
+    });
+    await expect.poll(opacity).toEqual([1, 1]);
+    await scrollport.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+    });
+    await expect.poll(opacity).toEqual([1, 0]);
+  }
 });

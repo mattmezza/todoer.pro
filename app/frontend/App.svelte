@@ -158,10 +158,11 @@
   onkeydown={keydown}
   ononline={() => {
     appState.online = true;
-    refresh();
     if (!appState.session) start();
-    else if (appState.pendingCaptures.length)
+    else if (appState.pendingCaptures.length) {
+      appState.changesDuringCapture = true;
       void syncCaptures(appState.session.account_id).catch(() => {});
+    } else refresh();
   }}
   onoffline={() => (appState.online = false)}
 />

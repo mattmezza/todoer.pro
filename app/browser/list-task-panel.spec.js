@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { listWithTask, button, panel, row, openPanel, failure } from './spa-support.js';
+
+// Keep the service worker from bypassing the simulated details failure.
+test.use({ serviceWorkers: 'block' });
+
 for (const width of [390, 1280]) {
   test(
     'task panel loads one details snapshot and retries at ' + width,

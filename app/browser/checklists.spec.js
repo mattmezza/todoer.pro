@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { write } from './spa-support.js';
+import { login, write } from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -119,4 +119,106 @@ test('checklists can be edited and reused in existing lists', async ({ page }) =
   await expect(add).toHaveCount(0);
   await checklists.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(tasks.getByRole('link', { name: bag, exact: true })).toBeVisible();
+});
+
+test('the checklist library creates, previews, applies and deletes reusable tasks', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1380, height: 900 });
+  await login(page);
+  const links = page.locator('.primary-navigation a');
+  const primary = (await links.allTextContents()).map((name) => name.trim());
+  expect(primary.indexOf('Checklists')).toBe(primary.indexOf('Recurring') + 1);
+  const libraryLink = page
+    .locator('.primary-navigation')
+    .getByRole('link', { name: 'Checklists', exact: true });
+  await libraryLink.click();
+  await expect(page).toHaveURL(/\/checklists$/);
+  await expect(libraryLink).toHaveAttribute('aria-current', 'page');
+
+  const marker = randomUUID().slice(0, 8);
+  const space = await write(page, 'workspaces', { title: `Events ${marker}` });
+  const list = await write(page, 'lists', {
+    workspace_id: space.id,
+    title: `Workshop ${marker}`,
+  });
+  const name = `Room setup ${marker}`;
+  const items = ['Set out chairs', 'Test projector', 'Print agenda', 'Put signs up'];
+  // Reopen the deep link after creating a destination to load its session metadata.
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'Checklists', exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'New checklist' }).click();
+  const create = page.getByRole('dialog', { name: 'New checklist' });
+  await expect(create.getByLabel('Checklist name')).toBeFocused();
+  await create.getByLabel('Checklist name').fill(name);
+  await create.getByLabel('Tasks', { exact: true }).fill(items.join('\n'));
+  await create.getByRole('button', { name: 'Save checklist' }).click();
+  const card = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name }) });
+  await expect(card).toContainText('4 tasks');
+  await expect(card.getByText(items[3])).toBeHidden();
+  await card.getByText('Show 1 more').click();
+  await expect(card.getByText(items[3])).toBeVisible();
+
+  await card.getByRole('button', { name: `Edit ${name}` }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit checklist' });
+  const extra = `Set out water ${marker}`;
+  await edit.getByLabel('Tasks', { exact: true }).fill([...items, extra].join('\n'));
+  await edit.getByRole('button', { name: 'Save checklist' }).click();
+  await expect(card).toContainText('5 tasks');
+
+  await card.getByRole('button', { name: `Add ${name} to a list` }).click();
+  const apply = page.getByRole('dialog', { name: 'Add checklist to list' });
+  const submit = apply.getByRole('button', { name: 'Add tasks' });
+  await expect(submit).toBeDisabled();
+  await apply.getByLabel('Destination list').selectOption(list.id);
+  await submit.click();
+  const receipt = page
+    .getByRole('status')
+    .filter({ hasText: `Added 5 tasks to ${list.title}` });
+  await receipt.getByRole('link', { name: 'View list' }).click();
+  await expect(
+    page.locator('#task-list').getByRole('link', { name: extra, exact: true }),
+  ).toBeVisible();
+
+  await libraryLink.click();
+  await card.getByRole('button', { name: `Edit ${name}` }).click();
+  await edit.getByRole('button', { name: 'Delete checklist…' }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete checklist?' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expect(card).toHaveCount(0);
+  await page.goBack();
+  await expect(
+    page.locator('#task-list').getByRole('link', { name: extra, exact: true }),
+  ).toBeVisible();
+});
+
+test('the mobile drawer opens the checklist library and its empty state', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.route('**/api/v1/organization/checklists', (route) =>
+    route.fulfill({ json: [] }),
+  );
+  const drawer = page.getByRole('button', { name: 'Toggle navigation' });
+  await drawer.click();
+  const libraryLink = page.getByRole('link', { name: 'Checklists', exact: true });
+  await libraryLink.click();
+  await expect(drawer).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('heading', { name: 'No checklists yet' })).toBeVisible();
+  const create = page.getByRole('button', { name: 'New checklist' });
+  await create.click();
+  const dialog = page.getByRole('dialog', { name: 'New checklist' });
+  await expect(dialog.getByRole('button', { name: 'Save checklist' })).toBeInViewport();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(create).toBeFocused();
+  await drawer.click();
+  await expect(libraryLink).toHaveAttribute('aria-current', 'page');
 });

@@ -5,13 +5,14 @@
   import CompletionButton from './CompletionButton.svelte';
   import { completionMotion } from './completion-motion.js';
   import TaskMenu from './TaskMenu.svelte';
+  import PendingTaskStatus from './PendingTaskStatus.svelte';
+  import { trackCaptureRow } from './capture-rows.js';
   import TaskIndicators from '../TaskIndicators.svelte';
   import { openTask, refresh, appState } from '../state.svelte.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import {
     archiveTask,
     changeCompletion,
-    momentLabel,
     taskHref,
     taskReference,
   } from './task-actions.js';
@@ -39,6 +40,7 @@
   } = $props();
 
   let task = $derived(suppliedTask || entry?.task);
+  let pending = $derived(task?.pendingCapture);
   let schedule = $derived(entry?.schedule || task?.schedule);
   let tags = $derived(entry?.tags || task?.tags || []);
   let comments = $derived(entry?.comment_count || task?.comment_count || 0);
@@ -61,6 +63,13 @@
   let swallowClick = false;
   let activation;
   onDestroy(() => clearTimeout(activation));
+
+  function momentLabel(moment) {
+    if (!moment) return '';
+    return moment.kind === 'date'
+      ? moment.date
+      : `${moment.local.replace('T', ' ')} ${moment.timezone}`;
+  }
 
   function open() {
     if (onopen) onopen(task);
@@ -129,6 +138,7 @@
   function pointerdown(event) {
     if (
       !canWrite ||
+      pending ||
       !swipeable ||
       editing ||
       event.pointerType === 'mouse' ||
@@ -154,7 +164,7 @@
   }
 
   function rowClick(event) {
-    if (editing) return;
+    if (editing || pending) return;
     if (swallowClick) {
       event.preventDefault();
       swallowClick = false;
@@ -216,21 +226,24 @@
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
   <article
     use:completionMotion={task}
+    use:trackCaptureRow={pending?.key}
     class={`task ${rowClass}`}
     class:is-complete={task.complete}
     class:is-child={task.parent_id}
     class:is-selected={selected}
     class:is-reorderable={reorderable && canWrite}
     class:task-row-compact={compact}
+    class:pending-task={pending}
     data-id={task.id}
     data-revision={task.revision}
     data-parent-id={task.parent_id || ''}
     data-complete={task.complete}
+    data-pending-capture={pending?.key}
     aria-busy={busy}
-    draggable={(draggable || reorderable) && canWrite && !editing}
+    draggable={(draggable || reorderable) && canWrite && !editing && !pending}
     onclick={rowClick}
     oncontextmenu={(event) => {
-      if (editing || event.target.closest('.menu-items')) return;
+      if (editing || pending || event.target.closest('.menu-items')) return;
       clearTimeout(activation);
       activation = null;
       if (
@@ -252,15 +265,15 @@
     onpointercancel={() => {
       gesture = null;
     }}
-    ondragstart={(event) => !editing && ondragstart?.(event, task)}
-    ondragover={(event) => ondragover?.(event, task)}
-    ondrop={(event) => ondrop?.(event, task)}
-    ondragend={(event) => ondragend?.(event, task)}
+    ondragstart={(event) => !editing && !pending && ondragstart?.(event, task)}
+    ondragover={(event) => !pending && ondragover?.(event, task)}
+    ondrop={(event) => !pending && ondrop?.(event, task)}
+    ondragend={(event) => !pending && ondragend?.(event, task)}
   >
     <CompletionButton
       class={task.parent_id ? 'completion task-child-complete' : 'completion'}
       complete={task.complete}
-      disabled={!canWrite || busy || !!editing}
+      disabled={!canWrite || busy || !!editing || !!pending}
       aria-label={`${task.complete ? 'Reopen' : 'Complete'} ${task.title}`}
       onclick={() => complete(!task.complete)}
     />
@@ -273,7 +286,7 @@
           class="task-title priority-title"
           data-completion-title
           data-priority={schedule?.priority ?? task.priority ?? ''}
-          href={taskHref(task)}
+          href={pending ? undefined : taskHref(task)}
         >
           {task.title}
         </a>
@@ -289,7 +302,7 @@
           {/if}
         </div>
       {/if}
-      <span class="task-ref">{taskReference(task)}</span>
+      {#if !pending}<span class="task-ref">{taskReference(task)}</span>{/if}
       {#if entry}
         <span class="task-row-context muted">
           {[entry.space, entry.list].filter(Boolean).join(' / ')}
@@ -314,61 +327,66 @@
         <button
           type="button"
           class="task-drag-grip"
-          data-touch-order
+          data-touch-order={pending ? undefined : ''}
           aria-label={`Drag to reorder ${task.title}`}
+          disabled={!!pending}
           onpointerdown={(event) => ongripdown?.(event, task)}
         >
           ⋮⋮
         </button>
       {/if}
       <TaskIndicators {subtasks} {comments} attachments={task.attachment_count} />
-      <TaskMenu
-        class="task-actions"
-        triggerClass="task-menu"
-        bind:this={menu}
-        {task}
-        {canWrite}
-        {busy}
-        {onmove}
-        {onremove}
-        {perform}
-        onopen={open}
-      >
-        <button type="button" data-action="rename" onclick={() => edit()}>
-          <Icon name="edit" /> Rename inline
-        </button>
-        <button type="button" onclick={() => edit('description')}>
-          <Icon name="list" />
-          {task.description ? 'Edit description' : 'Add description'}
-        </button>
-        {#if onorder}
-          <button
-            type="button"
-            data-order-up
-            aria-label={`Move ${task.title} up`}
-            onclick={() => onorder(task, -1)}
-          >
-            <Icon name="arrow-up" /> Move up
+      {#if pending}
+        <PendingTaskStatus {pending} class="task-actions" triggerClass="task-menu" />
+      {:else}
+        <TaskMenu
+          class="task-actions"
+          triggerClass="task-menu"
+          bind:this={menu}
+          {task}
+          {canWrite}
+          {busy}
+          {onmove}
+          {onremove}
+          {perform}
+          onopen={open}
+        >
+          <button type="button" data-action="rename" onclick={() => edit()}>
+            <Icon name="edit" /> Rename inline
           </button>
-          <button
-            type="button"
-            data-order-down
-            aria-label={`Move ${task.title} down`}
-            onclick={() => onorder(task, 1)}
-          >
-            <Icon name="arrow-down" /> Move down
+          <button type="button" onclick={() => edit('description')}>
+            <Icon name="list" />
+            {task.description ? 'Edit description' : 'Add description'}
           </button>
-        {/if}
-        {#if task.parent_id && onmove}<button
-            type="button"
-            onclick={() => onmove(task, 'parent')}
-          >
-            <Icon name="subtasks" /> Move to parent…
-          </button>{/if}
-        {#if subtasks}<button type="button" onclick={() => complete(true, true)}>
-            <Icon name="check" /> Complete sub-tasks
-          </button>{/if}
-      </TaskMenu>
+          {#if onorder}
+            <button
+              type="button"
+              data-order-up
+              aria-label={`Move ${task.title} up`}
+              onclick={() => onorder(task, -1)}
+            >
+              <Icon name="arrow-up" /> Move up
+            </button>
+            <button
+              type="button"
+              data-order-down
+              aria-label={`Move ${task.title} down`}
+              onclick={() => onorder(task, 1)}
+            >
+              <Icon name="arrow-down" /> Move down
+            </button>
+          {/if}
+          {#if task.parent_id && onmove}<button
+              type="button"
+              onclick={() => onmove(task, 'parent')}
+            >
+              <Icon name="subtasks" /> Move to parent…
+            </button>{/if}
+          {#if subtasks}<button type="button" onclick={() => complete(true, true)}>
+              <Icon name="check" /> Complete sub-tasks
+            </button>{/if}
+        </TaskMenu>
+      {/if}
     {/if}
     {#if error && !editing}<p class="task-row-error" role="alert">{error}</p>{/if}
   </article>

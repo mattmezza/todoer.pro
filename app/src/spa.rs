@@ -32,6 +32,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/tasks/{id}/details", get(details))
         .route("/api/v1/lists/{id}/board", get(board))
         .route("/transfer", get(shell))
+        .route("/checklists", get(shell))
         .route("/api/v1/trash/groups", get(trash))
         .route("/api/v1/recurring", get(recurring))
 }

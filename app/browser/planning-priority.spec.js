@@ -1,5 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { login, write, createTask, button, failure } from './spa-support.js';
+import {
+  login,
+  write,
+  createTask,
+  button,
+  failure,
+  limitPlanEntries,
+} from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -21,17 +28,7 @@ test('Plan opens at the current hour and its completion control offers Undo', as
     },
     'PUT',
   );
-  await page.route('**/api/v1/plan?*', async (route) => {
-    const response = await route.fetch();
-    const report = await response.json();
-    await route.fulfill({
-      response,
-      json: {
-        ...report,
-        entries: report.entries.filter((entry) => entry.task.id === task.id),
-      },
-    });
-  });
+  await limitPlanEntries(page, task.id);
   await page.goto('/plan');
   const shell = page.locator('.calendar-shell');
   const now = shell.locator('.calendar-now');
@@ -72,14 +69,16 @@ test('calendar preserves priority order, filters, dates and the selected view ac
   await page.goto('/plan?view=day&date=' + date);
   const ids = [0, 1, 3, 4].map((i) => tasks[i].id);
   await expect(page.getByRole('link', { name: tasks[4].title })).toBeVisible();
-  const selected = page.locator('.calendar-all-day .calendar-event').filter({
-    hasText: new RegExp(
-      tasks
-        .filter(Boolean)
-        .map((t) => t.title)
-        .join('|'),
-    ),
-  });
+  const selected = page
+    .locator('.calendar-all-day[data-current-period] .calendar-event')
+    .filter({
+      hasText: new RegExp(
+        tasks
+          .filter(Boolean)
+          .map((t) => t.title)
+          .join('|'),
+      ),
+    });
   expect(
     await selected.evaluateAll((rows) => rows.map((row) => row.dataset.taskId)),
   ).toEqual(ids);
@@ -95,10 +94,14 @@ test('calendar preserves priority order, filters, dates and the selected view ac
   await page.goBack();
   await expect(selected).toHaveCount(1);
   await button(page, 'Month').click();
-  await expect(page.locator('.calendar-month-day:not(.outside-month)')).toHaveCount(31);
-  await expect(page.locator('.calendar-month-day.outside-month')).toHaveCount(4);
+  await expect(
+    page.locator('[data-current-period] .calendar-month-day:not(.outside-month)'),
+  ).toHaveCount(31);
+  await expect(
+    page.locator('[data-current-period] .calendar-month-day.outside-month'),
+  ).toHaveCount(4);
   await page.goBack();
-  await expect(page.locator('.calendar-day-track')).toHaveCount(1);
+  await expect(page.locator('.calendar-day-track[data-current-period]')).toHaveCount(1);
 });
 
 test('calendar drop changes the day and time and Undo restores both', async ({
@@ -198,6 +201,7 @@ test('a narrow calendar keeps its week when changing layout and opens a compact 
   await login(page);
   const date = '2027-06-16';
   const task = await createTask(page, { metadata: { planned_date: date } });
+  await limitPlanEntries(page, task.id);
   let loads = 0;
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/v1/plan') loads++;
@@ -212,10 +216,12 @@ test('a narrow calendar keeps its week when changing layout and opens a compact 
   await expect(entry).toBeVisible();
   const requests = loads;
   await button(page, 'Agenda').click();
-  await expect(page.locator('.calendar-agenda')).toContainText(task.title);
+  await expect(page.locator('[data-current-period] .calendar-agenda')).toContainText(
+    task.title,
+  );
   await expect(page).toHaveURL(/view=agenda/);
   expect(loads).toBe(requests);
-  const day = page.locator('[data-calendar-date="' + date + '"]');
+  const day = page.locator('[data-current-period] [data-calendar-date="' + date + '"]');
   const count = await day.locator('.calendar-event').count();
   expect(count).toBeGreaterThan(0);
   await day.getByRole('button', { name: /Add task on/ }).click();
@@ -231,10 +237,11 @@ test('a narrow calendar keeps its week when changing layout and opens a compact 
   await target.click();
   await expect(page).toHaveURL(/view=day&date=2027-06-16/);
   await expect(entry).toBeInViewport();
-  await expect(page.locator('.calendar-day-track')).toHaveCount(1);
+  await expect(page.locator('.calendar-day-track[data-current-period]')).toHaveCount(1);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('Today and Plan agree on the start time of a timed task', async ({ page }) => {

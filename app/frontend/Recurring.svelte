@@ -265,7 +265,7 @@
     <EmptyState
       icon="repeat"
       title="No recurring tasks yet"
-      description="Open a task and choose ‘Repeat this task’ in its Planning panel."
+      description="Open a task and choose Repeat in its Schedule section."
     />
   {/if}
 </section>

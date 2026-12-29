@@ -34,6 +34,8 @@ const { metafile } = await build({
   format: 'esm',
   target: 'es2022',
   conditions: ['browser', 'production'],
+  // Named constants let esbuild fold Svelte's development branches before splitting.
+  alias: { 'esm-env': './app/frontend/browser-env.js' },
   minify: true,
   legalComments: 'eof',
   metafile: true,
@@ -49,7 +51,7 @@ const { metafile } = await build({
               contents = contents.replaceAll(source, url);
             const options = { filename: path, generate: 'client' };
             if (path.endsWith('.svelte')) {
-              const result = compile(contents, options);
+              const result = compile(contents, { ...options, runes: true });
               if (result.css?.code)
                 throw Error('Import styles in source.css for CSP compatibility: ' + path);
               contents = result.js.code;
@@ -127,6 +129,7 @@ const screens = {};
 for (const [screen, limit] of Object.entries({
   Planning: 75000,
   Recurring: 65000,
+  Checklists: 65000,
   Notifications: 63000,
   Trash: 63000,
   Calendar: 72000,

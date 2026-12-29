@@ -2,7 +2,7 @@
   import { formKeys } from '../forms.js';
   import FormActions from '../FormActions.svelte';
   import DeferredForm from '../DeferredForm.svelte';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
@@ -22,8 +22,8 @@
   import { completionMotion } from './completion-motion.js';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
-  import PendingTaskRows from './PendingTaskRows.svelte';
-  import { capturesFor } from './capture-queue.js';
+  import { ambiguousCaptures, captureRowKey, captureRows } from './capture-rows.js';
+  import { releaseCapturePayloads, trackCaptureView } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
   import { recurrenceCadence, recurrenceDates, recurrenceStates } from './recurrence.js';
@@ -159,9 +159,21 @@
   let parent = $derived(crumbs.at(-1));
   let children = $derived(tree?.items.filter((item) => item.id !== task?.id) || []);
   let pendingChildren = $derived(
-    task ? capturesFor({ listId: task.list_id, parentId: task.id }) : [],
+    task
+      ? captureRows(
+          { listId: task.list_id, parentId: task.id, ambiguous: tree?.ambiguous },
+          children,
+          tree?.loadedRevision ?? 0,
+        )
+      : [],
   );
   let byParent = $derived(Map.groupBy(children, (child) => child.parent_id));
+  let directChildren = $derived([...(byParent.get(task?.id) || []), ...pendingChildren]);
+  onDestroy(
+    trackCaptureView(({ payload }) =>
+      payload.tasks[0].parent_id === task?.id ? (tree?.loadedRevision ?? 0) : Infinity,
+    ),
+  );
   let leafTasks = $derived(children.filter((child) => !byParent.has(child.id)));
   let completedChildren = $derived(leafTasks.filter(({ complete }) => complete).length);
   let timing = $derived(schedule?.schedule);
@@ -316,6 +328,7 @@
   });
 
   async function requestTree(path, cursor, signal) {
+    const loadedRevision = appState.revision;
     treeLoading = true;
     treeError = '';
     try {
@@ -327,7 +340,19 @@
         signal,
       );
       if (signal?.aborted || path !== rootPath) return;
-      tree = cursor ? { ...value, items: [...tree.items, ...value.items] } : value;
+      tree = cursor
+        ? {
+            ...value,
+            items: [...tree.items, ...value.items],
+            loadedRevision: tree.loadedRevision,
+            ambiguous: tree.ambiguous,
+          }
+        : {
+            ...value,
+            loadedRevision,
+            ambiguous: tree ? tree.ambiguous : ambiguousCaptures(value.items),
+          };
+      releaseCapturePayloads();
     } catch (failure) {
       if (!signal?.aborted && path === rootPath) treeError = failure.message;
     } finally {
@@ -582,7 +607,7 @@
 
 {#snippet childRows(items)}
   <ol data-children>
-    {#each items as child (child.id)}
+    {#each items as child (captureRowKey(child, tree?.ambiguous))}
       <li class="task-page-child" data-child-id={child.id} data-complete={child.complete}>
         <TaskRow
           task={child}
@@ -991,6 +1016,15 @@
         >
           <div class="task-section-heading">
             <h2>Schedule</h2>
+            {#if canStartRecurrence}
+              <button
+                type="button"
+                class="task-section-action"
+                onclick={() => (showSchedule = 'Repeat')}
+              >
+                <Icon name="repeat" size={16} /> Repeat
+              </button>
+            {/if}
             {#if panel}{@render detailsToggle()}{/if}
           </div>
           {@render dateFields(true)}
@@ -1092,8 +1126,7 @@
               </button>
             </p>{/if}
           {#if treeLoading && !tree}<Loading kind="rows" label="Loading sub-tasks" />{/if}
-          {#if children.length}{@render childRows(byParent.get(task.id) || [])}{/if}
-          <PendingTaskRows records={pendingChildren} />
+          {#if directChildren.length}{@render childRows(directChildren)}{/if}
           {#if tree?.next_cursor}<button
               type="button"
               class="min-h-11"
@@ -1121,7 +1154,7 @@
               {#if !addChild}
                 <button
                   type="button"
-                  class="add-action"
+                  class="task-section-action"
                   data-child-composer
                   bind:this={childButton}
                   onclick={() => {
@@ -1134,7 +1167,7 @@
               {#if assist}
                 <button
                   type="button"
-                  class="add-action panel-breakdown-action"
+                  class="task-section-action panel-breakdown-action"
                   onclick={() => {
                     showBreakdown = true;
                   }}

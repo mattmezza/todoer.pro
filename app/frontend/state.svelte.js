@@ -7,6 +7,8 @@ export const appState = $state({
   revision: 0,
   capture: null,
   pendingCaptures: [],
+  captureKeys: {},
+  captureReceipts: {},
   visibleCaptureRows: {},
   captureSyncing: false,
   changesDuringCapture: false,

@@ -74,3 +74,18 @@ export function failure(route) {
     json: { error: { message: 'Service unavailable' } },
   });
 }
+
+export function limitPlanEntries(page, ...taskIds) {
+  const included = new Set(taskIds);
+  return page.route('**/api/v1/plan?*', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...data,
+        entries: data.entries.filter(({ task }) => included.has(task.id)),
+      },
+    });
+  });
+}

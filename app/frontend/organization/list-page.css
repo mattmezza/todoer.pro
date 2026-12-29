@@ -333,10 +333,8 @@
 
 .list-board .section-progress-line {
   height: 2px;
-  max-width: calc(100% - 24px);
-  inset: auto auto -1px 12px;
   border-radius: calc(2px * var(--corner-scale));
-  background: color-mix(in srgb, var(--list-accent) 78%, var(--accent));
+  --progress-color: color-mix(in srgb, var(--list-accent) 78%, var(--accent));
 }
 
 .list-board .section-heading > .entity-menu {
@@ -501,6 +499,44 @@
   scrollbar-width: thin;
 }
 
+.list-columns .list-section-viewport {
+  position: relative;
+}
+
+.list-columns .list-section-viewport::before,
+.list-columns .list-section-viewport::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-block: 0 12px;
+  width: clamp(14px, 3.5vw, 30px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.list-columns .list-section-viewport::before {
+  left: 0;
+  background: linear-gradient(to right, var(--bg), transparent);
+}
+
+.list-columns .list-section-viewport::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg), transparent);
+}
+
+.list-section-viewport.fade-left::before,
+.list-section-viewport.fade-right::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-columns .list-section-viewport::before,
+  .list-columns .list-section-viewport::after {
+    transition: none;
+  }
+}
+
 .list-workspace .list-columns .task-section {
   container-type: inline-size;
   min-block-size: 11rem;
@@ -529,20 +565,11 @@
   padding: 0;
 }
 
-.list-columns .section-tasks > :is(.task-branch, .pending-task) {
+.list-columns .section-tasks > .task-branch {
   background: var(--bg);
   border: 1px solid var(--list-divider);
   border-radius: calc(8px * var(--corner-scale));
   min-width: 0;
-}
-
-.list-columns .pending-task {
-  font-size: 15px;
-  font-weight: 550;
-}
-
-.list-columns .pending-task > small {
-  font-weight: 400;
 }
 
 .list-workspace .list-columns .task-branch > .task {
@@ -617,36 +644,7 @@
   }
 }
 
-.checklist-fields {
-  display: grid;
-  gap: 16px;
-}
-
 @media (max-width: 640px) {
-  dialog.app-dialog[data-checklist-editor][open] {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .checklist-form {
-    grid-template-rows: minmax(0, 1fr) auto;
-    min-height: 0;
-  }
-
-  .checklist-fields {
-    align-content: start;
-    overflow-y: auto;
-    margin: -4px;
-    padding: 4px;
-  }
-
-  .app-dialog .checklist-form.entry-form > .form-actions {
-    position: static;
-    margin-bottom: 0;
-    padding-block-end: 0;
-  }
-
   .reference-list-page > main:has(> .list-workspace) {
     padding-inline: max(14px, env(safe-area-inset-left))
       max(14px, env(safe-area-inset-right));
