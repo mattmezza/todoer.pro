@@ -491,6 +491,7 @@
         period={range.from}
         date={anchor}
         {view}
+        contents={groups}
         continuous
         onperiod={selectPeriod}
         onstep={shift}

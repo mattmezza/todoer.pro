@@ -1,5 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { login, write, createTask, button, failure } from './spa-support.js';
+import {
+  login,
+  write,
+  createTask,
+  button,
+  failure,
+  limitPlanEntries,
+} from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -21,17 +28,7 @@ test('Plan opens at the current hour and its completion control offers Undo', as
     },
     'PUT',
   );
-  await page.route('**/api/v1/plan?*', async (route) => {
-    const response = await route.fetch();
-    const report = await response.json();
-    await route.fulfill({
-      response,
-      json: {
-        ...report,
-        entries: report.entries.filter((entry) => entry.task.id === task.id),
-      },
-    });
-  });
+  await limitPlanEntries(page, task.id);
   await page.goto('/plan');
   const shell = page.locator('.calendar-shell');
   const now = shell.locator('.calendar-now');
@@ -204,6 +201,7 @@ test('a narrow calendar keeps its week when changing layout and opens a compact 
   await login(page);
   const date = '2027-06-16';
   const task = await createTask(page, { metadata: { planned_date: date } });
+  await limitPlanEntries(page, task.id);
   let loads = 0;
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/v1/plan') loads++;

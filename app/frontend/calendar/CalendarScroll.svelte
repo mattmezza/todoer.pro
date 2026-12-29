@@ -1,8 +1,17 @@
 <script>
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
-  let { period, date, view, minuteOffset, continuous, onperiod, onstep, children } =
-    $props();
+  let {
+    period,
+    date,
+    view,
+    minuteOffset,
+    contents,
+    continuous,
+    onperiod,
+    onstep,
+    children,
+  } = $props();
   let vertical = $derived(view === 'month' || view === 'agenda');
   let viewport = $state();
   let handoff;
@@ -40,6 +49,27 @@
     );
   }
 
+  function animate(position) {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    viewport.scrollTo({ ...position, behavior: reduced ? 'instant' : 'smooth' });
+  }
+
+  $effect.pre(() => {
+    contents;
+    if (!viewport || !vertical || view !== previousView) return;
+    const marker = viewport.querySelector('[data-current-period]');
+    if (!marker || marker.dataset.calendarPeriod !== period) return;
+    const top = marker.getBoundingClientRect().top;
+    // An earlier agenda may grow after it loads. Keep what is being read in place.
+    let cancelled = false;
+    tick().then(() => {
+      if (cancelled || !marker.isConnected) return;
+      const shift = marker.getBoundingClientRect().top - top;
+      if (Math.abs(shift) >= 1) viewport.scrollTop += shift;
+    });
+    return () => (cancelled = true);
+  });
+
   $effect(() => {
     if (!viewport) return;
     const selected = period;
@@ -51,12 +81,13 @@
       const marker = viewport.querySelector(markerFor(selected));
       if (!marker) return;
       if (axis) {
-        viewport.scrollTop = offset(marker) + (handoff || 0);
+        const top = offset(marker);
+        viewport.scrollTop = top + (handoff?.delta || 0);
+        if (handoff?.snap) animate({ top });
       } else {
-        viewport.scrollLeft =
-          handoff === undefined
-            ? leftForDate(marker, selectedDate)
-            : offset(marker) + handoff;
+        viewport.scrollLeft = handoff
+          ? offset(marker) + handoff.delta
+          : leftForDate(marker, selectedDate);
         if (previousView !== layout) viewport.scrollTop = minuteOffset;
       }
       handoff = undefined;
@@ -73,10 +104,16 @@
     const leading = [...markers].findLast(
       (marker) => offset(marker) <= position + tolerance,
     );
-    if (!leading || leading.dataset.calendarPeriod === period) return;
+    if (!leading) return;
+    const top = offset(leading);
+    const delta = position - top;
+    const nearStart = Math.abs(delta) <= tolerance;
+    if (leading.dataset.calendarPeriod === period) {
+      if (vertical && nearStart && Math.abs(delta) >= 1) animate({ top });
+      return;
+    }
     // When the outer periods change, keep this period at the same viewport offset.
-    const delta = position - offset(leading);
-    handoff = Math.abs(delta) <= tolerance ? 0 : delta;
+    handoff = { delta: vertical || !nearStart ? delta : 0, snap: vertical && nearStart };
     onperiod(leading.dataset.calendarPeriod);
   }
 
@@ -93,7 +130,6 @@
   }
 
   function wheelDates(node) {
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
     function wheel(event) {
       if (
         vertical ||
@@ -113,11 +149,7 @@
       const markers = [...node.querySelectorAll(markerSelector)];
       const i = markers.findIndex((marker) => marker.dataset.calendarPeriod === period);
       const next = markers[i + Math.sign(event.deltaY)];
-      if (next)
-        node.scrollTo({
-          left: offset(next),
-          behavior: motion.matches ? 'instant' : 'smooth',
-        });
+      if (next) animate({ left: offset(next) });
     }
     node.addEventListener('wheel', wheel, { passive: false });
     return {

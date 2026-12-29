@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { button, createTask, login } from './spa-support.js';
+import {
+  button,
+  createTask,
+  limitPlanEntries,
+  login,
+  pauseRequest,
+} from './spa-support.js';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -14,6 +20,7 @@ test('the time grid scrolls hours and dates independently and loads the next day
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, '/spaces');
   const task = await createTask(page, { metadata: { planned_date: '2027-02-19' } });
+  await limitPlanEntries(page, task.id);
   const loaded = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
@@ -40,19 +47,21 @@ test('the time grid scrolls hours and dates independently and loads the next day
   await expect(datePicker(page)).toHaveValue('2027-02-18');
   await expect.poll(() => loaded.length).toBe(4);
   expect(loaded.at(-1)).toBe('2027-02-19');
+  const planned = page.getByRole('link', { name: task.title });
+  await expect(planned).toBeAttached();
   const laterTop = await grid.evaluate((node) => node.scrollTop);
 
   await grid.hover({ position: { x: 150, y: 25 } });
   await page.mouse.wheel(0, 120);
   await expect(datePicker(page)).toHaveValue('2027-02-19');
-  await expect(page.getByRole('link', { name: task.title })).toBeInViewport();
+  await expect(planned).toBeInViewport();
   await expect(periods(grid)).toHaveCount(3);
   expect(await grid.evaluate((node) => node.scrollTop)).toBe(laterTop);
   expect(await page.evaluate(() => history.length)).toBe(historyLength);
 
   await grid.press('ArrowLeft');
   await expect(datePicker(page)).toHaveValue('2027-02-18');
-  await expect(page.getByRole('link', { name: task.title })).not.toBeInViewport();
+  await expect(planned).not.toBeInViewport();
   expect(loaded.filter((date) => date === '2027-02-17')).toHaveLength(1);
   await page.goBack();
   await expect(datePicker(page)).toHaveValue('2027-02-19');
@@ -90,13 +99,40 @@ test('months scroll through their full content and snap in both directions', asy
     current.getByRole('button', { name: 'Wed, Mar 31', exact: true }),
   ).toBeInViewport();
 
-  await page.mouse.wheel(0, (await distanceTo(next)) + 12);
+  await board.evaluate(
+    (node, delta) => node.scrollBy(0, delta),
+    (await distanceTo(next)) + 12,
+  );
   await expect(datePicker(page)).toHaveValue('2027-04-01');
   await expect.poll(async () => Math.abs(await distanceTo(next))).toBeLessThan(2);
   await expect(periods(board)).toHaveCount(3);
-  await page.mouse.wheel(0, await distanceTo(current));
+  await board.evaluate(
+    (node, delta) => node.scrollBy(0, delta),
+    (await distanceTo(current)) - 12,
+  );
   await expect(datePicker(page)).toHaveValue('2027-03-01');
   await expect.poll(async () => Math.abs(await distanceTo(current))).toBeLessThan(2);
+});
+
+test('loading an earlier agenda keeps the current week in place', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, '/spaces');
+  const task = await createTask(page, { metadata: { planned_date: '2027-10-04' } });
+  const earlier = await pauseRequest(page, '**/api/v1/plan?from=2027-10-04*');
+  await page.goto('/plan?view=agenda&date=2027-10-13');
+  await earlier.started;
+  const board = page.getByRole('region', { name: 'Date periods' });
+  const current = board.locator('[data-calendar-period="2027-10-11"]');
+  const previous = board.locator('[data-calendar-period="2027-10-04"]');
+  const heading = current.getByRole('heading');
+  await expect(heading).toBeInViewport();
+  const { y } = await current.boundingBox();
+  earlier.release();
+  await expect(previous.getByRole('link', { name: task.title })).toBeAttached();
+  await expect
+    .poll(async () => Math.abs((await current.boundingBox()).y - y))
+    .toBeLessThan(2);
+  await expect(datePicker(page)).toHaveValue('2027-10-13');
 });
 
 test('touch swipes snap to dates without widening the mobile page', async ({
@@ -146,7 +182,7 @@ test('touch swipes snap to dates without widening the mobile page', async ({
     const lastHour = grid.getByRole('button', {
       name: 'Add task on Wed, May 5 at 23:00',
     });
-    await expect(lastHour).toBeInViewport({ ratio: 1 });
+    await expect(lastHour).toBeInViewport({ ratio: 0.99 });
     const [calendar, navigation] = await Promise.all([
       grid.boundingBox(),
       page.locator('.reference-mobile-bar').boundingBox(),

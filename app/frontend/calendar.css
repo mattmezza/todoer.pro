@@ -566,13 +566,12 @@
   }
 }
 .calendar-dates-shell {
-  scroll-snap-type: y proximity;
+  scroll-snap-type: none;
   scroll-padding-inline-start: 0;
   overscroll-behavior-y: auto;
 }
 .calendar-date-period {
   padding: 0 10px 16px;
-  scroll-snap-align: start;
 }
 .calendar-date-period:last-child {
   min-block-size: 100%;
