@@ -241,6 +241,7 @@ test('a narrow calendar keeps its week when changing layout and opens a compact 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('Today and Plan agree on the start time of a timed task', async ({ page }) => {

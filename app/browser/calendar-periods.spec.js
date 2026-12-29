@@ -21,6 +21,7 @@ test('the time grid scrolls hours and dates independently and loads the next day
   await login(page, '/spaces');
   const task = await createTask(page, { metadata: { planned_date: '2027-02-19' } });
   await limitPlanEntries(page, task.id);
+  await page.route('**/api/v1/events?*', (route) => route.abort());
   const loaded = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
@@ -65,6 +66,7 @@ test('the time grid scrolls hours and dates independently and loads the next day
   expect(loaded.filter((date) => date === '2027-02-17')).toHaveLength(1);
   await page.goBack();
   await expect(datePicker(page)).toHaveValue('2027-02-19');
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('months scroll through their full content and snap in both directions', async ({
@@ -118,6 +120,7 @@ test('loading an earlier agenda keeps the current week in place', async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, '/spaces');
   const task = await createTask(page, { metadata: { planned_date: '2027-10-04' } });
+  await page.route('**/api/v1/events?*', (route) => route.abort());
   const earlier = await pauseRequest(page, '**/api/v1/plan?from=2027-10-04*');
   await page.goto('/plan?view=agenda&date=2027-10-13');
   await earlier.started;
