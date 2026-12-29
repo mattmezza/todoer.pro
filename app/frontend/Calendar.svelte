@@ -10,6 +10,7 @@
   import { addDays, localParts, savePlacement } from './tasks/placement.js';
   import { priorityNames } from './tasks/task-actions.js';
   import CalendarEvent from './calendar/CalendarEvent.svelte';
+  import CalendarScroll from './calendar/CalendarScroll.svelte';
   import {
     calendarDates,
     dateLabel,
@@ -42,12 +43,26 @@
   );
   let anchor = $derived(validDate(query.get('date')) ? query.get('date') : today);
   let range = $derived(dateRange(view, anchor, weekStart, query));
-  let dates = $derived(calendarDates(view, range, weekStart));
-  let endpoint = $derived(`/plan?from=${dates[0]}&to=${dates.at(-1)}`);
+  let useCustomRange = $derived(view === 'custom');
+  let periods = $derived.by(() => {
+    const bounds = useCustomRange
+      ? [range]
+      : [-1, 0, 1]
+          .map((direction) => shiftedDate(direction, range.from))
+          .filter(validDate)
+          .map((date) => dateRange(view, date, weekStart, query));
+    return bounds.map((period) => {
+      const dates = calendarDates(view, period, weekStart);
+      const source = `/plan?from=${dates[0]}&to=${dates.at(-1)}`;
+      return { ...period, dates, source };
+    });
+  });
+  let activePeriod = $derived(periods.find((period) => period.from === range.from));
+  let days = $derived(periods.flatMap(({ dates }) => dates));
+  let firstDays = $derived(new Set(periods.map(({ from }) => from)));
   const primaryViews = views.slice(0, 4);
   const moreViews = views.slice(4);
   let other = $derived(moreViews.find(([value]) => value === view)?.[1]);
-  let useCustomRange = $derived(view === 'custom');
   let priority = $state('');
   let showCompleted = $state(true);
   let exporting = $state(false);
@@ -57,18 +72,31 @@
   let dragged = $state(null);
   let dropTarget = $state(null);
   let saving = $state(false);
-  let loading = $state(true);
-  let error = $state('');
   let rangeError = $state('');
-  let snapshot = $state(null);
+  let opened = $state(false);
+  let reports = $state.raw(new Map());
+  const requests = new Map();
+  let report = $derived(reports.get(activePeriod?.source));
+  let loading = $derived(report?.revision !== appState.revision);
+  let error = $derived(!loading && report?.error);
   let previouslyCompleted = $state.raw(new Set());
-  let visible = $derived(snapshot?.source === endpoint);
-  let entries = $derived(visible ? snapshot.entries : []);
+  let entries = $derived.by(() => {
+    const unique = new Map(
+      (report?.entries || []).map((entry) => [entry.task.id, entry]),
+    );
+    for (const { source } of periods) {
+      if (source === activePeriod?.source) continue;
+      for (const entry of reports.get(source)?.entries || []) {
+        if (!unique.has(entry.task.id)) unique.set(entry.task.id, entry);
+      }
+    }
+    return [...unique.values()];
+  });
   let completed = $derived(
     new Set(entries.filter(({ task }) => task.complete).map(({ task }) => task.id)),
   );
   let inRange = $derived(
-    entries.filter(
+    (report?.entries || []).filter(
       ({ schedule }) =>
         schedule.planned?.date >= range.from && schedule.planned?.date <= range.to,
     ),
@@ -77,14 +105,7 @@
   let total = $derived(inRange.length);
   let filtered = $derived(priority !== '' || !showCompleted);
   let collapsed = $state(false);
-  const month = new Intl.DateTimeFormat(undefined, {
-    timeZone: 'UTC',
-    month: 'short',
-    year: 'numeric',
-  });
-  let caption = $derived(
-    month.formatRange(new Date(range.from + 'T12:00Z'), new Date(range.to + 'T12:00Z')),
-  );
+  let caption = $derived(periodLabel(range));
   let addDate = $derived(
     anchor >= range.from && anchor <= range.to ? anchor : range.from,
   );
@@ -116,27 +137,83 @@
   });
 
   $effect(() => {
-    const source = endpoint;
-    appState.revision;
-    const controller = new AbortController();
-    untrack(() => load(source, controller.signal));
-    return () => controller.abort();
+    if (report?.entries) opened = true;
   });
 
-  async function load(source, signal) {
-    loading = true;
-    error = '';
-    try {
-      const model = await api(source, 'GET', undefined, {}, signal);
-      if (!signal.aborted) {
-        previouslyCompleted = completed;
-        snapshot = { source, entries: model.entries };
+  $effect(() => {
+    const sources = opened ? periods.map(({ source }) => source) : [activePeriod.source];
+    const revision = appState.revision;
+    untrack(() => {
+      for (const [source, request] of requests) {
+        if (request.revision === revision && sources.includes(source)) continue;
+        request.controller.abort();
+        requests.delete(source);
       }
+      for (const source of sources) {
+        if (reports.get(source)?.revision === revision || requests.has(source)) continue;
+        const controller = new AbortController();
+        requests.set(source, { controller, revision });
+        load(source, revision, controller.signal);
+      }
+    });
+  });
+
+  $effect(() => () => {
+    for (const { controller } of requests.values()) controller.abort();
+  });
+
+  async function load(source, revision, signal) {
+    let next;
+    try {
+      const { entries } = await api(source, 'GET', undefined, {}, signal);
+      next = { revision, entries };
     } catch (failure) {
-      if (!signal.aborted) error = failure.message;
-    } finally {
-      if (!signal.aborted) loading = false;
+      next = { ...reports.get(source), revision, error: failure.message };
     }
+    if (signal.aborted) return;
+    requests.delete(source);
+    previouslyCompleted = completed;
+    const updated = new Map(reports);
+    updated.delete(source);
+    updated.set(source, next);
+    // Keep nearby visits and view switches warm without retaining a session's history.
+    for (const key of updated.keys()) {
+      if (updated.size <= 12) break;
+      if (!periods.some((period) => period.source === key)) updated.delete(key);
+    }
+    reports = updated;
+  }
+
+  const fullPeriod = new Intl.DateTimeFormat(undefined, {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
+  function periodLabel({ from, to }) {
+    if (view === 'month') return dateLabel(from, { month: 'long', year: 'numeric' });
+    if (from === to)
+      return dateLabel(from, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    return fullPeriod.formatRange(new Date(from + 'T12:00Z'), new Date(to + 'T12:00Z'));
+  }
+
+  function selectPeriod(date) {
+    const url = new URL(appState.url);
+    url.searchParams.set('view', view);
+    url.searchParams.set('date', date);
+    history.replaceState(history.state, '', url);
+    appState.url = url;
+  }
+
+  function shiftedDate(direction, date = anchor) {
+    if (view === 'month') return shiftMonth(date, direction);
+    return addDays(date, direction * (view === 'day' ? 1 : 7));
   }
 
   function update(nextView, date, custom = {}) {
@@ -151,12 +228,11 @@
   }
 
   function shift(direction) {
-    if (view === 'month') update(view, shiftMonth(anchor, direction));
-    else if (useCustomRange) {
+    if (useCustomRange) {
       const delta = direction * (daySpan(range.from, range.to) + 1);
       const from = addDays(range.from, delta);
       update(view, from, { from, to: addDays(range.to, delta) });
-    } else update(view, addDays(anchor, direction * (view === 'day' ? 1 : 7)));
+    } else update(view, shiftedDate(direction));
   }
 
   function goToday() {
@@ -178,25 +254,6 @@
       return;
     }
     update('custom', from, { from, to });
-  }
-
-  function startScroll(node) {
-    const first = dates.includes(today) ? minutesOf(clock.time) - 60 : 480;
-    node.scrollTop = pixelsAt(Math.max(0, first));
-    const selected =
-      node.querySelector('.calendar-day-heading[aria-current]') ||
-      node.querySelector('.calendar-day-heading.is-today');
-    if (selected && node.scrollWidth > node.clientWidth) {
-      const bounds = selected.getBoundingClientRect();
-      const gutter = node.querySelector('.calendar-corner').offsetWidth;
-      const columns = Math.floor((node.clientWidth - gutter) / bounds.width);
-      node.scrollLeft =
-        bounds.left -
-        node.getBoundingClientRect().left -
-        node.clientLeft -
-        gutter -
-        Math.floor((columns - 1) / 2) * bounds.width;
-    }
   }
 
   function dragStart(event, entry) {
@@ -300,6 +357,7 @@
     </button>
   {/snippet}
 </PageHeader>
+<p class="sr-only" aria-live="polite">{caption}</p>
 <div class="calendar-controls" data-workbench-toolbar>
   <div class="calendar-navigation" aria-label="Calendar controls" role="group">
     <div class="calendar-step">
@@ -386,9 +444,11 @@
   {/if}
 </div>
 <div class="calendar-progress">
-  {#if visible}
+  {#if report?.entries}
     <progress value={done} max={total || 1} aria-label="Plan completion"></progress>
     <span>{total ? done + ' of ' + total + ' complete' : 'No tasks planned'}</span>
+  {:else if opened && loading}
+    <span role="status">Loading tasks…</span>
   {/if}
   {#if filtered}
     <button
@@ -418,132 +478,175 @@
   aria-busy={loading}
   ondragleave={dragLeave}
 >
-  {#if visible}
-    {#key view + endpoint}
-      {#if view === 'agenda' || view === 'month'}
-        {#await import('./calendar/CalendarDateViews.svelte')}
-          <Loading kind="calendar" label="Loading calendar view" />
-        {:then screen}
-          <screen.default
-            {view}
-            {dates}
-            {range}
-            {today}
-            {groups}
-            dropDate={dropTarget?.date}
-            onopen={(date) => update('day', date)}
-            ondragover={(event, date) =>
-              dragOver(event, date, dragged?.local_time || null)}
-            ondrop={(event, date) => drop(event, date, dragged?.local_time || null)}
-            {eventCard}
-            {addButton}
-          />
-        {:catch}
-          <p role="alert">Could not load this calendar view.</p>
-        {/await}
-      {:else}
-        <div class="calendar-shell" use:startScroll>
-          <div
-            class="calendar-time-board"
-            class:collapsed
-            style:--calendar-days={dates.length}
+  {#if !opened}
+    {#if loading}<Loading
+        kind={view === 'agenda' ? 'rows' : 'calendar'}
+        label="Loading calendar…"
+      />{/if}
+  {:else if view === 'agenda' || view === 'month'}
+    {#await import('./calendar/CalendarDateViews.svelte')}
+      <Loading kind="calendar" label="Loading calendar view" />
+    {:then screen}
+      <CalendarScroll
+        period={range.from}
+        date={anchor}
+        {view}
+        continuous
+        onperiod={selectPeriod}
+        onstep={shift}
+      >
+        {#each periods as period (period.from)}
+          <section
+            class="calendar-date-period"
+            data-calendar-period={period.from}
+            data-current-period={period.from === range.from ? '' : undefined}
           >
-            <div class="calendar-corner" title={timezone}>
-              <Icon name="clock" size={16} />
-            </div>
-            {#each dates as date (date)}
-              <div
-                class="calendar-day-heading"
-                aria-current={date === anchor ? 'true' : undefined}
-                class:is-today={date === today}
-              >
-                <span>{dateLabel(date, { weekday: 'short' })}</span>
-                <button
-                  type="button"
-                  aria-label={dayLabel(date)}
-                  aria-current={date === today ? 'date' : undefined}
-                  onclick={() => update('day', date)}
-                >
-                  {dayNumber(date)}
-                </button>
-              </div>
-            {/each}
+            <h2>{periodLabel(period)}</h2>
+            <screen.default
+              {view}
+              dates={period.dates}
+              range={period}
+              {today}
+              {groups}
+              dropDate={dropTarget?.date}
+              onopen={(date) => update('day', date)}
+              ondragover={(event, date) =>
+                dragOver(event, date, dragged?.local_time || null)}
+              ondrop={(event, date) => drop(event, date, dragged?.local_time || null)}
+              {eventCard}
+              {addButton}
+            />
+          </section>
+        {/each}
+      </CalendarScroll>
+    {:catch}
+      <p role="alert">Could not load this calendar view.</p>
+    {/await}
+  {:else}
+    <CalendarScroll
+      period={range.from}
+      date={anchor}
+      {view}
+      minuteOffset={pixelsAt(
+        Math.max(
+          0,
+          activePeriod?.dates.includes(today) ? minutesOf(clock.time) - 60 : 480,
+        ),
+      )}
+      continuous={!useCustomRange}
+      onperiod={selectPeriod}
+      onstep={shift}
+    >
+      <div
+        class="calendar-time-board"
+        class:collapsed
+        style:--calendar-days={days.length}
+        style:--period-days={activePeriod?.dates.length || 1}
+      >
+        <div
+          class="calendar-corner"
+          title={useCustomRange
+            ? timezone
+            : 'Scroll over the date headings to change periods'}
+        >
+          <Icon name="clock" size={16} />
+        </div>
+        {#each days as date (date)}
+          <div
+            class="calendar-day-heading"
+            title={useCustomRange ? undefined : 'Scroll to change periods'}
+            data-calendar-heading={date}
+            data-calendar-period={firstDays.has(date) ? date : undefined}
+            aria-current={date === anchor ? 'true' : undefined}
+            class:is-today={date === today}
+          >
+            <span>{dateLabel(date, { weekday: 'short' })}</span>
             <button
-              class="calendar-all-day-label"
               type="button"
-              aria-expanded={!collapsed}
-              onclick={() => (collapsed = !collapsed)}
+              aria-label={dayLabel(date)}
+              aria-current={date === today ? 'date' : undefined}
+              onclick={() => update('day', date)}
             >
-              All day<Icon name="chevron-down" size={14} />
+              {dayNumber(date)}
             </button>
-            {#each dates as date (date)}
-              <!-- svelte-ignore a11y_no_static_element_interactions (the planning button offers an equivalent action) -->
-              <div
-                class="calendar-all-day"
-                class:drop-target={dropTarget?.date === date && !dropTarget?.time}
-                data-calendar-date={date}
-                ondragover={(event) => dragOver(event, date, null)}
-                ondrop={(event) => drop(event, date, null)}
-              >
-                <div class="calendar-all-day-events" hidden={collapsed}>
-                  {#each (groups.get(date) || []).filter((entry) => !entry.local_time) as entry (entry.task.id)}
-                    {@render eventCard(entry)}
-                  {/each}
-                </div>
-                {@render addButton(date)}
-              </div>
-            {/each}
-            <div class="calendar-hours">
-              {#each hours as minutes (minutes)}
-                <span style:top={`${pixelsAt(minutes)}px`}>{timeLabel(minutes)}</span>
+          </div>
+        {/each}
+        <button
+          class="calendar-all-day-label"
+          type="button"
+          aria-expanded={!collapsed}
+          onclick={() => (collapsed = !collapsed)}
+        >
+          All day<Icon name="chevron-down" size={14} />
+        </button>
+        {#each days as date (date)}
+          <!-- svelte-ignore a11y_no_static_element_interactions (the planning button offers an equivalent action) -->
+          <div
+            class="calendar-all-day"
+            class:calendar-period-start={firstDays.has(date)}
+            data-current-period={date >= range.from && date <= range.to ? '' : undefined}
+            class:drop-target={dropTarget?.date === date && !dropTarget?.time}
+            data-calendar-date={date}
+            ondragover={(event) => dragOver(event, date, null)}
+            ondrop={(event) => drop(event, date, null)}
+          >
+            <div class="calendar-all-day-events" hidden={collapsed}>
+              {#each (groups.get(date) || []).filter((entry) => !entry.local_time) as entry (entry.task.id)}
+                {@render eventCard(entry)}
               {/each}
             </div>
-            {#each dates as date (date)}
-              {@const lanes = eventLanes(
-                (groups.get(date) || []).filter((entry) => entry.local_time),
-              )}
-              <!-- svelte-ignore a11y_no_static_element_interactions (the planning button offers an equivalent action) -->
-              <div
-                class="calendar-day-track"
-                class:is-today={date === today}
-                data-calendar-date={date}
-                ondragover={(event) => dragOver(event, date, dragged && dropTime(event))}
-                ondrop={(event) => drop(event, date, dragged && dropTime(event))}
-              >
-                {#each hours as minutes (minutes)}
-                  {@const time = timeLabel(minutes)}
-                  <button
-                    type="button"
-                    class="calendar-hour-slot"
-                    aria-label={`Add task on ${dayLabel(date)} at ${time}`}
-                    onclick={() => (adding = { date, time })}
-                  ></button>
-                {/each}
-                {#each lanes as layout (layout.entry.task.id)}
-                  {@render eventCard(layout.entry, { layout })}
-                {/each}
-                {#if dropTarget?.date === date && dropTarget.time}
-                  <div
-                    class="calendar-drop-time"
-                    style:top={`${pixelsAt(minutesOf(dropTarget.time))}px`}
-                  >
-                    {dropTarget.time}
-                  </div>
-                {/if}
-                {#if date === today}<div
-                    class="calendar-now"
-                    style:top={`${pixelsAt(minutesOf(clock.time))}px`}
-                    role="img"
-                    aria-label={`Current time ${clock.time}`}
-                  ></div>{/if}
-              </div>
-            {/each}
+            {@render addButton(date)}
           </div>
+        {/each}
+        <div class="calendar-hours">
+          {#each hours as minutes (minutes)}
+            <span style:top={`${pixelsAt(minutes)}px`}>{timeLabel(minutes)}</span>
+          {/each}
         </div>
-      {/if}
-    {/key}
-  {:else if loading}
-    <Loading kind={view === 'agenda' ? 'rows' : 'calendar'} label="Loading calendar…" />
+        {#each days as date (date)}
+          {@const lanes = eventLanes(
+            (groups.get(date) || []).filter((entry) => entry.local_time),
+          )}
+          <!-- svelte-ignore a11y_no_static_element_interactions (the planning button offers an equivalent action) -->
+          <div
+            class="calendar-day-track"
+            class:calendar-period-start={firstDays.has(date)}
+            data-current-period={date >= range.from && date <= range.to ? '' : undefined}
+            class:is-today={date === today}
+            data-calendar-date={date}
+            ondragover={(event) => dragOver(event, date, dragged && dropTime(event))}
+            ondrop={(event) => drop(event, date, dragged && dropTime(event))}
+          >
+            {#each hours as minutes (minutes)}
+              {@const time = timeLabel(minutes)}
+              <button
+                type="button"
+                class="calendar-hour-slot"
+                aria-label={`Add task on ${dayLabel(date)} at ${time}`}
+                onclick={() => (adding = { date, time })}
+              ></button>
+            {/each}
+            {#each lanes as layout (layout.entry.task.id)}
+              {@render eventCard(layout.entry, { layout })}
+            {/each}
+            {#if dropTarget?.date === date && dropTarget.time}
+              <div
+                class="calendar-drop-time"
+                style:top={`${pixelsAt(minutesOf(dropTarget.time))}px`}
+              >
+                {dropTarget.time}
+              </div>
+            {/if}
+            {#if date === today}<div
+                class="calendar-now"
+                style:top={`${pixelsAt(minutesOf(clock.time))}px`}
+                role="img"
+                aria-label={`Current time ${clock.time}`}
+              ></div>{/if}
+          </div>
+        {/each}
+      </div>
+    </CalendarScroll>
   {/if}
 </section>
 

@@ -38,20 +38,23 @@
 }
 
 .calendar-shell {
+  --calendar-height: max(310px, calc(100dvh - 236px));
   border: 1px solid var(--line);
   border-radius: calc(16px * var(--corner-scale));
   overflow: auto;
-  max-height: calc(100dvh - 236px);
-  min-height: 310px;
+  block-size: var(--calendar-height);
   overscroll-behavior: contain;
   container-type: inline-size;
   scroll-padding-inline-start: 58px;
   scroll-snap-type: x proximity;
 }
+.calendar-day-shell {
+  scroll-snap-type: x mandatory;
+}
 .calendar-time-board {
   display: grid;
-  --column-size: 142px;
-  width: max(100%, calc(58px + var(--calendar-days) * var(--column-size)));
+  --column-size: max(124px, calc((100cqi - 58px) / var(--period-days)));
+  width: calc(58px + var(--calendar-days) * var(--column-size));
   grid-template-columns: 58px repeat(var(--calendar-days), minmax(0, 1fr));
   grid-template-rows: var(--day-header) auto 1344px;
   --day-header: 60px;
@@ -72,12 +75,19 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  scroll-snap-align: none start;
   gap: 7px;
   padding: 8px;
   color: var(--muted);
   border-left: 1px solid var(--line);
   font-size: 12px;
+}
+.calendar-day-heading[data-calendar-period],
+.calendar-shell:not(.calendar-continuous) .calendar-day-heading {
+  scroll-snap-align: none start;
+}
+.calendar-continuous
+  :is([data-calendar-heading][data-calendar-period], .calendar-period-start) {
+  border-inline-start-color: color-mix(in srgb, var(--accent) 35%, var(--line));
 }
 .calendar-day-heading button {
   display: grid;
@@ -87,6 +97,10 @@
   border-radius: 50%;
   font: 600 17px var(--font-sans);
   color: var(--text);
+}
+.calendar-day-heading[aria-current='true']:not(.is-today) button {
+  background: var(--selection);
+  color: var(--accent);
 }
 .calendar-day-heading.is-today {
   color: var(--accent);
@@ -359,7 +373,7 @@
 }
 @media (max-width: 700px) {
   .calendar-shell {
-    max-height: calc(100dvh - 336px);
+    --calendar-height: max(310px, calc(100dvh - 290px));
   }
   .calendar-month-day {
     min-height: 100px;
@@ -532,16 +546,44 @@
 .calendar-hour-slot:focus-visible {
   outline-offset: -3px;
 }
-/* Fit whole days beside the pinned hour column. */
+/* Keep day stops available where a week cannot fit beside the pinned hour rail. */
+@container (max-width: 926px) {
+  .calendar-day-heading {
+    scroll-snap-align: none start;
+  }
+}
 @container (max-width: 560px) {
   .calendar-time-board {
-    --column-size: calc((100cqi - 58px) / 2);
+    --column-size: max(
+      calc((100cqi - 58px) / 2),
+      calc((100cqi - 58px) / var(--period-days))
+    );
   }
 }
 @container (max-width: 327px) {
   .calendar-time-board {
     --column-size: calc(100cqi - 58px);
   }
+}
+.calendar-dates-shell {
+  scroll-snap-type: y proximity;
+  scroll-padding-inline-start: 0;
+  overscroll-behavior-y: auto;
+}
+.calendar-date-period {
+  padding: 0 10px 16px;
+  scroll-snap-align: start;
+}
+.calendar-date-period:last-child {
+  min-block-size: 100%;
+}
+.calendar-date-period > h2 {
+  font-size: 15px;
+  font-weight: 650;
+  padding: 12px 3px 9px;
+}
+.calendar-date-period + .calendar-date-period {
+  border-block-start: 1px solid var(--line);
 }
 .calendar-hour-slot:hover {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -681,6 +723,12 @@
   }
 }
 @media (max-width: 640px) {
+  .calendar-shell {
+    --calendar-height: max(150px, calc(100dvh - 322px - env(safe-area-inset-bottom)));
+  }
+  main:has(.calendar-range-form) .calendar-shell {
+    --calendar-height: max(150px, calc(100dvh - 386px - env(safe-area-inset-bottom)));
+  }
   .calendar-welcome .plan-new span {
     display: none;
   }

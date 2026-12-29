@@ -68,12 +68,17 @@
           type="button"
           class="calendar-month-date"
           aria-label={dayLabel(date)}
-          aria-describedby={cards.length ? 'month-count-' + date : undefined}
+          aria-describedby={cards.length
+            ? `month-count-${range.from}-${date}`
+            : undefined}
           aria-current={date === today ? 'date' : undefined}
           onclick={() => onopen(date)}
         >
           <span>{dayNumber(date)}</span>
-          {#if cards.length}<span class="calendar-month-count" id={'month-count-' + date}>
+          {#if cards.length}<span
+              class="calendar-month-count"
+              id={`month-count-${range.from}-${date}`}
+            >
               {cards.length}<span class="sr-only">
                 {cards.length === 1 ? ' task' : ' tasks'}
               </span>
