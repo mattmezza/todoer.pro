@@ -111,7 +111,7 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  border-radius: calc(10px * var(--corner-scale));
+  border-radius: var(--avatar-radius);
   font-weight: 650;
 }
 .space-monogram {
@@ -131,7 +131,6 @@
   height: 32px;
   background: color-mix(in srgb, var(--mark-color) 29%, var(--field));
   border: 1px solid color-mix(in srgb, var(--mark-color) 50%, var(--line));
-  border-radius: calc(8px * var(--corner-scale));
   color: var(--text);
 }
 .space-card-description {
@@ -178,7 +177,6 @@
 .space-list-preview .space-list-mark {
   width: 22px;
   height: 22px;
-  border-radius: calc(6px * var(--corner-scale));
 }
 .space-card-footer {
   border-top: 1px solid var(--line);
@@ -731,7 +729,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
 }
 .entity-choices .entity-color-choice[aria-pressed='true'] {
   outline-color: var(--text);

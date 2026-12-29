@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, createTask, login, row, write } from './spa-support.js';
+import { button, createTask, login, row, unique, write } from './spa-support.js';
 
 async function openSettings(page, path) {
   await page.goto('/signin');
@@ -91,18 +91,26 @@ test('mobile preference switches keep the handle inside the track', async ({ pag
   }
 });
 
-test('appearance radius changes controls while list row highlights stay square', async ({
+test('appearance radius changes avatars and controls while list row highlights stay square', async ({
   page,
 }) => {
   await login(page, '/settings/appearance');
   const { corner_radius } = await (
     await page.request.get('/api/v1/notification-preferences')
   ).json();
-  const task = await createTask(page);
+  const space = await write(page, 'workspaces', { title: unique() });
+  const list = await write(page, 'lists', {
+    workspace_id: space.id,
+    title: unique(),
+    color: '#9364ee',
+    emoji: '🧩',
+  });
+  const task = await createTask(page, { list_id: list.id });
+  const bell = page.locator('.notification-bell-toggle');
   try {
-    for (const [label, expected] of [
-      ['None', '0px'],
-      ['Large', '14.4px'],
+    for (const [label, buttonRadius, avatarRadius, bellRadius] of [
+      ['None', '0px', '0%', '0px'],
+      ['Large', '14.4px', '40%', '17.6px'],
     ]) {
       await page.getByRole('radio', { name: label, exact: true }).check();
       await button(page, 'Save appearance').click();
@@ -114,7 +122,36 @@ test('appearance radius changes controls while list row highlights stay square',
       const item = row(page, task.title);
       await expect(item).toHaveClass(/is-selected/);
       await expect(item).toHaveCSS('border-radius', '0px');
-      await expect(button(page, 'Add task').first()).toHaveCSS('border-radius', expected);
+      await expect(button(page, 'Add task').first()).toHaveCSS(
+        'border-radius',
+        buttonRadius,
+      );
+      await expect(bell).toHaveCSS('border-radius', bellRadius);
+      for (const avatar of [
+        page.locator('.list-header-color'),
+        page.locator('#navigation .profile-avatar'),
+      ]) {
+        await expect(avatar).toHaveCSS('border-radius', avatarRadius);
+      }
+      await page.goto('/space/' + space.id);
+      const listDot = page
+        .getByRole('navigation', { name: 'Lists', exact: true })
+        .getByTitle(list.title)
+        .locator('.list-dot');
+      await expect(listDot).toHaveText('🧩');
+      await expect(listDot).toHaveCSS('border-radius', avatarRadius);
+      await expect(page.locator('.space-monogram')).toHaveCSS(
+        'border-radius',
+        avatarRadius,
+      );
+      await expect(page.locator('.space-list-card .space-list-mark')).toHaveCSS(
+        'border-radius',
+        avatarRadius,
+      );
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(bell).toBeVisible();
+      await expect(bell).toHaveCSS('border-radius', bellRadius);
+      await page.setViewportSize({ width: 1280, height: 720 });
       await page.goto('/settings/appearance');
     }
   } finally {

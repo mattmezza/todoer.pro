@@ -175,6 +175,7 @@
     id="main"
     tabindex="-1"
     data-corners={appState.session.prefs.corner_radius}
+    data-progress-animation={appState.session.prefs.progress_animation}
     data-timezone={appState.session.prefs.timezone}
     data-workbench={['/plan', '/inbox'].includes(path) ? path.slice(1) : undefined}
     data-planning-today={['/today', '/upcoming', '/inbox', '/plan', '/search'].includes(
