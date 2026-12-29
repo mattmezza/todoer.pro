@@ -187,6 +187,7 @@ fn version_page(html: &str, destination: &str) -> String {
         let screen = match path {
             "/inbox" | "/today" | "/upcoming" => option_env!("TODOER_BUNDLE_PLANNING"),
             "/recurring" => option_env!("TODOER_BUNDLE_RECURRING"),
+            "/checklists" => option_env!("TODOER_BUNDLE_CHECKLISTS"),
             "/notifications" => option_env!("TODOER_BUNDLE_NOTIFICATIONS"),
             "/trash" => option_env!("TODOER_BUNDLE_TRASH"),
             "/plan" => option_env!("TODOER_BUNDLE_CALENDAR"),
@@ -346,6 +347,7 @@ mod tests {
         assert!(!inbox.contains("/MoveDialog-"));
         for (page, module) in [
             ("/recurring", "/Recurring-"),
+            ("/checklists", "/Checklists-"),
             ("/notifications", "/Notifications-"),
             ("/trash", "/Trash-"),
         ] {

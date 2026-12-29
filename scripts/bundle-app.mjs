@@ -127,6 +127,7 @@ const screens = {};
 for (const [screen, limit] of Object.entries({
   Planning: 75000,
   Recurring: 65000,
+  Checklists: 65000,
   Notifications: 63000,
   Trash: 63000,
   Calendar: 72000,

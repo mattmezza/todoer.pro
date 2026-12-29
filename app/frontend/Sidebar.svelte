@@ -51,6 +51,7 @@
     ['today', 'Today', 'home'],
     ['plan', 'Plan', 'calendar'],
     ['recurring', 'Recurring', 'repeat'],
+    ['checklists', 'Checklists', 'subtasks'],
     ['review', 'Review', 'check'],
     ['trash', 'Trash', 'trash'],
   ];

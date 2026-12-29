@@ -11,6 +11,7 @@
 @import '../frontend/tasks/discussion.css';
 @import '../frontend/organization/spaces.css';
 @import '../frontend/organization/list-page.css';
+@import '../frontend/organization/checklists.css';
 @import '../frontend/organization/review.css';
 @import '../frontend/discovery.css';
 @import '../frontend/calendar.css';

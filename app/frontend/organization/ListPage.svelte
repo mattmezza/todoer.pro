@@ -511,7 +511,7 @@
   </Modal>
 {:else if modal === 'checklists' && list?.can_write}
   <DeferredForm
-    load={() => import('./Checklists.svelte')}
+    load={() => import('./ChecklistPicker.svelte')}
     loadingLabel="Loading checklist options"
     listId={list.id}
     listSlug={list.slug}
