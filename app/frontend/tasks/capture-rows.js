@@ -1,17 +1,50 @@
 import { appState } from '../state.svelte.js';
 
-export function captureRowKey(task) {
-  return task.pendingCapture?.key || appState.captureKeys[task.id] || task.id;
+export function ambiguousCaptures(tasks) {
+  if (!appState.online || !appState.captureSyncing) return;
+  const candidates = new Map();
+  for (const { key, scope, status, payload } of appState.pendingCaptures) {
+    if (scope !== appState.session?.account_id || status !== 'pending') continue;
+    const [draft] = payload.tasks;
+    // A first read can include the server's task before our capture response arrives.
+    // Matching content only delays the projection. The response still identifies the task.
+    const ids = tasks
+      .filter(
+        (task) =>
+          !appState.captureKeys[task.id] &&
+          task.list_id === payload.list_id &&
+          (task.parent_id || null) === (draft.parent_id || null) &&
+          (draft.parent_id ||
+            task.section_id === undefined ||
+            (task.section_id || null) === (payload.section_id || null)) &&
+          task.title === draft.title.trim() &&
+          (task.description || '') === (draft.description || ''),
+      )
+      .map(({ id }) => id);
+    if (ids.length) candidates.set(key, new Set(ids));
+  }
+  return candidates;
 }
 
-export function captureRows({ listId, parentId }, tasks, loadedRevision) {
+export function captureRowKey(task, ambiguous) {
+  if (task.pendingCapture) return task.pendingCapture.key;
+  const key = appState.captureKeys[task.id];
+  return key && !ambiguous?.get(key)?.has(task.id) ? key : task.id;
+}
+
+export function captureRows({ listId, parentId, ambiguous }, tasks, loadedRevision) {
   const account = appState.session?.account_id;
   const matches = ({ scope, payload, status }) =>
     scope === account &&
     status === 'pending' &&
     (listId === undefined || payload.list_id === listId) &&
     (parentId === undefined || (payload.tasks[0].parent_id || null) === parentId);
-  const records = new Map(appState.pendingCaptures.map((record) => [record.key, record]));
+  const waiting = appState.online && appState.captureSyncing ? ambiguous : undefined;
+  const records = new Map(
+    appState.pendingCaptures
+      .filter(({ key }) => !waiting?.has(key))
+      .map((record) => [record.key, record]),
+  );
   // Keep the row through the round trip of reloading the decorated task.
   const receipts = Object.entries(appState.captureReceipts);
   if (receipts.length) {

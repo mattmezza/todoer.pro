@@ -9,7 +9,7 @@
   import Menu from '../Menu.svelte';
   import { navigate, refresh, appState, toast } from '../state.svelte.js';
   import TaskRow from './TaskRow.svelte';
-  import { captureRowKey, captureRows } from './capture-rows.js';
+  import { ambiguousCaptures, captureRowKey, captureRows } from './capture-rows.js';
   import { releaseCapturePayloads, trackCaptureView } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { applyBulk, completionNotice, taskPath } from './task-actions.js';
@@ -58,7 +58,13 @@
   let path = $derived(`/lists/${encodeURIComponent(listId)}`);
   let sections = $derived(board?.sections || []);
   let tasks = $derived(board?.tasks || []);
-  let pending = $derived(captureRows({ listId }, tasks, board?.loadedRevision ?? 0));
+  let pending = $derived(
+    captureRows(
+      { listId, ambiguous: board?.ambiguous },
+      tasks,
+      board?.loadedRevision ?? 0,
+    ),
+  );
   let pendingRoots = $derived(
     Map.groupBy(
       pending.filter((task) => !task.parent_id),
@@ -95,7 +101,8 @@
             .filter((task) => task.complete)
             .map((task) => task.id),
         );
-        board = { ...result, list_id: listId, loadedRevision };
+        const ambiguous = board ? board.ambiguous : ambiguousCaptures(result.tasks);
+        board = { ...result, list_id: listId, loadedRevision, ambiguous };
         releaseCapturePayloads();
       })
       .catch((failure) => {
@@ -668,7 +675,7 @@
 {/snippet}
 
 {#snippet rows(children)}
-  {#each children as task (captureRowKey(task))}
+  {#each children as task (captureRowKey(task, board?.ambiguous))}
     {#if showCompleted || !task.complete}
       {@const nested = [
         ...(siblings.get(task.id) || []),

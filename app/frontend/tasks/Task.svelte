@@ -22,7 +22,7 @@
   import { completionMotion } from './completion-motion.js';
   import TaskPanel from './TaskPanel.svelte';
   import TaskRow from './TaskRow.svelte';
-  import { captureRowKey, captureRows } from './capture-rows.js';
+  import { ambiguousCaptures, captureRowKey, captureRows } from './capture-rows.js';
   import { releaseCapturePayloads, trackCaptureView } from './capture-queue.js';
   import { confirmAction } from '../confirmation.svelte.js';
   import { prepareSound, playCompletion } from './completion-sound.js';
@@ -161,7 +161,7 @@
   let pendingChildren = $derived(
     task
       ? captureRows(
-          { listId: task.list_id, parentId: task.id },
+          { listId: task.list_id, parentId: task.id, ambiguous: tree?.ambiguous },
           children,
           tree?.loadedRevision ?? 0,
         )
@@ -345,8 +345,13 @@
             ...value,
             items: [...tree.items, ...value.items],
             loadedRevision: tree.loadedRevision,
+            ambiguous: tree.ambiguous,
           }
-        : { ...value, loadedRevision };
+        : {
+            ...value,
+            loadedRevision,
+            ambiguous: tree ? tree.ambiguous : ambiguousCaptures(value.items),
+          };
       releaseCapturePayloads();
     } catch (failure) {
       if (!signal?.aborted && path === rootPath) treeError = failure.message;
@@ -602,7 +607,7 @@
 
 {#snippet childRows(items)}
   <ol data-children>
-    {#each items as child (captureRowKey(child))}
+    {#each items as child (captureRowKey(child, tree?.ambiguous))}
       <li class="task-page-child" data-child-id={child.id} data-complete={child.complete}>
         <TaskRow
           task={child}

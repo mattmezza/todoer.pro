@@ -10,7 +10,7 @@
   import Loading from './Loading.svelte';
   import SpaceFilters from './SpaceFilters.svelte';
   import StreamTask from './StreamTask.svelte';
-  import { captureRowKey, captureRows } from './tasks/capture-rows.js';
+  import { ambiguousCaptures, captureRowKey, captureRows } from './tasks/capture-rows.js';
   import { releaseCapturePayloads, trackCaptureView } from './tasks/capture-queue.js';
   import PageHeader from './PageHeader.svelte';
   import { addDays, localParts, momentDate, savePlacement } from './tasks/placement.js';
@@ -133,7 +133,7 @@
     let priorTime;
     let priorGroup;
     const pending = captureRows(
-      { parentId: null },
+      { parentId: null, ambiguous: model.ambiguous },
       model.entries.map(({ task }) => task),
       loadedRevision,
     )
@@ -305,6 +305,10 @@
         }
       }
       if (!signal.aborted) {
+        if (inbox)
+          data.ambiguous = model
+            ? model.ambiguous
+            : ambiguousCaptures(data.entries.map(({ task }) => task));
         model = data;
         loadedRevision = revision;
         releaseCapturePayloads();
@@ -602,7 +606,7 @@
       aria-label="Inbox tasks"
       use:rollInbox
     >
-      {#each inboxRows as { entry, heading, gap } (captureRowKey(entry.task))}
+      {#each inboxRows as { entry, heading, gap } (captureRowKey(entry.task, model.ambiguous))}
         {#if gap}<div class="inbox-gap" role="separator">{gap}</div>{/if}
         {#if heading}<h2 class="inbox-group-heading">{heading}</h2>{/if}
         <StreamTask {entry} inbox {rollObserver} onmove={(task) => (moving = task)}>

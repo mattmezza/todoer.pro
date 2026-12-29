@@ -4,6 +4,7 @@ import {
   createTask,
   link,
   login,
+  navigate,
   pauseRequest,
   unique,
   write,
@@ -71,10 +72,69 @@ test('capture shows progress in the queue when its destination is offscreen', as
     await expect(queue).toContainText(title);
     await expect(queue).toContainText('Saving');
     await expect(queue.getByRole('button', { name: /Discard/ })).toHaveCount(0);
+    await navigate(page, '/inbox');
+    const inbox = page.getByRole('region', { name: 'Inbox tasks' });
+    await expect(
+      inbox.locator('article.pending-task').filter({ hasText: title }),
+    ).toBeVisible();
+    await expect(queue).toHaveCount(0);
   } finally {
     capture.release();
   }
   await expect(queue).toHaveCount(0);
+  await expect(link(page, title)).toHaveCount(1);
+});
+
+test('opening Inbox during capture shows committed tasks once', async ({ page }) => {
+  await login(page, '/lists/groceries');
+  const title = unique();
+  await write(page, 'capture', { list_id: 'groceries', tasks: [{ title }] });
+  const board = page.locator('#task-list');
+  await expect(link(board, title)).toHaveCount(1);
+
+  const committed = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  await page.route(
+    '**/api/v1/capture',
+    async (route) => {
+      const response = await route.fetch();
+      committed.resolve(response.ok());
+      await release.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await page.locator('#capture-open').click();
+  const form = page.locator('#capture-form');
+  await form.getByLabel('Task name').fill(title);
+  await button(form, 'Add task').click();
+  const inbox = page.getByRole('region', { name: 'Inbox tasks' });
+  const rows = inbox.locator('article.task').filter({ hasText: title });
+  const queue = page.getByRole('region', { name: 'Pending captures' });
+  let savedRows;
+  try {
+    expect(await committed.promise).toBe(true);
+    await expect(
+      board.locator('article.pending-task').filter({ hasText: title }),
+    ).toHaveCount(1);
+    await expect(link(board, title)).toHaveCount(1);
+    await navigate(page, '/inbox');
+    await expect(link(inbox, title)).toHaveCount(2);
+    await expect(rows).toHaveCount(2);
+    await expect(queue).toContainText(title);
+    await expect(queue).toContainText('Saving');
+    savedRows = await rows.elementHandles();
+  } finally {
+    release.resolve();
+  }
+  await expect(queue).toHaveCount(0);
+  await expect(link(inbox, title)).toHaveCount(2);
+  expect(
+    await rows.evaluateAll(
+      (elements, before) => elements.every((element) => before.includes(element)),
+      savedRows,
+    ),
+  ).toBe(true);
 });
 
 test('inline capture closes and settles in its section without duplicating a live update', async ({
