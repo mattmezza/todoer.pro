@@ -155,7 +155,7 @@ test('the checklist library creates, previews, applies and deletes reusable task
   const name = `Room setup ${marker}`;
   const items = ['Set out chairs', 'Test projector', 'Print agenda', 'Put signs up'];
   // Reopen the deep link after creating a destination to load its session metadata.
-  await page.reload();
+  await page.goto('/checklists');
   await expect(
     page.getByRole('heading', { name: 'Checklists', exact: true }),
   ).toBeVisible();
