@@ -7,6 +7,7 @@
   import ChecklistEditor from './ChecklistEditor.svelte';
   import {
     applyChecklist,
+    checklistSummary,
     fetchChecklists,
     withSavedChecklist,
   } from './checklist-templates.js';
@@ -118,8 +119,7 @@
               <div class="min-w-0 flex-1 wrap-anywhere">
                 <p>{checklist.name}</p>
                 <p class="field-help">
-                  {checklist.items.length}
-                  {checklist.items.length === 1 ? 'task' : 'tasks'}
+                  {checklistSummary(checklist.items)}
                 </p>
               </div>
               <button

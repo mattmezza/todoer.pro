@@ -7,12 +7,12 @@
     draftTask,
     revealUntitled,
     serializeTask,
-    taskCount,
   } from './ChecklistTasks.svelte';
   import {
     deleteChecklist,
     pendingChecklist,
     saveChecklist,
+    taskCount,
   } from './checklist-templates.js';
 
   let {

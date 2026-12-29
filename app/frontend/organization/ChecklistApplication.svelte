@@ -7,7 +7,7 @@
   import FormActions from '../FormActions.svelte';
   import { formKeys } from '../forms.js';
   import { appState, refresh } from '../state.svelte.js';
-  import { applyChecklist } from './checklist-templates.js';
+  import { applyChecklist, checklistSummary } from './checklist-templates.js';
 
   let { checklist, onclose, onapplied, onconflict } = $props();
   let listId = $state('');
@@ -83,8 +83,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the form handles its submit shortcut) -->
   <form class="entry-form checklist-application" onsubmit={apply} onkeydown={formKeys}>
     <p class="muted">
-      <strong>{checklist.name}</strong> · {checklist.items.length}
-      {checklist.items.length === 1 ? 'task' : 'tasks'}
+      <strong>{checklist.name}</strong> · {checklistSummary(checklist.items)}
     </p>
     {#if lists.length}
       <ChecklistChoice

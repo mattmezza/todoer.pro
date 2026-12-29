@@ -32,10 +32,6 @@
     };
   }
 
-  export function taskCount(items) {
-    return items.reduce((sum, item) => sum + 1 + taskCount(item.subtasks), 0);
-  }
-
   export function revealUntitled(items) {
     for (const item of items) {
       if (!item.title.trim()) return item.id;

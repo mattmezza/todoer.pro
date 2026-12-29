@@ -5,7 +5,11 @@
   import Icon from '../Icon.svelte';
   import Loading from '../Loading.svelte';
   import PageHeader from '../PageHeader.svelte';
-  import { fetchChecklists, withSavedChecklist } from './checklist-templates.js';
+  import {
+    checklistSummary,
+    fetchChecklists,
+    withSavedChecklist,
+  } from './checklist-templates.js';
 
   const read = new AbortController();
   const previewSize = 3;
@@ -174,10 +178,17 @@
           <div class="checklist-card-heading">
             <span class="page-mark checklist-mark"><Icon name="list" size={19} /></span>
             <div class="min-w-0">
-              <h2>{checklist.name}</h2>
+              <h2>
+                <button
+                  type="button"
+                  class="text-left hover:underline"
+                  onclick={(event) => edit(event, checklist)}
+                >
+                  {checklist.name}
+                </button>
+              </h2>
               <p>
-                {checklist.items.length}
-                {checklist.items.length === 1 ? 'task' : 'tasks'}
+                {checklistSummary(checklist.items)}
               </p>
             </div>
           </div>

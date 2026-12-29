@@ -169,7 +169,7 @@ test('the checklist library creates, previews, applies and deletes reusable task
   await card.getByText('Show 1 more').click();
   await expect(card.getByText(items[3])).toBeVisible();
 
-  await card.getByRole('button', { name: `Edit ${name}` }).click();
+  await card.getByRole('button', { name, exact: true }).click();
   const edit = page.getByRole('dialog', { name: 'Edit checklist' });
   const extra = `Set out water ${marker}`;
   const description = 'Fill both pitchers before participants arrive.';
@@ -200,7 +200,7 @@ test('the checklist library creates, previews, applies and deletes reusable task
   await expect(child).toBeFocused();
   await child.fill(subtask);
   await edit.getByRole('button', { name: 'Save checklist' }).click();
-  await expect(card).toContainText('5 tasks');
+  await expect(card).toContainText('5 tasks · 1 subtask');
   await page.reload();
   await expect(card.getByText(description)).toBeVisible();
   await expect(card.getByText(tag, { exact: true })).toBeVisible();
@@ -212,6 +212,7 @@ test('the checklist library creates, previews, applies and deletes reusable task
   await card.getByRole('button', { name: `Add ${name} to a list` }).click();
   const apply = page.getByRole('dialog', { name: 'Add checklist to list' });
   const submit = apply.getByRole('button', { name: 'Add tasks' });
+  await expect(apply).toContainText('5 tasks · 1 subtask');
   await expect(submit).toBeDisabled();
   await apply.getByRole('button', { name: 'Destination list', exact: true }).click();
   await apply.getByRole('button', { name: list.title, exact: true }).click();

@@ -27,6 +27,22 @@ function writeAttempt(scope, attempt) {
   }
 }
 
+export function taskCount(items) {
+  return items.reduce(
+    (sum, item) => sum + 1 + (item.subtasks ? taskCount(item.subtasks) : 0),
+    0,
+  );
+}
+
+export function checklistSummary(items) {
+  const count = items.length;
+  const children = taskCount(items) - count;
+  return (
+    `${count} ${count === 1 ? 'task' : 'tasks'}` +
+    (children ? ` · ${children} ${children === 1 ? 'subtask' : 'subtasks'}` : '')
+  );
+}
+
 export function pendingChecklist() {
   return readAttempt(createScope())?.fields;
 }
