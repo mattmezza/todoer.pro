@@ -76,8 +76,9 @@ test('a planned series can be started from a task and edited from Recurring', as
   await page.getByRole('button', { name: 'Task details', exact: true }).click();
   await page.getByRole('button', { name: 'Repeat this task' }).click();
   const repeat = page.getByRole('dialog', { name: 'Repeat this task' });
-  await repeat.getByLabel('Schedule each occurrence on').selectOption('planned');
-  await repeat.getByLabel('First occurrence date').fill('2030-05-01');
+  await repeat.getByRole('radio', { name: 'Planned' }).check();
+  await expect(repeat.getByLabel('Due time (optional)')).toHaveCount(0);
+  await repeat.getByLabel('First occurrence').fill('2030-05-01');
   await repeat.getByRole('button', { name: 'Start recurring series' }).click();
   await expect(repeat).toBeHidden();
   const date = { kind: 'date', date: '2030-05-01' };
@@ -93,7 +94,8 @@ test('a planned series can be started from a task and edited from Recurring', as
   await expect(row).toContainText('Every day · Active · Planned date');
   await row.getByRole('button', { name: 'Edit dates' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit recurring dates' });
-  await edit.getByLabel('Schedule each occurrence on').selectOption('both');
+  await expect(edit.getByRole('radio', { name: 'Planned' })).toBeChecked();
+  await edit.getByRole('radio', { name: 'Both' }).check();
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(edit).toBeHidden();
   await expect(row).toContainText('Every day · Active · Planned and due dates');
@@ -118,7 +120,7 @@ test('a planned series can be started from a task and edited from Recurring', as
   });
   await page.reload();
   await row.getByRole('button', { name: 'Edit dates' }).click();
-  await edit.getByLabel('Schedule each occurrence on').selectOption('due');
+  await edit.getByRole('radio', { name: 'Due' }).check();
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(edit).toBeHidden();
   expect(await taskDetails(next.id)).toMatchObject({
@@ -133,4 +135,47 @@ test('a planned series can be started from a task and edited from Recurring', as
   await expect(page.getByRole('region', { name: 'Task schedule' })).toContainText(
     'Recurring · Past occurrence',
   );
+});
+
+test('Repeat shows all date modes up front and can plan on the due date on mobile', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const result = await request.post('/api/v1/capture', {
+    data: { list_id: 'inbox', tasks: [{ title: 'Water the herbs' }] },
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+  });
+  expect(result.ok(), await result.text()).toBe(true);
+  const [task] = await result.json();
+  await login(page, '/tasks/' + task.id);
+  const schedule = page.getByRole('region', { name: 'Task schedule' });
+  await schedule.getByRole('button', { name: 'Repeat', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Repeat this task' });
+  const modes = dialog.getByRole('group', { name: 'On each repeat' });
+  for (const name of ['Due', 'Planned', 'Both']) {
+    await expect(modes.getByRole('radio', { name })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(modes.getByRole('radio', { name: 'Due' })).toBeChecked();
+  await modes.getByRole('radio', { name: 'Both' }).check();
+  await expect(modes).toContainText('Plan each occurrence for the day it’s due.');
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await dialog.getByLabel('First occurrence').fill('2030-07-14');
+  await dialog.getByLabel('Due time (optional)').fill('10:30');
+  await dialog.getByRole('button', { name: 'Start recurring series' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(schedule).toContainText('Every day · Planned and due dates');
+  await expect(schedule.getByRole('button', { name: 'Repeat', exact: true })).toHaveCount(
+    0,
+  );
+  const details = await request.get('/api/v1/tasks/' + task.id + '/details', { headers });
+  expect(await details.json()).toMatchObject({
+    schedule: {
+      schedule: {
+        planned: { kind: 'date', date: '2030-07-14' },
+        due: { kind: 'timed', local: '2030-07-14T10:30:00' },
+      },
+    },
+    recurrence: { schedule_on: 'both' },
+  });
 });

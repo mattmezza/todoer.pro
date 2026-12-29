@@ -255,13 +255,25 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Keyboard submit) -->
       <form onkeydown={formKeys} class="entry-form" onsubmit={repeat}>
         <RecurrenceScheduleField bind:value={scheduleOn} disabled={busy} />
-        <label>
-          Repeat rule<select bind:value={rule}>
-            <option value="daily">Daily interval</option><option value="weekdays">
-              On selected weekdays
-            </option><option value="completion_relative">Days after completion</option>
-          </select>
-        </label>
+        <div class="task-schedule-fields repeat-rule">
+          <label>
+            Repeat rule<select bind:value={rule}>
+              <option value="daily">Daily interval</option>
+              <option value="weekdays">Selected weekdays</option>
+              <option value="completion_relative">After completion</option>
+            </select>
+          </label>
+          {#if rule !== 'weekdays'}
+            <label>
+              Interval (days)<input
+                type="number"
+                min="1"
+                required
+                bind:value={interval}
+              />
+            </label>
+          {/if}
+        </div>
         {#if rule === 'weekdays'}
           <fieldset class="repeat-weekdays">
             <legend>Weekdays</legend>
@@ -272,12 +284,10 @@
               </label>
             {/each}
           </fieldset>
-        {:else}<label>
-            Interval in days<input type="number" min="1" required bind:value={interval} />
-          </label>{/if}
+        {/if}
         <div class="task-schedule-fields">
           <label>
-            First occurrence date<input type="date" bind:value={firstDate} required />
+            First occurrence<input type="date" bind:value={firstDate} required />
           </label>
           {#if scheduleOn !== 'planned'}
             <label>Due time (optional)<input type="time" bind:value={firstTime} /></label>

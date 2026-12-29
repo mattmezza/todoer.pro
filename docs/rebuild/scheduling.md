@@ -35,9 +35,10 @@ attached to stable series IDs and ordinal occurrence IDs. Reopening a historical
 the successor. Completing it again never creates another successor, and does not
 replay reminders unless its schedule is explicitly edited.
 
-Open **Task details** and use **Repeat this task** to start a series from its
-Planning tab. Choose **Planned and due dates** to automatically plan each
-occurrence on its due date. The task schedule and Planning tab show the
+Choose **Repeat** in a task’s Schedule section, or **Repeat this task** under
+**Task details** → **Planning**. Choose **Due** to set a deadline, **Planned**
+to add each occurrence to your plan, or **Both** to plan each occurrence on
+its due date. The task schedule and Planning tab show the
 recurrence cadence, state and date mode. Past occurrences show the date mode
 that applied to them.
 

@@ -991,6 +991,15 @@
         >
           <div class="task-section-heading">
             <h2>Schedule</h2>
+            {#if canStartRecurrence}
+              <button
+                type="button"
+                class="task-section-action"
+                onclick={() => (showSchedule = 'Repeat')}
+              >
+                <Icon name="repeat" size={16} /> Repeat
+              </button>
+            {/if}
             {#if panel}{@render detailsToggle()}{/if}
           </div>
           {@render dateFields(true)}
