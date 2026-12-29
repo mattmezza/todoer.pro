@@ -115,18 +115,19 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
-        let font = app
+        let appearance = app
             .clone()
-            .oneshot(patch(&csrf, r#"{"font":"inter","corner_radius":"small","completion_sound":"wood","reopening_sound":"bubble","auto_settle_completed":false}"#))
+            .oneshot(patch(&csrf, r#"{"font":"inter","corner_radius":"small","progress_animation":"30s","completion_sound":"felt","reopening_sound":"pulse","auto_settle_completed":false}"#))
             .await
             .unwrap();
-        assert_eq!(font.status(), StatusCode::OK);
-        let invalid = app
-            .clone()
-            .oneshot(patch(&csrf, r#"{"completion_sound":"unknown"}"#))
-            .await
-            .unwrap();
-        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(appearance.status(), StatusCode::OK);
+        for document in [
+            r#"{"completion_sound":"unknown"}"#,
+            r#"{"progress_animation":"unknown"}"#,
+        ] {
+            let invalid = app.clone().oneshot(patch(&csrf, document)).await.unwrap();
+            assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        }
         let calendar = app
             .oneshot(patch(
                 &csrf,
@@ -141,8 +142,9 @@ mod tests {
         let preferences: Preferences = serde_json::from_slice(&body).unwrap();
         assert_eq!(preferences.font, "inter");
         assert_eq!(preferences.corner_radius, "small");
-        assert_eq!(preferences.completion_sound, "wood");
-        assert_eq!(preferences.reopening_sound, "bubble");
+        assert_eq!(preferences.progress_animation, "30s");
+        assert_eq!(preferences.completion_sound, "felt");
+        assert_eq!(preferences.reopening_sound, "pulse");
         assert!(!preferences.auto_settle_completed);
         assert_eq!(preferences.timezone, "Europe/Zurich");
         assert_eq!(preferences.week_start, 7);

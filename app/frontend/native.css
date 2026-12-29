@@ -306,7 +306,6 @@ body:has(.page-header) .notification-bell {
 body:has(.page-header) .notification-bell-toggle {
   width: 40px;
   height: 40px;
-  border-radius: calc(11px * var(--corner-scale));
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--form-surface) 65%, transparent);
 }

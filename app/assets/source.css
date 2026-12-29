@@ -46,6 +46,7 @@
   --menu-bg: light-dark(#fff, #101827);
   --selection: light-dark(#e4edff, #171a21);
   --corner-scale: 1;
+  --avatar-radius: calc(25% * var(--corner-scale));
 }
 :root:has(#main[data-corners='none']) {
   --corner-scale: 0;
@@ -172,7 +173,7 @@ aside {
   place-items: center;
   background: light-dark(#e8efff, #1c2c45);
   color: light-dark(#1d4ed8, #93c5fd);
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
   font-weight: 600;
 }
 .nav-link {
@@ -204,7 +205,7 @@ aside {
 .list-dot {
   height: 7px;
   width: 7px !important;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
   background: #60a5fa;
   margin: 0 4px;
 }
@@ -926,7 +927,7 @@ input[type='checkbox'] {
 .entity-color {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
   flex-shrink: 0;
 }
 .page-heading h1 {
@@ -1326,7 +1327,6 @@ input[type='checkbox'] {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 50%;
 }
 .profile-avatar > span {
   font-size: 14px;
@@ -1646,7 +1646,7 @@ input[type='color'] {
   flex: 0 0 28px;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
   background: light-dark(#e2e8f0, #1e293b);
   display: grid;
   place-items: center;
@@ -4347,7 +4347,7 @@ main.auth-shell {
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: 50%;
+  border-radius: calc(11px * var(--corner-scale));
   background: var(--field);
   color: var(--muted);
 }
@@ -5921,7 +5921,6 @@ main[data-workbench='inbox'].inbox-has-more-below::after {
   .notification-bell-toggle {
     width: 36px;
     height: 36px;
-    border-radius: calc(8px * var(--corner-scale));
     background: transparent;
   }
   .notification-bell-toggle .ui-icon {
@@ -6071,7 +6070,7 @@ button.entity-reference:is(:hover, :focus-visible) {
   width: 44px;
   height: 44px;
   cursor: pointer;
-  border-radius: 50%;
+  border-radius: calc(11px * var(--corner-scale));
 }
 .list-color-picker > summary::-webkit-details-marker {
   display: none;
@@ -6083,7 +6082,7 @@ button.entity-reference:is(:hover, :focus-visible) {
   display: block;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
 }
 .list-color-menu {
@@ -6108,7 +6107,7 @@ button.entity-reference:is(:hover, :focus-visible) {
   height: 38px;
   min-height: 38px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
   border: 2px solid transparent;
 }
 .list-color-grid .list-color-choice[aria-pressed='true'] {
@@ -6150,7 +6149,6 @@ button.entity-reference:is(:hover, :focus-visible) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
   background: #34445f;
   color: light-dark(#1e293b, #e2e8f0);
   font: 700 10px/1 var(--font-sans);

@@ -111,32 +111,34 @@ test('the sound gallery previews and saves independent effects for both directio
   const saved = await (await page.request.get('/api/v1/notification-preferences')).json();
   const task = await createTask(page);
   try {
-    await button(page, 'Preview Wood for done tasks').click();
-    await expectNotes(page, [300, 505]);
-    await page.getByRole('radio', { name: /^Wood/ }).check();
+    const done = [470, 890];
+    const reopened = [1060, 660];
+    await button(page, 'Preview Snap for done tasks').click();
+    await expectNotes(page, done);
+    await page.getByRole('radio', { name: /^Snap/ }).check();
     await expect(page.getByRole('main').getByRole('status')).toContainText(
       'Task sound saved.',
     );
 
     await button(page, 'Reopened').click();
-    await button(page, 'Preview Bubble for reopened tasks').click();
-    await expectNotes(page, [300, 505, 660, 380]);
+    await button(page, 'Preview Spark for reopened tasks').click();
+    await expectNotes(page, [...done, ...reopened]);
     const updated = page.waitForResponse(
       (response) =>
         response.url().endsWith('/api/v1/notification-preferences') &&
         response.request().method() === 'PATCH',
     );
-    await page.getByRole('radio', { name: /^Bubble/ }).check();
+    await page.getByRole('radio', { name: /^Spark/ }).check();
     expect(await (await updated).json()).toMatchObject({
-      completion_sound: 'wood',
-      reopening_sound: 'bubble',
+      completion_sound: 'snap',
+      reopening_sound: 'spark',
     });
 
     await page.goto('/tasks/' + task.id);
     await button(page, 'Complete task').click();
-    await expectNotes(page, [300, 505]);
+    await expectNotes(page, done);
     await button(page, 'Undo').click();
-    await expectNotes(page, [300, 505, 660, 380]);
+    await expectNotes(page, [...done, ...reopened]);
   } finally {
     await write(
       page,

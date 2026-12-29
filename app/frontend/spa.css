@@ -98,6 +98,11 @@ body .menu-items.action-popup[popover] > :is(button, a) {
 body .menu-items.action-popup[popover] > :is(button, a):is(:hover, :focus-visible) {
   background: var(--hover);
 }
+body .menu-items.action-popup.checklist-options[popover] {
+  width: min(520px, calc(100vw - 46px));
+  max-height: min(360px, 52dvh);
+  overflow-wrap: anywhere;
+}
 .action-popup .ui-icon {
   flex: none;
 }
@@ -213,9 +218,33 @@ progress[value]::-moz-progress-bar {
   border-radius: inherit;
 }
 
+:root:has(#main[data-progress-animation='5s']) {
+  --progress-period: 5s;
+  --progress-wait: 64%;
+}
+:root:has(#main[data-progress-animation='15s']) {
+  --progress-period: 15s;
+  --progress-wait: 88%;
+}
+:root:has(#main[data-progress-animation='30s']) {
+  --progress-period: 30s;
+  --progress-wait: 94%;
+}
+:root:has(#main[data-progress-animation='60s']) {
+  --progress-period: 60s;
+  --progress-wait: 97%;
+}
+:root:has(#main[data-progress-animation='continuous']) {
+  --progress-period: 1.8s;
+  --progress-wait: 0%;
+}
+
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  progress[value]:not([value='0']),
-  .section-heading:not([data-progress='0']) > .section-progress-line {
+  :where(:root:not(:has(#main[data-progress-animation='never'])))
+    :is(
+      progress[value]:not([value='0']),
+      .section-heading:not([data-progress='0']) > .section-progress-line
+    ) {
     --progress-fill: linear-gradient(
         105deg,
         transparent calc(var(--progress-highlight) - 19%),
@@ -223,7 +252,9 @@ progress[value]::-moz-progress-bar {
         transparent calc(var(--progress-highlight) + 19%)
       )
       var(--progress-color, var(--accent));
-    animation: progress-sweep 45s linear infinite;
+    /* Each interval ends with the same 1.8s sweep. */
+    animation: progress-sweep var(--progress-period, 45s)
+      linear(0 0% var(--progress-wait, 96%), 1) infinite;
   }
 
   progress[value]::-webkit-progress-value {
@@ -231,11 +262,10 @@ progress[value]::-moz-progress-bar {
   }
 }
 @keyframes progress-sweep {
-  0%,
-  96% {
+  from {
     --progress-highlight: -25%;
   }
-  100% {
+  to {
     --progress-highlight: 125%;
   }
 }

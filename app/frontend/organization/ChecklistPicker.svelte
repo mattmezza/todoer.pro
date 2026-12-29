@@ -1,16 +1,19 @@
 <script>
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Dialog from '../Dialog.svelte';
   import Loading from '../Loading.svelte';
   import { refresh, toast } from '../state.svelte.js';
+  import ChecklistSection from './ChecklistSection.svelte';
   import ChecklistEditor from './ChecklistEditor.svelte';
   import {
     applyChecklist,
+    checklistSummary,
     fetchChecklists,
     withSavedChecklist,
   } from './checklist-templates.js';
 
-  let { listId, listSlug, onclose, onapplied } = $props();
+  let { listId, listSlug, sections, initialSection, onclose, onapplied } = $props();
+  let section = $state(untrack(() => initialSection));
   const read = new AbortController();
   let checklists = $state(null);
   let editing = $state(false);
@@ -62,15 +65,15 @@
   }
 
   async function add(checklist) {
-    if (busy) return;
+    if (busy || section?.title.trim() === '') return;
     busy = true;
     adding = checklist.id;
     error = '';
     try {
-      const tasks = await applyChecklist(checklist, listId);
+      const tasks = await applyChecklist(checklist, listId, section);
       onclose();
       refresh();
-      onapplied();
+      onapplied(tasks[0]?.section_id);
       toast(`Added ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}.`);
     } catch (problem) {
       error = problem.message;
@@ -102,7 +105,12 @@
       <Loading label="Loading checklists" compact />
     {:else if checklists}
       {#if checklists.length}
-        <p class="field-help">Add tasks to <strong>#{listSlug}</strong>.</p>
+        <div class="grid gap-3">
+          <p class="field-help wrap-anywhere">
+            Add tasks to <strong>#{listSlug}</strong>.
+          </p>
+          <ChecklistSection {sections} bind:section {busy} />
+        </div>
         <ul class="my-2">
           {#each checklists as checklist (checklist.id)}
             <li
@@ -111,8 +119,7 @@
               <div class="min-w-0 flex-1 wrap-anywhere">
                 <p>{checklist.name}</p>
                 <p class="field-help">
-                  {checklist.items.length}
-                  {checklist.items.length === 1 ? 'task' : 'tasks'}
+                  {checklistSummary(checklist.items)}
                 </p>
               </div>
               <button
@@ -127,7 +134,7 @@
               <button
                 type="button"
                 class="secondary"
-                disabled={busy}
+                disabled={busy || section?.title.trim() === ''}
                 aria-busy={adding === checklist.id}
                 aria-label={'Add ' + checklist.name + ' to this list'}
                 onclick={() => add(checklist)}

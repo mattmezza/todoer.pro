@@ -19,6 +19,7 @@ pub struct Preferences {
     pub font: String,
     pub theme: String,
     pub corner_radius: String,
+    pub progress_animation: String,
     pub completion_sound: String,
     pub reopening_sound: String,
     pub auto_settle_completed: bool,
@@ -51,6 +52,7 @@ impl Default for Preferences {
             font: "geist".into(),
             theme: "system".into(),
             corner_radius: "medium".into(),
+            progress_animation: "45s".into(),
             completion_sound: "chime".into(),
             reopening_sound: "chime".into(),
             auto_settle_completed: true,
@@ -180,9 +182,29 @@ impl Store {
         ) {
             return Err(invalid("Unknown corner radius"));
         }
+        if !matches!(
+            value.progress_animation.as_str(),
+            "never" | "continuous" | "5s" | "15s" | "30s" | "45s" | "60s"
+        ) {
+            return Err(invalid("Unknown progress bar animation interval"));
+        }
         if [&value.completion_sound, &value.reopening_sound]
             .iter()
-            .any(|sound| !matches!(sound.as_str(), "chime" | "bubble" | "wood" | "glass"))
+            .any(|sound| {
+                !matches!(
+                    sound.as_str(),
+                    "chime"
+                        | "bubble"
+                        | "wood"
+                        | "glass"
+                        | "snap"
+                        | "droplet"
+                        | "felt"
+                        | "ceramic"
+                        | "spark"
+                        | "pulse"
+                )
+            })
         {
             return Err(invalid("Unknown task sound"));
         }

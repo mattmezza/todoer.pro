@@ -6,7 +6,7 @@
   import PendingTaskStatus from './tasks/PendingTaskStatus.svelte';
   import { trackCaptureRow } from './tasks/capture-rows.js';
   import TaskIndicators from './TaskIndicators.svelte';
-  import { appState, openTask, refresh } from './state.svelte.js';
+  import { appState, confirmAction, openTask, refresh } from './state.svelte.js';
   import {
     changeCompletion,
     taskHref,
@@ -14,7 +14,6 @@
     priorityNames,
     scheduleLabel,
   } from './tasks/task-actions.js';
-  import { confirmAction } from './confirmation.svelte.js';
   import { momentDate } from './tasks/placement.js';
 
   let { entry, inbox, singleDay = false, actions, onmove, rollObserver } = $props();

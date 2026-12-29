@@ -204,6 +204,78 @@ pub(crate) fn title(s: &str) -> Result<(), Error> {
         Ok(())
     }
 }
+pub(crate) fn validate_task_description(description: &str) -> Result<(), Error> {
+    if description.len() > 100_000 {
+        return Err(Error::Invalid("description too long".into()));
+    }
+    Ok(())
+}
+pub(crate) fn last_task_position(c: &Connection, list_id: &str) -> Result<i64, Error> {
+    Ok(c.query_row(
+        "SELECT COALESCE(MAX(position),0) FROM tasks WHERE list_id=?1",
+        [list_id],
+        |r| r.get(0),
+    )?)
+}
+/// Insert one task inside an authorized capture transaction.
+pub(crate) fn capture_task(
+    c: &Connection,
+    actor: &str,
+    list_id: &str,
+    mut input: NewTask,
+    position: i64,
+    section_id: Option<&str>,
+) -> Result<Task, Error> {
+    title(&input.title)?;
+    validate_task_description(&input.description)?;
+    if let Some(ref parent) = input.parent_id {
+        let parent = task(c, parent)?;
+        if parent.list_id != list_id {
+            return Err(Error::Invalid("parent must belong to the same list".into()));
+        }
+        input.parent_id = Some(parent.id);
+    }
+    let id = loop {
+        let id = crate::defaults::entity_id(c, "tasks", "t")?;
+        let exists: bool = c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks WHERE reference=?1)",
+            [&id],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            break id;
+        }
+    };
+    c.execute("INSERT INTO tasks(id,reference,list_id,parent_id,title,description,position) VALUES(?1,?1,?2,?3,?4,?5,?6)",params![id,list_id,input.parent_id,input.title.trim(),input.description,position])?;
+    c.execute(
+        "INSERT INTO task_schedule(task_id,revision,document) VALUES(?1,0,?2)",
+        params![
+            id,
+            serde_json::to_string(&crate::scheduling::Schedule {
+                priority: Some(3),
+                ..Default::default()
+            })
+            .map_err(|e| Error::Invalid(e.to_string()))?
+        ],
+    )?;
+    if input.parent_id.is_none() {
+        let user = actor_identity(c, actor)?.0;
+        c.execute(
+            "INSERT INTO inbox_entries(user_id,task_id) VALUES(?1,?2)",
+            params![user, id],
+        )?;
+    }
+    if let Some(section_id) = section_id {
+        crate::taxonomy::assign_location(c, std::slice::from_ref(&id), Some(section_id))?;
+    } else if input.parent_id.is_none() {
+        c.execute("INSERT INTO task_locations(task_id,section_id) SELECT ?1,section_id FROM list_defaults WHERE list_id=?2",params![id,list_id])?;
+    }
+    crate::defaults::public_id(c, "task", &id)?;
+    let created = task(c, &id)?;
+    reopen(c, &id, actor)?;
+    event(c, &created, "create", actor, None)?;
+    Ok(created)
+}
 fn descendants(c: &Connection, id: &str) -> Result<Vec<Task>, Error> {
     // The deleted_at index otherwise makes SQLite scan every live task for
     // each recursive step. Parent lookup keeps traversal bounded to children.
@@ -555,62 +627,18 @@ impl Store {
         if request.tasks.is_empty() || request.tasks.len() > 100 {
             return Err(Error::Invalid("capture requires 1–100 tasks".into()));
         }
-        let mut position: i64 = tx.query_row(
-            "SELECT COALESCE(MAX(position),0) FROM tasks WHERE list_id=?1",
-            [&request.list_id],
-            |r| r.get(0),
-        )?;
+        let mut position = last_task_position(&tx, &request.list_id)?;
         let mut result = Vec::new();
-        for mut n in request.tasks {
-            title(&n.title)?;
-            if n.description.len() > 100_000 {
-                return Err(Error::Invalid("description too long".into()));
-            }
-            if let Some(ref p) = n.parent_id {
-                let p = task(&tx, p)?;
-                if p.list_id != request.list_id {
-                    return Err(Error::Invalid("parent must belong to the same list".into()));
-                }
-                n.parent_id = Some(p.id);
-            }
+        for input in request.tasks {
             position += 1;
-            let (id, reference) = loop {
-                let id = crate::defaults::entity_id(&tx, "tasks", "t")?;
-                let reference = id.clone();
-                let exists: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM tasks WHERE id=?1 OR reference=?2)",
-                    params![id, reference],
-                    |r| r.get(0),
-                )?;
-                if !exists {
-                    break (id, reference);
-                }
-            };
-            tx.execute("INSERT INTO tasks(id,reference,list_id,parent_id,title,description,position) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![id,reference,request.list_id,n.parent_id,n.title.trim(),n.description,position])?;
-            tx.execute(
-                "INSERT INTO task_schedule(task_id,revision,document) VALUES(?1,0,?2)",
-                params![
-                    id,
-                    serde_json::to_string(&crate::scheduling::Schedule {
-                        priority: Some(3),
-                        ..Default::default()
-                    })
-                    .map_err(|e| Error::Invalid(e.to_string()))?
-                ],
-            )?;
-            if n.parent_id.is_none() {
-                let user = actor_identity(&tx, actor)?.0;
-                tx.execute(
-                    "INSERT INTO inbox_entries(user_id,task_id) VALUES(?1,?2)",
-                    params![user, id],
-                )?;
-                tx.execute("INSERT INTO task_locations(task_id,section_id) SELECT ?1,section_id FROM list_defaults WHERE list_id=?2",params![id,request.list_id])?;
-            }
-            crate::defaults::public_id(&tx, "task", &id)?;
-            let t = task(&tx, &id)?;
-            reopen(&tx, &id, actor)?;
-            event(&tx, &t, "create", actor, None)?;
-            result.push(t);
+            result.push(capture_task(
+                &tx,
+                actor,
+                &request.list_id,
+                input,
+                position,
+                None,
+            )?);
         }
         tx.execute(
             "INSERT INTO idempotency VALUES(?1,?2,?3,?4)",

@@ -48,7 +48,7 @@ struct Token {
     query: String,
     raw: String,
 }
-fn normalized(name: &str) -> Result<(String, String), Error> {
+pub(crate) fn normalize_tag_name(name: &str) -> Result<(String, String), Error> {
     let display = name.trim();
     if display.is_empty() || display.chars().count() > 100 || display.chars().any(char::is_control)
     {
@@ -75,7 +75,7 @@ fn tag_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Tag> {
     })
 }
 fn ensure_tag(c: &Connection, home: &str, name: &str) -> Result<Tag, Error> {
-    let (name, normalized) = normalized(name)?;
+    let (name, normalized) = normalize_tag_name(name)?;
     c.execute("INSERT INTO tags(id,scope,name,normalized_name) VALUES(?1,?2,?3,?4) ON CONFLICT(scope,normalized_name) DO NOTHING", params![Uuid::new_v4().to_string(),home,name,normalized])?;
     Ok(c.query_row(
         "SELECT id,name,revision FROM tags WHERE scope=?1 AND normalized_name=?2",
@@ -178,7 +178,7 @@ impl Store {
         revision: i64,
         name: &str,
     ) -> Result<Tag, Error> {
-        let (name, normalized) = normalized(name)?;
+        let (name, normalized) = normalize_tag_name(name)?;
         let tx = crate::agent_ops::begin_atomic(&mut self.conn)?;
         let home: String = tx
             .query_row("SELECT scope FROM tags WHERE id=?1", [id], |r| r.get(0))

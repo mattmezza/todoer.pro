@@ -1,6 +1,5 @@
 use super::{ApiError, AppState, Input, idempotency_key};
-use crate::checklists::{Checklist, ChecklistFields};
-use crate::core::Task;
+use crate::checklists::{Checklist, ChecklistApplication, ChecklistFields, ChecklistTask};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -80,24 +79,17 @@ async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ChecklistApplication {
-    revision: i64,
-    list_id: String,
-}
-
 async fn apply(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(id): Path<String>,
     Input(input): Input<ChecklistApplication>,
-) -> Result<Json<Vec<Task>>, ApiError> {
+) -> Result<Json<Vec<ChecklistTask>>, ApiError> {
     let actor = state.auth(&headers, true)?;
     let key = idempotency_key(&headers)?;
     Ok(Json(
         state
-            .run(move |db| db.apply_checklist(&actor, &id, input.revision, &input.list_id, &key))
+            .run(move |db| db.apply_checklist(&actor, &id, &key, input))
             .await?,
     ))
 }

@@ -125,3 +125,61 @@ test('progress starts at the track edge and the periodic highlight respects redu
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(bar).toHaveCSS('animation-name', 'none');
 });
+
+test('mobile progress uses the saved interval on list and space pages', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, '/settings/appearance');
+  const { progress_animation } = await (
+    await page.request.get('/api/v1/notification-preferences')
+  ).json();
+  const space = await write(page, 'workspaces', { title: unique() });
+  const list = await write(page, 'lists', { workspace_id: space.id, title: unique() });
+  const section = await write(page, 'lists/' + list.id + '/sections', {
+    title: 'Packing',
+  });
+  const [task] = await write(page, 'capture', {
+    list_id: list.id,
+    section_id: section.id,
+    tasks: [{ title: 'Passport' }, { title: 'Charger' }],
+  });
+  await write(
+    page,
+    'tasks/' + task.id,
+    { revision: task.revision, complete: true },
+    'PATCH',
+  );
+  const interval = page.getByLabel('Progress bar animation');
+  try {
+    for (const [value, duration] of [
+      ['5s', '5s'],
+      ['continuous', '1.8s'],
+      ['never', '0s'],
+    ]) {
+      await interval.selectOption(value);
+      await button(page, 'Save appearance').click();
+      await expect(page.locator('main')).toHaveAttribute(
+        'data-progress-animation',
+        value,
+      );
+      const animation = value === 'never' ? 'none' : 'progress-sweep';
+      await page.goto('/lists/' + list.id);
+      const fill = page.locator(
+        '[data-section-id="' + section.id + '"] .section-progress-line',
+      );
+      await expect(fill).toHaveCSS('animation-name', animation);
+      await expect(fill).toHaveCSS('animation-duration', duration);
+      await page.goto('/space/' + space.id);
+      const bar = page.getByRole('progressbar', {
+        name: 'Tasks completed in ' + list.title,
+      });
+      await expect(bar).toHaveCSS('animation-name', animation);
+      await expect(bar).toHaveCSS('animation-duration', duration);
+      await page.goto('/settings/appearance');
+      await expect(interval).toHaveValue(value);
+    }
+  } finally {
+    await write(page, 'notification-preferences', { progress_animation }, 'PATCH');
+  }
+});

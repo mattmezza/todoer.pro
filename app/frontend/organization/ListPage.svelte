@@ -317,7 +317,7 @@
                   type="button"
                   onclick={() => {
                     done();
-                    modal = 'checklists';
+                    taskList?.openChecklists();
                   }}
                 >
                   <Icon name="list" /> Checklists…
@@ -481,6 +481,7 @@
       <TaskList
         bind:this={taskList}
         listId={list.id}
+        listSlug={list.slug}
         canWrite={list.can_write}
         {showCompleted}
         {layout}
@@ -509,17 +510,6 @@
       }}
     />
   </Modal>
-{:else if modal === 'checklists' && list?.can_write}
-  <DeferredForm
-    load={() => import('./ChecklistPicker.svelte')}
-    loadingLabel="Loading checklist options"
-    listId={list.id}
-    listSlug={list.slug}
-    onapplied={() => taskList?.revealUnsectioned()}
-    onclose={() => {
-      modal = '';
-    }}
-  />
 {:else if modal === 'export' && list}
   <DeferredForm
     load={() => import('./Export.svelte')}

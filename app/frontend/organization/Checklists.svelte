@@ -1,12 +1,15 @@
 <script>
   import { onMount, tick } from 'svelte';
+  import DeferredForm from '../DeferredForm.svelte';
   import Dialog from '../Dialog.svelte';
   import Icon from '../Icon.svelte';
   import Loading from '../Loading.svelte';
   import PageHeader from '../PageHeader.svelte';
-  import ChecklistApplication from './ChecklistApplication.svelte';
-  import ChecklistEditor from './ChecklistEditor.svelte';
-  import { fetchChecklists, withSavedChecklist } from './checklist-templates.js';
+  import {
+    checklistSummary,
+    fetchChecklists,
+    withSavedChecklist,
+  } from './checklist-templates.js';
 
   const read = new AbortController();
   const previewSize = 3;
@@ -15,7 +18,6 @@
   let receipt = $state(null);
   let editor = $state(null);
   let applying = $state(null);
-  let editingBusy = $state(false);
   let outdated = false;
   let templatesRevision = 0;
   let newButton;
@@ -75,8 +77,8 @@
     void closeDialog();
   }
 
-  function applied(list, count) {
-    receipt = { list, count };
+  function applied(list, count, sectionId) {
+    receipt = { list, count, sectionId };
     void closeDialog();
   }
 </script>
@@ -96,10 +98,39 @@
   </button>
 {/snippet}
 
-{#snippet preview(items, start = 1)}
-  <ol class="checklist-preview" role="list" {start}>
+{#snippet preview(items, start = 1, depth = 1)}
+  <ol
+    class="checklist-preview"
+    class:checklist-preview-compact={depth > 3}
+    role="list"
+    {start}
+  >
     {#each items as item}
-      <li><span class="checklist-item-mark" aria-hidden="true"></span>{item}</li>
+      <li>
+        <span class="checklist-item-mark" aria-hidden="true"></span>
+        <div class="min-w-0">
+          <div class="checklist-preview-title">
+            {typeof item === 'string' ? item : item.title}
+          </div>
+          {#if item.description}
+            <p class="checklist-preview-description">{item.description}</p>
+          {/if}
+          {#if item.tags?.length}
+            <ul class="checklist-tags" role="list" aria-label="Tags">
+              {#each item.tags as tag}<li class="checklist-tag">{tag}</li>{/each}
+            </ul>
+          {/if}
+          {#if item.subtasks?.length}
+            <details class="checklist-preview-subtasks">
+              <summary>
+                {item.subtasks.length}
+                {item.subtasks.length === 1 ? 'subtask' : 'subtasks'}
+              </summary>
+              {@render preview(item.subtasks, 1, depth + 1)}
+            </details>
+          {/if}
+        </div>
+      </li>
     {/each}
   </ol>
 {/snippet}
@@ -123,7 +154,11 @@
           <strong>{receipt.list.title}</strong>.
         </p>
         <a
-          href={'/lists/' + encodeURIComponent(receipt.list.reference ?? receipt.list.id)}
+          href={'/lists/' +
+            encodeURIComponent(receipt.list.reference ?? receipt.list.id) +
+            (receipt.sectionId
+              ? '?section=' + encodeURIComponent(receipt.sectionId)
+              : '')}
         >
           View list <Icon name="move" size={16} />
         </a>
@@ -143,10 +178,17 @@
           <div class="checklist-card-heading">
             <span class="page-mark checklist-mark"><Icon name="list" size={19} /></span>
             <div class="min-w-0">
-              <h2>{checklist.name}</h2>
+              <h2>
+                <button
+                  type="button"
+                  class="text-left hover:underline"
+                  onclick={(event) => edit(event, checklist)}
+                >
+                  {checklist.name}
+                </button>
+              </h2>
               <p>
-                {checklist.items.length}
-                {checklist.items.length === 1 ? 'task' : 'tasks'}
+                {checklistSummary(checklist.items)}
               </p>
             </div>
           </div>
@@ -204,13 +246,12 @@
   <Dialog
     title={editor.original ? 'Edit checklist' : 'New checklist'}
     data-checklist-editor
-    onclose={() => {
-      if (!editingBusy) void closeDialog();
-    }}
+    onclose={closeDialog}
   >
-    <ChecklistEditor
+    <DeferredForm
+      load={() => import('./ChecklistEditor.svelte')}
+      loadingLabel="Loading checklist editor"
       original={editor.original}
-      bind:busy={editingBusy}
       onsaved={saved}
       onremoved={removed}
       oncancel={closeDialog}
@@ -218,7 +259,9 @@
     />
   </Dialog>
 {:else if applying}
-  <ChecklistApplication
+  <DeferredForm
+    load={() => import('./ChecklistApplication.svelte')}
+    loadingLabel="Loading checklist destinations"
     checklist={applying}
     onclose={closeDialog}
     onapplied={applied}

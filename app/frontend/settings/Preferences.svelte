@@ -298,7 +298,15 @@
     onsubmit={(event) =>
       submit(
         event,
-        ['theme', 'font', 'corner_radius', 'show_favorites', 'swipe_left', 'swipe_right'],
+        [
+          'theme',
+          'font',
+          'corner_radius',
+          'progress_animation',
+          'show_favorites',
+          'swipe_left',
+          'swipe_right',
+        ],
         'Appearance saved.',
       )}
   >
@@ -351,6 +359,29 @@
           </label>
         {/each}
       </fieldset>
+    </section>
+    <section class="settings-preference-card">
+      <h2>Motion</h2>
+      <label>
+        Progress bar animation
+        <select
+          name="progress_animation"
+          bind:value={prefs.progress_animation}
+          aria-describedby="progress-animation-hint"
+        >
+          <option value="never">Never</option>
+          <option value="5s">Every 5 seconds</option>
+          <option value="15s">Every 15 seconds</option>
+          <option value="30s">Every 30 seconds</option>
+          <option value="45s">Every 45 seconds</option>
+          <option value="60s">Every minute</option>
+          <option value="continuous">Continuously</option>
+        </select>
+      </label>
+      <p class="muted" id="progress-animation-hint">
+        Sets how often the highlight sweeps across filled progress bars. Reduce Motion on
+        your device turns off the highlight.
+      </p>
     </section>
     <section class="settings-preference-card">
       <h2>Sidebar</h2>

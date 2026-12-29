@@ -178,7 +178,7 @@ body.welcome-page > #main {
   place-items: center;
   width: 42px;
   height: 42px;
-  border-radius: calc(11px * var(--corner-scale));
+  border-radius: var(--avatar-radius);
   background: var(--welcome-tint);
   color: var(--accent);
 }
@@ -239,7 +239,7 @@ body.welcome-page > #main {
   width: 8px;
   height: 8px;
   flex: none;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius);
   background: currentColor;
 }
 
