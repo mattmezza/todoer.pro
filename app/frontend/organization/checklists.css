@@ -54,15 +54,11 @@
 }
 .checklist-card-heading,
 .checklist-card-actions,
-.checklist-new,
 .checklist-receipt,
 .checklist-receipt a {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.checklist-card-heading {
-  gap: 12px;
 }
 .checklist-mark {
   width: 38px;
@@ -123,11 +119,6 @@
   padding: 10px 12px;
   border-top: 1px solid var(--line);
 }
-.checklist-card-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .checklist-empty {
   display: grid;
   justify-items: center;
@@ -154,6 +145,13 @@
 .checklist-receipt a,
 .checklist-receipt > .ui-icon {
   color: var(--accent);
+}
+@media (min-width: 910px) {
+  .checklist-card-preview {
+    /* Reserve space for three task lines, the expand control, gaps and padding. */
+    min-block-size: calc(4lh + 42px);
+    align-content: start;
+  }
 }
 @media (max-width: 460px) {
   .checklists-header .checklist-new span {
