@@ -96,8 +96,12 @@ test('progress starts at the track edge and the periodic highlight respects redu
   await open();
   await expect(heading).toHaveAttribute('data-progress', '50');
   await expect(fill).toHaveCSS('animation-duration', '45s');
-  const track = await heading.boundingBox();
-  const filled = await fill.boundingBox();
+  // Sample both boxes in the same frame while the sidebar settles.
+  const [track, filled] = await heading.evaluate((element) =>
+    [element, element.querySelector('.section-progress-line')].map((node) =>
+      node.getBoundingClientRect().toJSON(),
+    ),
+  );
   expect(filled.x).toBeCloseTo(track.x, 0);
   expect(filled.width).toBeCloseTo(track.width / 2, 0);
   await page.goto('/space/' + space.id);

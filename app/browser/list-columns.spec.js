@@ -60,6 +60,10 @@ test('columns create and open cards and move a task subtree between sections', a
     await expect(source.locator('.list-section-empty')).toHaveCount(0);
     await expect(page.locator('.pending-task').filter({ hasText: title })).toHaveCount(1);
     node = await pending.elementHandle();
+    // Measure the save transition after the ordinary 3px card entrance has settled.
+    await node.evaluate(async (card) => {
+      await Promise.all(card.getAnimations().map((animation) => animation.finished));
+    });
     bounds = await pending.boundingBox();
   } finally {
     capture.release();
