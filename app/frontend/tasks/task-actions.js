@@ -115,39 +115,6 @@ export function applyBulk(preview) {
   });
 }
 
-export async function previewTaskMove(task, listId, sectionId, acknowledged) {
-  const operations = [];
-  if (listId !== task.list_id) {
-    const move = {
-      op: 'move',
-      id: task.id,
-      revision: task.revision,
-      destination: listId,
-      acknowledge_access_change: acknowledged,
-    };
-    operations.push(move);
-    if (sectionId) {
-      const initial = await api('/bulk/preview', 'POST', { operations });
-      const root = initial.steps[0].after.find(({ id }) => id === task.id);
-      if (!root) throw Error('Move preview did not return the task.');
-      operations.push({
-        op: 'section',
-        id: task.id,
-        revision: root.revision,
-        section_id: sectionId,
-      });
-    }
-  } else {
-    operations.push({
-      op: 'section',
-      id: task.id,
-      revision: task.revision,
-      section_id: sectionId || null,
-    });
-  }
-  return api('/bulk/preview', 'POST', { operations });
-}
-
 // Keep a wall-clock schedule in its own timezone, even when the reader travels.
 const dayFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -159,11 +126,4 @@ export function scheduleLabel(moment) {
   return moment.kind === 'date'
     ? day
     : day + ' · ' + moment.local.slice(11, 16) + ' ' + moment.timezone;
-}
-
-export function momentLabel(moment) {
-  if (!moment) return '';
-  return moment.kind === 'date'
-    ? moment.date
-    : `${moment.local.replace('T', ' ')} ${moment.timezone}`;
 }

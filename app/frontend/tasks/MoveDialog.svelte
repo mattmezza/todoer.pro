@@ -5,7 +5,7 @@
   import { api } from '../api.js';
   import Dialog from '../Dialog.svelte';
   import { refresh, appState, toast } from '../state.svelte.js';
-  import { applyBulk, previewTaskMove, taskPath } from './task-actions.js';
+  import { applyBulk, taskPath } from './task-actions.js';
 
   let { task, section, sourceList, mode = 'task', onclose, onmoved } = $props();
   let listId = $state(
@@ -83,6 +83,39 @@
     audience = undefined;
     acknowledged = false;
     error = '';
+  }
+
+  async function previewTaskMove(task, listId, sectionId, acknowledged) {
+    const operations = [];
+    if (listId !== task.list_id) {
+      const move = {
+        op: 'move',
+        id: task.id,
+        revision: task.revision,
+        destination: listId,
+        acknowledge_access_change: acknowledged,
+      };
+      operations.push(move);
+      if (sectionId) {
+        const initial = await api('/bulk/preview', 'POST', { operations });
+        const root = initial.steps[0].after.find(({ id }) => id === task.id);
+        if (!root) throw Error('Move preview did not return the task.');
+        operations.push({
+          op: 'section',
+          id: task.id,
+          revision: root.revision,
+          section_id: sectionId,
+        });
+      }
+    } else {
+      operations.push({
+        op: 'section',
+        id: task.id,
+        revision: task.revision,
+        section_id: sectionId || null,
+      });
+    }
+    return api('/bulk/preview', 'POST', { operations });
   }
 
   async function submit(event) {

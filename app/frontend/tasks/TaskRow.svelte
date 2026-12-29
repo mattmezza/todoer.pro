@@ -13,7 +13,6 @@
   import {
     archiveTask,
     changeCompletion,
-    momentLabel,
     taskHref,
     taskReference,
   } from './task-actions.js';
@@ -64,6 +63,13 @@
   let swallowClick = false;
   let activation;
   onDestroy(() => clearTimeout(activation));
+
+  function momentLabel(moment) {
+    if (!moment) return '';
+    return moment.kind === 'date'
+      ? moment.date
+      : `${moment.local.replace('T', ' ')} ${moment.timezone}`;
+  }
 
   function open() {
     if (onopen) onopen(task);
