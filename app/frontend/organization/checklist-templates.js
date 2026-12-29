@@ -55,8 +55,16 @@ export function deleteChecklist(checklist) {
   return api(path(checklist), 'DELETE', { revision: checklist.revision });
 }
 
-export async function applyChecklist(checklist, listId) {
-  const scope = `${accountScope()}:${listId}:${checklist.id}`;
+export async function applyChecklist(checklist, listId, section) {
+  const target = section?.id
+    ? { section_id: section.id }
+    : section
+      ? { new_section: section.title.trim() }
+      : {};
+  // Keep the original key for pending unsectioned additions across upgrades.
+  const scope =
+    `${accountScope()}:${listId}:${checklist.id}` +
+    (section ? ':' + JSON.stringify(target) : '');
   const { key, revision } = readAttempt(scope) ?? {
     key: crypto.randomUUID(),
     revision: checklist.revision,
@@ -66,7 +74,7 @@ export async function applyChecklist(checklist, listId) {
     const tasks = await api(
       path(checklist) + '/apply',
       'POST',
-      { list_id: listId, revision },
+      { list_id: listId, revision, ...target },
       { 'Idempotency-Key': key },
     );
     writeAttempt(scope, null);

@@ -18,6 +18,7 @@
 
   let {
     listId,
+    listSlug,
     canWrite = true,
     showCompleted = false,
     layout = 'list',
@@ -39,6 +40,7 @@
   let sectionError = $state('');
   let move = $state(null);
   let archived = $state(null);
+  let checklistPicker = $state(null);
   let sectionMenus = {};
   let archiveError = $state('');
   let dragTask = $state(null);
@@ -166,8 +168,16 @@
     return url.pathname + url.search;
   }
 
-  export function revealUnsectioned() {
-    if (columns && sectionContainer) sectionContainer.scrollLeft = 0;
+  export function openChecklists(section = null) {
+    checklistPicker = { section };
+  }
+
+  function revealChecklist(sectionId) {
+    if (sectionId) {
+      // The board refresh may still be loading a newly created section.
+      focusedSection = '';
+      navigate(sectionLink({ id: sectionId }), true);
+    } else if (columns && sectionContainer) sectionContainer.scrollLeft = 0;
   }
 
   async function copySectionReference(section) {
@@ -977,6 +987,9 @@
                   <button type="button" onclick={() => editSection(section)}>
                     <Icon name="edit" /> Edit
                   </button>
+                  <button type="button" onclick={() => openChecklists(section)}>
+                    <Icon name="subtasks" /> Add from checklist…
+                  </button>
                   <button
                     type="button"
                     onclick={() => (move = { section, mode: 'section' })}
@@ -1056,6 +1069,19 @@
     {/if}
   {/if}
 </section>
+
+{#if checklistPicker && canWrite}
+  <DeferredForm
+    load={() => import('../organization/ChecklistPicker.svelte')}
+    loadingLabel="Loading checklist options"
+    {listId}
+    {listSlug}
+    {sections}
+    initialSection={checklistPicker.section}
+    onapplied={revealChecklist}
+    onclose={() => (checklistPicker = null)}
+  />
+{/if}
 
 {#if move}
   <DeferredForm
