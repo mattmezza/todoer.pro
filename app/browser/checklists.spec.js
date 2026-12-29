@@ -193,7 +193,7 @@ test('the checklist library creates, previews, applies and deletes reusable task
     .getByRole('button', { name: 'Delete', exact: true })
     .click();
   await expect(card).toHaveCount(0);
-  await page.goto('/lists/' + list.id);
+  await page.goBack();
   await expect(
     page.locator('#task-list').getByRole('link', { name: extra, exact: true }),
   ).toBeVisible();
